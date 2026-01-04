@@ -1,0 +1,247 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Order;
+use App\Models\Customer;
+use App\Models\Product;
+use Illuminate\Http\Request;
+
+class OrderController extends Controller
+{
+    /**
+     * Display a listing of the resource.
+     */
+    public function index()
+    {
+        $perPage = request('per_page', 10);
+        $search = request('search', null);
+        $sort = request('sort', 'id');
+        $direction = request('direction', 'asc') === 'desc' ? 'desc' : 'asc';
+
+        $allowedSorts = ['id', 'order_number', 'order_date', 'total', 'status', 'created_at', 'customer'];
+
+        $query = Order::query();
+
+        // allow searching by order number, customer name and status
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('order_number', 'like', "%{$search}%")
+                  ->orWhere('status', 'like', "%{$search}%")
+                  ->orWhereHas('customer', function ($qc) use ($search) {
+                      $qc->where('name', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        // handle sorting, including customer name
+        if (in_array($sort, $allowedSorts, true)) {
+            if ($sort === 'customer') {
+                $query->leftJoin('customers', 'orders.customer_id', '=', 'customers.id')
+                      ->select('orders.*')
+                      ->orderBy('customers.name', $direction);
+            } else {
+                $query->orderBy($sort, $direction);
+            }
+        }
+
+        $orders = $query->with('customer')->paginate($perPage)->appends(request()->query());
+
+        return view('orders.index', compact('orders'));
+    }
+
+    /**
+     * Show the form for creating a new resource.
+     */
+    public function create()
+    {
+        $customers = Customer::all();
+        $products = \App\Models\Product::all();
+        // Compute next order number by inspecting existing order_number values
+        $year = now()->year;
+
+        $seqs = Order::whereYear('order_date', $year)
+            ->pluck('order_number')
+            ->filter()
+            ->map(function ($num) {
+                $pos = strrpos($num, '-');
+                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+            })->toArray();
+
+        $seq = 1;
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        $nextOrderNumber = sprintf('ORD%d-%06d', $year, $seq);
+
+        // prepare order sequences per year for client-side preview
+        $orders = Order::whereNotNull('order_number')->get(['order_number', 'order_date']);
+        $orderSeqs = [];
+        foreach ($orders as $o) {
+            $y = $o->order_date ? \Carbon\Carbon::parse($o->order_date)->year : now()->year;
+            $pos = strrpos($o->order_number, '-');
+            $s = $pos !== false ? (int) substr($o->order_number, $pos + 1) : 0;
+            $orderSeqs[$y][] = $s;
+        }
+
+        return view('orders.create', compact('customers', 'products', 'nextOrderNumber', 'orderSeqs'));
+    }
+
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(Request $request)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255',
+            'order_date' => 'required|date',
+            'total' => 'required|numeric|min:0',
+            'status' => 'required|string|max:255',
+            'items' => 'array',
+            'items.*.product_name' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $customer = Customer::firstOrCreate(['name' => $request->customer_name]);
+
+        $order = Order::create([
+            'customer_id' => $customer->id,
+            'order_date' => $request->order_date,
+            'total' => $request->total,
+            'status' => $request->status,
+        ]);
+
+        // If user selected a specific missing order_number, assign it (directly, bypassing mass-assignment)
+        if ($request->filled('order_number')) {
+            $order->order_number = $request->order_number;
+            $order->saveQuietly();
+        }
+
+        // Create items
+        if ($request->has('items')) {
+            foreach ($request->items as $itemData) {
+                $product = Product::firstOrCreate(['name' => $itemData['product_name']], ['price' => $itemData['price']]);
+                $itemData['product_id'] = $product->id;
+                unset($itemData['product_name']);
+                $order->items()->create($itemData);
+            }
+        }
+
+        return redirect()->route('orders.index')->with('success', 'Ordine creato con successo.');
+    }
+
+    /**
+     * Display the specified resource.
+     */
+    public function show(string $id)
+    {
+        $order = Order::with('customer', 'items.product')->findOrFail($id);
+        return view('orders.show', compact('order'));
+    }
+
+    /**
+     * Show the form for editing the specified resource.
+     */
+    public function edit(string $id)
+    {
+        $order = Order::with('customer', 'items.product')->findOrFail($id);
+        $customers = Customer::all();
+        $products = \App\Models\Product::all();
+        // Compute next order number for the order's year, excluding this order
+        $orderYear = $order->order_date ? \Carbon\Carbon::parse($order->order_date)->year : now()->year;
+
+        $seqs = Order::whereYear('order_date', $orderYear)
+            ->where('id', '!=', $order->id)
+            ->pluck('order_number')
+            ->filter()
+            ->map(function ($num) {
+                $pos = strrpos($num, '-');
+                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+            })->toArray();
+
+        $seq = 1;
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        $year = $orderYear;
+        $nextOrderNumber = sprintf('ORD%d-%06d', $year, $seq);
+
+        // prepare order sequences per year for client-side preview (excluding this order handled above)
+        $orders = Order::whereNotNull('order_number')->get(['order_number', 'order_date']);
+        $orderSeqs = [];
+        foreach ($orders as $o) {
+            $y = $o->order_date ? \Carbon\Carbon::parse($o->order_date)->year : now()->year;
+            $pos = strrpos($o->order_number, '-');
+            $s = $pos !== false ? (int) substr($o->order_number, $pos + 1) : 0;
+            if ($o->id != $order->id) {
+                $orderSeqs[$y][] = $s;
+            }
+        }
+
+        return view('orders.edit', compact('order', 'customers', 'products', 'nextOrderNumber', 'orderSeqs'));
+    }
+
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(Request $request, string $id)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255',
+            'order_date' => 'required|date',
+            'total' => 'required|numeric|min:0',
+            'status' => 'required|string|max:255',
+            'items' => 'array',
+            'items.*.product_name' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $customer = Customer::firstOrCreate(['name' => $request->customer_name]);
+
+        $order = Order::findOrFail($id);
+        $order->update([
+            'customer_id' => $customer->id,
+            'order_date' => $request->order_date,
+            'total' => $request->total,
+            'status' => $request->status,
+        ]);
+
+        // allow setting order_number manually when selecting from gaps
+        if ($request->filled('order_number')) {
+            $order->order_number = $request->order_number;
+            $order->saveQuietly();
+        }
+
+        // Delete existing items
+        $order->items()->delete();
+
+        // Create new items
+        if ($request->has('items')) {
+            foreach ($request->items as $itemData) {
+                $product = Product::firstOrCreate(['name' => $itemData['product_name']], ['price' => $itemData['price']]);
+                $itemData['product_id'] = $product->id;
+                unset($itemData['product_name']);
+                $order->items()->create($itemData);
+            }
+        }
+
+        return redirect()->route('orders.index')->with('success', 'Ordine aggiornato con successo.');
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(string $id)
+    {
+        $order = Order::findOrFail($id);
+        $order->delete();
+
+        return redirect()->route('orders.index')->with('success', 'Ordine eliminato con successo.');
+    }
+}

@@ -9,3 +9,17 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/* Header links: same color as surrounding text, and only underlined */
+th a, th a:link, th a:visited, th a:hover, th a:active {
+    color: inherit !important;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+}
+
+/* Small arrow indicator uses inherited color (keeps markup arrows visible without color changes) */
+.sort-arrow { font-size: 0.8em; margin-left: 0.35rem; vertical-align: middle; color: inherit; }
+
+/* Ensure table cells inherit text color */
+table th, table td { color: inherit; }

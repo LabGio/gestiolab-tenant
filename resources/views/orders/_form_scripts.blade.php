@@ -1,0 +1,17 @@
+<!-- Flatpickr for nicer datepicker (Italian format) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
+
+<script>
+    window.ORDER_DATA = {
+        initialItemIndex: {{ isset($order) ? $order->items->count() : 0 }},
+        productPrices: @json($products->pluck('price', 'id')),
+        productNames: @json($products->pluck('price', 'name')),
+        orderSeqs: @json($orderSeqs ?? []),
+        defaultDate: "{{ old('order_date', isset($order) ? $order->order_date : now()->toDateString()) }}",
+        currentOrderNumber: "{{ old('order_number', $order->order_number ?? '') }}"
+    };
+</script>
+
+<script src="/js/orders-form.js"></script>

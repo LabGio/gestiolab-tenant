@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * Modello per la gestione degli ordini.
+ *
+ * @package App\Models
+ */
+class Order extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'customer_id',
+        'order_date',
+        'total',
+        'status',
+    ];
+
+    // ensure order_number is not mass-assignable
+    protected $guarded = ['id', 'order_number'];
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    // generate order_number per year on creating
+    protected static function booted()
+    {
+        static::creating(function (Order $order) {
+            if (empty($order->order_number)) {
+                $year = $order->order_date
+                    ? Carbon::parse($order->order_date)->year
+                    : Carbon::now()->year;
+
+                // get existing sequence numbers for the same year
+                $seqs = self::whereYear('order_date', $year)
+                    ->pluck('order_number')
+                    ->filter()
+                    ->map(function ($num) {
+                        $pos = strrpos($num, '-');
+                        return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+                    })->toArray();
+
+                // find first missing positive integer (reclaim deleted numbers)
+                $seq = 1;
+                while (in_array($seq, $seqs, true)) {
+                    $seq++;
+                }
+
+                $order->order_number = sprintf('ORD%d-%06d', $year, $seq);
+            }
+        });
+    }
+}

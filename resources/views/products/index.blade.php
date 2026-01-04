@@ -1,0 +1,88 @@
+@extends('layouts.app')
+
+@section('content')
+<div class="container">
+    <h1>Prodotti</h1>
+    <a href="{{ route('products.create') }}" class="btn btn-primary">Aggiungi Prodotto</a>
+    @if($trashed)
+        <a href="{{ route('products.index') }}" class="btn btn-secondary">Visualizza Attivi</a>
+    @else
+        <a href="{{ route('products.index', ['trashed' => 1]) }}" class="btn btn-secondary">Visualizza Eliminati</a>
+    @endif
+    <div class="mb-3">
+        <form method="GET" action="{{ route('products.index') }}" class="d-flex align-items-center" style="gap: .5rem;">
+            <input type="hidden" name="trashed" value="{{ $trashed ? 1 : 0 }}">
+            <input type="search" name="search" placeholder="Cerca..." value="{{ request('search') }}" class="form-control" style="max-width: 300px;">
+            <label for="per_page" class="mb-0">Elementi per pagina:</label>
+            <select name="per_page" onchange="this.form.submit()" class="form-select" style="width: auto;">
+                <option value="5" {{ request('per_page') == 5 ? 'selected' : '' }}>5</option>
+                <option value="10" {{ request('per_page') == 10 || !request('per_page') ? 'selected' : '' }}>10</option>
+                <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
+                <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>
+            </select>
+            <button type="submit" class="btn btn-outline-primary">Cerca</button>
+        </form>
+    </div>
+    <table class="table table-striped mt-3" style="table-layout: fixed;">
+        <thead>
+            <tr>
+                <th style="width: 50px;">
+                    <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'id','direction' => (request('sort')=='id' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">ID</a>
+                    @if(request('sort') == 'id')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 150px;">
+                    <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'name','direction' => (request('sort')=='name' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Nome</a>
+                    @if(request('sort') == 'name')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 200px;">Descrizione</th>
+                <th style="width: 100px;">
+                    <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'price','direction' => (request('sort')=='price' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Prezzo</a>
+                    @if(request('sort') == 'price')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 80px;">
+                    <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'stock','direction' => (request('sort')=='stock' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Stock</a>
+                    @if(request('sort') == 'stock')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 250px;text-align: right;">Azioni</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($products as $product)
+            <tr>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->id }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->name }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->description }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">€{{ number_format($product->price, 2) }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->stock }}</td>
+                <td style="text-align: right;">
+                    @if($trashed)
+                        <form action="{{ route('products.restore', $product) }}" method="POST" style="display:inline;">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-success btn-sm">Ripristina</button>
+                        </form>
+                    @else
+                        <a href="{{ route('products.show', $product) }}" class="btn btn-info btn-sm">Visualizza</a>
+                        <a href="{{ route('products.edit', $product) }}" class="btn btn-warning btn-sm">Modifica</a>
+                        <form action="{{ route('products.destroy', $product) }}" method="POST" style="display:inline;">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Sei sicuro di voler eliminare questo prodotto?')">Elimina</button>
+                        </form>
+                    @endif
+                </td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    <div class="d-flex justify-content-center mt-3">{{ $products->appends(request()->query())->links('pagination::bootstrap-5') }}</div>
+</div>
+@endsection
