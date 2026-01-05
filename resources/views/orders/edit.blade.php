@@ -24,8 +24,11 @@
             <input type="text" class="form-control" id="order_date" name="order_date" value="{{ old('order_date', $order->order_date ?? now()->toDateString()) }}" required>
         </div>
         <div class="form-group">
-            <label for="total">Totale</label>
-            <input type="number" step="0.01" class="form-control" id="total" name="total" value="{{ old('total', $order->total ?? '') }}" readonly>
+            <div >
+
+                <div id="total_display" class="form-text" style="font-size:1.35rem;font-weight:700;color:#000;margin-top:.25rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total', 0), 2, ',', '.') }}</div>
+            </div>
+            <input type="hidden" step="0.01" class="form-control" id="total" name="total" value="{{ old('total', $order->total ?? '') }}" readonly>
         </div>
         <div class="form-group">
             <label for="status">Stato</label>

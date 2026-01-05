@@ -6,9 +6,14 @@ use App\Models\Order;
 use App\Models\Customer;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
 
 class OrderController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
     /**
      * Display a listing of the resource.
      */
@@ -243,5 +248,19 @@ class OrderController extends Controller
         $order->delete();
 
         return redirect()->route('orders.index')->with('success', 'Ordine eliminato con successo.');
+    }
+
+    /**
+     * Genera e restituisce il PDF per l'ordine.
+     */
+    public function pdf(string $id)
+    {
+        $order = Order::with('customer', 'items.product')->findOrFail($id);
+
+        $pdf = PDF::loadView('orders.pdf', compact('order'))
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'ordine_' . ($order->order_number ?: $order->id) . '.pdf';
+        return $pdf->stream($filename);
     }
 }

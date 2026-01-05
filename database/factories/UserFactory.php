@@ -41,4 +41,19 @@ class UserFactory extends Factory
             'email_verified_at' => null,
         ]);
     }
-}
+
+    /**
+     * State for a deterministic test user with known credentials.
+     */
+    public function testUser(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+            'email_verified_at' => now(),
+            'password' => Hash::make('qwerty'),
+        ]);
+    }
+
+    }
+

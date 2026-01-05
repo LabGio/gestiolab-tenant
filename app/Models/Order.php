@@ -27,6 +27,16 @@ class Order extends Model
     // ensure order_number is not mass-assignable
     protected $guarded = ['id', 'order_number'];
 
+    /**
+     * Cast degli attributi per ottenere oggetti Carbon e formattazione numerica coerente.
+     * - `order_date` come date (Carbon)
+     * - `total` come decimal con 2 decimali
+     */
+    protected $casts = [
+        'order_date' => 'date',
+        'total' => 'decimal:2',
+    ];
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);

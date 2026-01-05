@@ -23,3 +23,9 @@ th a, th a:link, th a:visited, th a:hover, th a:active {
 
 /* Ensure table cells inherit text color */
 table th, table td { color: inherit; }
+
+/* Navbar custom styles */
+.navbar-brand { font-weight: 700; letter-spacing: 0.2px; }
+.navbar .nav-link.active { background: rgba(255,255,255,0.15); border-radius: 0.375rem; }
+.user-avatar { width: 36px; height: 36px; font-weight: 700; }
+@media (max-width: 575.98px) { .user-avatar { width: 32px; height: 32px; } }

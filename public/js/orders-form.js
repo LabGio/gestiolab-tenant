@@ -111,6 +111,15 @@
         });
         const totalEl = document.getElementById('total');
         if (totalEl) totalEl.value = total.toFixed(2);
+        const totalDisplay = document.getElementById('total_display');
+        if (totalDisplay) {
+            try {
+                const formatted = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(total);
+                totalDisplay.textContent = 'Totale: € ' + formatted;
+            } catch (e) {
+                totalDisplay.textContent = 'Totale: € ' + (total.toFixed(2).replace('.', ','));
+            }
+        }
     }
 
     // expose updateTotal to use from inline remove button

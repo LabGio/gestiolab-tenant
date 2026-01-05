@@ -24,6 +24,10 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 */
+        // Create a deterministic test user if it doesn't exist
+        if (!User::where('email', 'test@example.com')->exists()) {
+            User::factory()->testUser()->create();
+        }
         $this->call([
             CustomerSeeder::class,
             ProductSeeder::class,

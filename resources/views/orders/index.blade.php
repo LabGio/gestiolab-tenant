@@ -3,6 +3,14 @@
 @section('content')
 <div class="container">
     <h1>Ordini</h1>
+    @php
+        $status_it = [
+            'pending' => 'In attesa',
+            'processing' => 'In lavorazione',
+            'shipped' => 'Spedito',
+            'delivered' => 'Consegnato',
+        ];
+    @endphp
     <a href="{{ route('orders.create') }}" class="btn btn-primary">Aggiungi Ordine</a>
     <div class="mb-3">
         <form method="GET" action="{{ route('orders.index') }}" class="d-flex align-items-center" style="gap: .5rem; margin-top: 1rem;">
@@ -66,12 +74,15 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->id }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->order_number }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ optional($order->customer)->name }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->order_date }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->total }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->status }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->order_date ? $order->order_date->format('d/m/Y') : '' }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    <span class="order-total" style="font-size:1.15rem; font-weight:700; color:#000;">€ {{ number_format($order->total, 2, ',', '.') }}</span>
+                </td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $status_it[$order->status] ?? $order->status }}</td>
                 <td style="text-align: right;">
                     <a href="{{ route('orders.show', $order) }}" class="btn btn-info btn-sm">Visualizza</a>
                     <a href="{{ route('orders.edit', $order) }}" class="btn btn-warning btn-sm">Modifica</a>
+                    <a href="{{ route('orders.pdf', $order) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">PDF</a>
                     <form action="{{ route('orders.destroy', $order) }}" method="POST" style="display:inline;">
                         @csrf
                         @method('DELETE')
