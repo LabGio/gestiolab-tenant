@@ -15,7 +15,7 @@
         <div class="card-body">
             <h5 class="card-title">Ordine {{ $order->order_number ? '#'.$order->order_number : '#'.$order->id }}</h5>
             <p class="card-text"><strong>Numero Ordine:</strong> {{ $order->order_number }}</p>
-            <p class="card-text"><strong>Cliente:</strong> {{ $order->customer->name }}</p>
+            <p class="card-text"><strong>Cliente:</strong> {{ $order->customer->company_name }}</p>
             <p class="card-text"><strong>Data Ordine:</strong> {{ $order->order_date ? $order->order_date->format('d/m/Y') : '' }}</p>
             <p class="card-text"><strong>Totale:</strong>
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($order->total, 2, ',', '.') }}</span>

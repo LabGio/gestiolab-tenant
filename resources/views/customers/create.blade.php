@@ -6,8 +6,20 @@
     <form action="{{ route('customers.store') }}" method="POST">
         @csrf
         <div class="form-group">
-            <label for="name">Nome</label>
-            <input type="text" class="form-control" id="name" name="name" required>
+            <label for="customer_code">Codice Cliente</label>
+            <input type="text" class="form-control" id="customer_code" name="customer_code" required>
+        </div>
+        <div class="form-group">
+            <label for="company_name">Ragione Sociale</label>
+            <input type="text" class="form-control" id="company_name" name="company_name" required>
+        </div>
+        <div class="form-group">
+            <label for="vat_number">Partita IVA</label>
+            <input type="text" class="form-control" id="vat_number" name="vat_number">
+        </div>
+        <div class="form-group">
+            <label for="tax_code">Codice Fiscale</label>
+            <input type="text" class="form-control" id="tax_code" name="tax_code">
         </div>
         <div class="form-group">
             <label for="email">Email</label>
@@ -18,8 +30,36 @@
             <input type="text" class="form-control" id="phone" name="phone">
         </div>
         <div class="form-group">
-            <label for="address">Indirizzo</label>
-            <textarea class="form-control" id="address" name="address"></textarea>
+            <label for="customer_type">Tipo Cliente</label>
+            <select name="customer_type" id="customer_type" class="form-select">
+                <option value="COMPANY">Azienda</option>
+                <option value="FREELANCE">Libero Professionista</option>
+                <option value="PRIVATE">Privato</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="status">Stato</label>
+            <select name="status" id="status" class="form-select">
+                <option value="ACTIVE">Attivo</option>
+                <option value="INACTIVE">Inattivo</option>
+                <option value="SUSPENDED">Sospeso</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="payment_terms">Termini di pagamento (giorni)</label>
+            <input type="number" class="form-control" id="payment_terms" name="payment_terms" value="30">
+        </div>
+        <div class="form-group">
+            <label for="credit_limit">Fido</label>
+            <input type="number" step="0.01" class="form-control" id="credit_limit" name="credit_limit" value="0.00">
+        </div>
+        <div class="form-group">
+            <label for="currency_code">Valuta</label>
+            <input type="text" class="form-control" id="currency_code" name="currency_code" value="EUR">
+        </div>
+        <div class="form-group">
+            <label for="notes">Note</label>
+            <textarea class="form-control" id="notes" name="notes"></textarea>
         </div>
         <button type="submit" class="btn btn-primary">Salva</button>
         <a href="{{ route('customers.index') }}" class="btn btn-secondary">Annulla</a>

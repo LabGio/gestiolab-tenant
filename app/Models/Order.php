@@ -75,4 +75,9 @@ class Order extends Model
             }
         });
     }
+
+    public function quote()
+    {
+        return $this->belongsTo(Quote::class);
+    }
 }

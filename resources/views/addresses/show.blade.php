@@ -1,0 +1,20 @@
+@extends('layouts.app')
+
+@section('content')
+<div class="container">
+    <h1>Dettaglio Indirizzo</h1>
+    <div class="card">
+        <div class="card-body">
+            <p><strong>Cliente:</strong> {{ optional($address->customer)->company_name ?? $address->customer_id }}</p>
+            <p><strong>Tipo:</strong> {{ $address->address_type }}</p>
+            <p><strong>Via:</strong> {{ $address->street }} {{ $address->street_number }}</p>
+            <p><strong>CAP:</strong> {{ $address->zip_code }}</p>
+            <p><strong>Città:</strong> {{ $address->city }}</p>
+            <p><strong>Provincia:</strong> {{ $address->province }}</p>
+            <p><strong>Paese:</strong> {{ $address->country_code }}</p>
+            <p><strong>Note:</strong> {{ $address->notes }}</p>
+        </div>
+    </div>
+    <a href="{{ route('addresses.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
+</div>
+@endsection

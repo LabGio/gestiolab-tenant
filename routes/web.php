@@ -4,7 +4,9 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\QuoteToOrderController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
@@ -35,9 +37,22 @@ Route::middleware('auth')->group(function () {
     Route::resource('products', ProductController::class);
     Route::patch('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
 
+    // Addresses and customer contacts
+    Route::resource('addresses', \App\Http\Controllers\AddressController::class);
+    Route::resource('customer_contacts', \App\Http\Controllers\CustomerContactController::class);
+
+    // API per province/comuni/CAP usate dalle view (solo autenticati)
+    Route::get('locations/provinces/{countryCode}', [\App\Http\Controllers\LocationController::class, 'provinces'])->name('locations.provinces');
+    Route::get('locations/cities/{provinceCode}', [\App\Http\Controllers\LocationController::class, 'cities'])->name('locations.cities');
+    Route::get('locations/postal-codes/{cityId}', [\App\Http\Controllers\LocationController::class, 'postalCodes'])->name('locations.postalCodes');
+
     Route::resource('orders', OrderController::class);
     // Stampa PDF per un singolo ordine
     Route::get('orders/{order}/pdf', [OrderController::class, 'pdf'])->name('orders.pdf');
+
+    // Quotes (Preventivi)
+    Route::resource('quotes', QuoteController::class);
+    Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf');
 
     // Profilo utente
     Route::get('profile', function () {

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Preventivo PDF</title>
+    <style>
+        body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; font-size: 12px; color: #333; }
+        .header { text-align: center; margin-bottom: 20px; }
+        .company { font-size: 16px; font-weight: 700; }
+        .meta { margin-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        th, td { border: 1px solid #ddd; padding: 6px; text-align: left; }
+        th { background: #f5f5f5; }
+        .right { text-align: right; }
+        .total-row td { border-top: 2px solid #333; font-weight: 700; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="company">La tua Azienda</div>
+        <div>Via Esempio 1 — CAP Città — P.IVA 0000000000</div>
+    </div>
+
+    <div class="meta">
+        <strong>Preventivo:</strong> {{ $quote->quote_number ? $quote->quote_number : $quote->id }}<br>
+        <strong>Cliente:</strong> {{ optional($quote->customer)->company_name }}<br>
+        <strong>Data:</strong> {{ $quote->quote_date ? $quote->quote_date->format('d/m/Y') : '' }}
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 55%;">Prodotto</th>
+                <th style="width: 10%;">Qtà</th>
+                <th style="width: 17%;">Prezzo</th>
+                <th style="width: 18%;">Subtotale</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($quote->items as $item)
+            <tr>
+                <td>{{ $item->product->name }}</td>
+                <td class="right">{{ $item->quantity }}</td>
+                <td class="right">€ {{ number_format($item->price, 2, ',', '.') }}</td>
+                <td class="right">€ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
+            </tr>
+            @endforeach
+        </tbody>
+        <tfoot>
+            <tr class="total-row">
+                <td colspan="3" class="right">Totale</td>
+                <td class="right">€ {{ number_format($quote->total, 2, ',', '.') }}</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <div>
+        <strong>Note:</strong>
+        <div style="margin-top:6px;">{{ $quote->notes ?? '-' }}</div>
+    </div>
+
+    <div style="position: fixed; bottom: 20px; width: 100%; text-align: center; font-size: 10px; color: #777;">
+        Documento generato il {{ now()->format('d/m/Y H:i') }}
+    </div>
+</body>
+</html>

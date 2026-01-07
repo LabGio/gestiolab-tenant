@@ -23,16 +23,17 @@ class CustomerController extends Controller
         $sort = request('sort', 'id');
         $direction = request('direction', 'asc') === 'desc' ? 'desc' : 'asc';
 
-        $allowedSorts = ['id', 'name', 'email', 'phone', 'created_at'];
+        $allowedSorts = ['id', 'customer_code', 'company_name', 'email', 'phone', 'vat_number', 'created_at'];
 
         $query = $trashed ? Customer::onlyTrashed() : Customer::query();
 
         if ($search) {
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
+                $q->where('company_name', 'like', "%{$search}%")
+                  ->orWhere('customer_code', 'like', "%{$search}%")
                   ->orWhere('email', 'like', "%{$search}%")
                   ->orWhere('phone', 'like', "%{$search}%")
-                  ->orWhere('address', 'like', "%{$search}%");
+                  ->orWhere('vat_number', 'like', "%{$search}%");
             });
         }
 
@@ -59,13 +60,25 @@ class CustomerController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255',
+            'customer_code' => 'required|string|max:20|unique:customers,customer_code',
+            'company_name' => 'required|string|max:100',
+            'vat_number' => 'nullable|string|max:20',
+            'tax_code' => 'nullable|string|max:16',
+            'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
+            'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
+            'payment_terms' => 'nullable|integer',
+            'credit_limit' => 'nullable|numeric',
+            'currency_code' => 'nullable|string|max:3',
+            'notes' => 'nullable|string',
             'email' => 'required|email|unique:customers,email',
             'phone' => 'nullable|string|max:20',
-            'address' => 'nullable|string',
         ]);
 
-        Customer::create($request->all());
+        $data = $request->only([
+            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by'
+        ]);
+
+        Customer::create($data);
 
         return redirect()->route('customers.index')->with('success', 'Cliente creato con successo.');
     }
@@ -96,13 +109,25 @@ class CustomerController extends Controller
         $customer = Customer::findOrFail($id);
 
         $request->validate([
-            'name' => 'required|string|max:255',
+            'customer_code' => 'required|string|max:20|unique:customers,customer_code,' . $customer->id,
+            'company_name' => 'required|string|max:100',
+            'vat_number' => 'nullable|string|max:20',
+            'tax_code' => 'nullable|string|max:16',
+            'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
+            'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
+            'payment_terms' => 'nullable|integer',
+            'credit_limit' => 'nullable|numeric',
+            'currency_code' => 'nullable|string|max:3',
+            'notes' => 'nullable|string',
             'email' => 'required|email|unique:customers,email,' . $customer->id,
             'phone' => 'nullable|string|max:20',
-            'address' => 'nullable|string',
         ]);
 
-        $customer->update($request->all());
+        $data = $request->only([
+            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by'
+        ]);
+
+        $customer->update($data);
 
         return redirect()->route('customers.index')->with('success', 'Cliente aggiornato con successo.');
     }

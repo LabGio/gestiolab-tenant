@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Quote extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'customer_id',
+        'quote_date',
+        'total',
+        'status',
+    ];
+
+    protected $guarded = ['id', 'quote_number'];
+
+    protected $casts = [
+        'quote_date' => 'date',
+        'total' => 'decimal:2',
+    ];
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(QuoteItem::class);
+    }
+
+    protected static function booted()
+    {
+        static::creating(function (Quote $quote) {
+            if (empty($quote->quote_number)) {
+                $year = $quote->quote_date
+                    ? Carbon::parse($quote->quote_date)->year
+                    : Carbon::now()->year;
+
+                $seqs = self::whereYear('quote_date', $year)
+                    ->pluck('quote_number')
+                    ->filter()
+                    ->map(function ($num) {
+                        $pos = strrpos($num, '-');
+                        return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+                    })->toArray();
+
+                $seq = 1;
+                while (in_array($seq, $seqs, true)) {
+                    $seq++;
+                }
+
+                $quote->quote_number = sprintf('QUO%d-%06d', $year, $seq);
+            }
+        });
+    }
+
+    public function order()
+    {
+        return $this->hasOne(Order::class);
+    }
+}

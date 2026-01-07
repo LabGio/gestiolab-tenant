@@ -24,7 +24,7 @@
 
     <div class="meta">
         <strong>Ordine:</strong> {{ $order->order_number ? $order->order_number : $order->id }}<br>
-        <strong>Cliente:</strong> {{ optional($order->customer)->name }}<br>
+        <strong>Cliente:</strong> {{ optional($order->customer)->company_name }}<br>
         <strong>Data:</strong> {{ $order->order_date ? $order->order_date->format('d/m/Y') : '' }}
     </div>
 

@@ -9,6 +9,7 @@
             'processing' => 'In lavorazione',
             'shipped' => 'Spedito',
             'delivered' => 'Consegnato',
+            'new' => 'Nuovo',
         ];
     @endphp
     <a href="{{ route('orders.create') }}" class="btn btn-primary">Aggiungi Ordine</a>
@@ -73,7 +74,7 @@
             <tr>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->id }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->order_number }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ optional($order->customer)->name }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ optional($order->customer)->company_name }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $order->order_date ? $order->order_date->format('d/m/Y') : '' }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     <span class="order-total" style="font-size:1.15rem; font-weight:700; color:#000;">€ {{ number_format($order->total, 2, ',', '.') }}</span>

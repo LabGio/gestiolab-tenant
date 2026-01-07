@@ -16,15 +16,38 @@ class Customer extends Model
 {
     use HasFactory, SoftDeletes;
 
+    protected $primaryKey = 'id';
+    protected $keyType = 'int';
+    public $incrementing = true;
+
     protected $fillable = [
-        'name',
+        'customer_code',
+        'company_name',
+        'vat_number',
+        'tax_code',
+        'customer_type',
+        'status',
+        'payment_terms',
+        'credit_limit',
+        'currency_code',
         'email',
         'phone',
-        'address',
+        'notes',
+        'created_by',
     ];
 
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(Address::class, 'customer_id', 'id');
+    }
+
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(CustomerContact::class, 'customer_id', 'id');
     }
 }

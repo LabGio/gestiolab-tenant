@@ -34,7 +34,7 @@ class OrderController extends Controller
                 $q->where('order_number', 'like', "%{$search}%")
                   ->orWhere('status', 'like', "%{$search}%")
                   ->orWhereHas('customer', function ($qc) use ($search) {
-                      $qc->where('name', 'like', "%{$search}%");
+                      $qc->where('company_name', 'like', "%{$search}%");
                   });
             });
         }
@@ -44,7 +44,7 @@ class OrderController extends Controller
             if ($sort === 'customer') {
                 $query->leftJoin('customers', 'orders.customer_id', '=', 'customers.id')
                       ->select('orders.*')
-                      ->orderBy('customers.name', $direction);
+                      ->orderBy('customers.company_name', $direction);
             } else {
                 $query->orderBy($sort, $direction);
             }
@@ -110,7 +110,7 @@ class OrderController extends Controller
             'items.*.subtotal' => 'required|numeric|min:0',
         ]);
 
-        $customer = Customer::firstOrCreate(['name' => $request->customer_name]);
+        $customer = Customer::firstOrCreate(['company_name' => $request->customer_name]);
 
         $order = Order::create([
             'customer_id' => $customer->id,
@@ -207,7 +207,7 @@ class OrderController extends Controller
             'items.*.subtotal' => 'required|numeric|min:0',
         ]);
 
-        $customer = Customer::firstOrCreate(['name' => $request->customer_name]);
+        $customer = Customer::firstOrCreate(['company_name' => $request->customer_name]);
 
         $order = Order::findOrFail($id);
         $order->update([

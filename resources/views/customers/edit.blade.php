@@ -2,28 +2,138 @@
 
 @section('content')
 <div class="container">
-    <h1>Modifica Cliente</h1>
-    <form action="{{ route('customers.update', $customer) }}" method="POST">
-        @csrf
-        @method('PUT')
-        <div class="form-group">
-            <label for="name">Nome</label>
-            <input type="text" class="form-control" id="name" name="name" value="{{ $customer->name }}" required>
+    <ul class="nav nav-tabs" id="customerTabs" role="tablist">
+      <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="edit-tab" data-bs-toggle="tab" data-bs-target="#edit" type="button" role="tab" aria-controls="edit" aria-selected="true">Dati Cliente</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="addresses-tab" data-bs-toggle="tab" data-bs-target="#addresses" type="button" role="tab" aria-controls="addresses" aria-selected="false">Indirizzi</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="contacts-tab" data-bs-toggle="tab" data-bs-target="#contacts" type="button" role="tab" aria-controls="contacts" aria-selected="false">Contatti</button>
+      </li>
+    </ul>
+
+    <div class="tab-content mt-3" id="customerTabsContent">
+      <div class="tab-pane fade show active" id="edit" role="tabpanel" aria-labelledby="edit-tab">
+        <h1>Dati Cliente</h1>
+        <form action="{{ route('customers.update', $customer) }}" method="POST">
+            @csrf
+            @method('PUT')
+            <div class="form-group">
+                <label for="customer_code">Codice Cliente</label>
+                <input type="text" class="form-control" id="customer_code" name="customer_code" value="{{ $customer->customer_code }}" required>
+            </div>
+            <div class="form-group">
+                <label for="company_name">Ragione Sociale</label>
+                <input type="text" class="form-control" id="company_name" name="company_name" value="{{ $customer->company_name }}" required>
+            </div>
+            <div class="form-group">
+                <label for="vat_number">Partita IVA</label>
+                <input type="text" class="form-control" id="vat_number" name="vat_number" value="{{ $customer->vat_number }}">
+            </div>
+            <div class="form-group">
+                <label for="tax_code">Codice Fiscale</label>
+                <input type="text" class="form-control" id="tax_code" name="tax_code" value="{{ $customer->tax_code }}">
+            </div>
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" class="form-control" id="email" name="email" value="{{ $customer->email }}" required>
+            </div>
+            <div class="form-group">
+                <label for="phone">Telefono</label>
+                <input type="text" class="form-control" id="phone" name="phone" value="{{ $customer->phone }}">
+            </div>
+            <div class="form-group">
+                <label for="customer_type">Tipo Cliente</label>
+                <select name="customer_type" id="customer_type" class="form-select">
+                    <option value="COMPANY" {{ $customer->customer_type == 'COMPANY' ? 'selected' : '' }}>Azienda</option>
+                    <option value="FREELANCE" {{ $customer->customer_type == 'FREELANCE' ? 'selected' : '' }}>Libero Professionista</option>
+                    <option value="PRIVATE" {{ $customer->customer_type == 'PRIVATE' ? 'selected' : '' }}>Privato</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="status">Stato</label>
+                <select name="status" id="status" class="form-select">
+                    <option value="ACTIVE" {{ $customer->status == 'ACTIVE' ? 'selected' : '' }}>Attivo</option>
+                    <option value="INACTIVE" {{ $customer->status == 'INACTIVE' ? 'selected' : '' }}>Inattivo</option>
+                    <option value="SUSPENDED" {{ $customer->status == 'SUSPENDED' ? 'selected' : '' }}>Sospeso</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="payment_terms">Termini di pagamento (giorni)</label>
+                <input type="number" class="form-control" id="payment_terms" name="payment_terms" value="{{ $customer->payment_terms ?? 30 }}">
+            </div>
+            <div class="form-group">
+                <label for="credit_limit">Fido</label>
+                <input type="number" step="0.01" class="form-control" id="credit_limit" name="credit_limit" value="{{ $customer->credit_limit ?? '0.00' }}">
+            </div>
+            <div class="form-group">
+                <label for="currency_code">Valuta</label>
+                <input type="text" class="form-control" id="currency_code" name="currency_code" value="{{ $customer->currency_code ?? 'EUR' }}">
+            </div>
+            <div class="form-group">
+                <label for="notes">Note</label>
+                <textarea class="form-control" id="notes" name="notes">{{ $customer->notes }}</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Aggiorna</button>
+            <a href="{{ route('customers.index') }}" class="btn btn-secondary">Annulla</a>
+        </form>
+      </div>
+      <div class="tab-pane fade" id="addresses" role="tabpanel" aria-labelledby="addresses-tab">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5>Indirizzi</h5>
+            <a href="{{ route('addresses.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Indirizzo</a>
         </div>
-        <div class="form-group">
-            <label for="email">Email</label>
-            <input type="email" class="form-control" id="email" name="email" value="{{ $customer->email }}" required>
+        @if($customer->addresses->isEmpty())
+            <p>Nessun indirizzo.</p>
+        @else
+            <ul class="list-group">
+                @foreach($customer->addresses as $addr)
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ $addr->address_type }}</strong> — {{ $addr->street }} {{ $addr->street_number }} — {{ $addr->city }} ({{ $addr->zip_code }})
+                        </div>
+                        <div>
+                            <a href="{{ route('addresses.edit', $addr) }}" class="btn btn-sm btn-warning">Modifica</a>
+                            <form action="{{ route('addresses.destroy', $addr) }}" method="POST" style="display:inline;">
+                                @csrf
+                                @method('DELETE')
+                                <button class="btn btn-sm btn-danger" onclick="return confirm('Eliminare indirizzo?')">Elimina</button>
+                            </form>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+      </div>
+      <div class="tab-pane fade" id="contacts" role="tabpanel" aria-labelledby="contacts-tab">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5>Contatti</h5>
+            <a href="{{ route('customer_contacts.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Contatto</a>
         </div>
-        <div class="form-group">
-            <label for="phone">Telefono</label>
-            <input type="text" class="form-control" id="phone" name="phone" value="{{ $customer->phone }}">
-        </div>
-        <div class="form-group">
-            <label for="address">Indirizzo</label>
-            <textarea class="form-control" id="address" name="address">{{ $customer->address }}</textarea>
-        </div>
-        <button type="submit" class="btn btn-primary">Aggiorna</button>
-        <a href="{{ route('customers.index') }}" class="btn btn-secondary">Annulla</a>
-    </form>
+        @if($customer->contacts->isEmpty())
+            <p>Nessun contatto.</p>
+        @else
+            <ul class="list-group">
+                @foreach($customer->contacts as $c)
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ $c->first_name }} {{ $c->last_name }}</strong> — {{ $c->position }} — {{ $c->email }}
+                        </div>
+                        <div>
+                            <a href="{{ route('customer_contacts.edit', $c) }}" class="btn btn-sm btn-warning">Modifica</a>
+                            <form action="{{ route('customer_contacts.destroy', $c) }}" method="POST" style="display:inline;">
+                                @csrf
+                                @method('DELETE')
+                                <button class="btn btn-sm btn-danger" onclick="return confirm('Eliminare contatto?')">Elimina</button>
+                            </form>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+      </div>
+    </div>
 </div>
 @endsection

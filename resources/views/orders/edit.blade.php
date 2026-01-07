@@ -8,7 +8,7 @@
         @method('PUT')
         <div class="form-group">
             <label for="customer_name">Cliente</label>
-            <input type="text" class="form-control" id="customer_name" name="customer_name" list="customers" value="{{ old('customer_name', optional($order->customer)->name ?? '') }}" required>
+            <input type="text" class="form-control" id="customer_name" name="customer_name" list="customers" value="{{ old('customer_name', optional($order->customer)->company_name ?? '') }}" required>
         </div>
         <div class="form-group" id="orderNumberGroup">
             <label>Numero Ordine</label>
@@ -76,7 +76,7 @@
         </datalist>
         <datalist id="customers">
             @foreach($customers as $customer)
-                <option value="{{ $customer->name }}">
+                <option value="{{ $customer->company_name }}">
             @endforeach
         </datalist>
         <button type="button" class="btn btn-secondary" id="addItemBtn">Aggiungi Elemento</button>

@@ -1,0 +1,255 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Quote;
+use App\Models\Customer;
+use App\Models\Product;
+use Illuminate\Http\Request;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use App\Services\ConvertQuoteToOrder;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+
+class QuoteController extends Controller
+{
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    public function index()
+    {
+        $perPage = request('per_page', 10);
+        $search = request('search', null);
+        $sort = request('sort', 'id');
+        $direction = request('direction', 'asc') === 'desc' ? 'desc' : 'asc';
+
+        $allowedSorts = ['id', 'quote_number', 'quote_date', 'total', 'status', 'created_at', 'customer'];
+
+        $query = Quote::query();
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('quote_number', 'like', "%{$search}%")
+                  ->orWhere('status', 'like', "%{$search}%")
+                  ->orWhereHas('customer', function ($qc) use ($search) {
+                      $qc->where('company_name', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if (in_array($sort, $allowedSorts, true)) {
+            if ($sort === 'customer') {
+                $query->leftJoin('customers', 'quotes.customer_id', '=', 'customers.id')
+                      ->select('quotes.*')
+                      ->orderBy('customers.company_name', $direction);
+            } else {
+                $query->orderBy($sort, $direction);
+            }
+        }
+
+        $quotes = $query->with('customer')->paginate($perPage)->appends(request()->query());
+
+        return view('quotes.index', compact('quotes'));
+    }
+
+    public function create()
+    {
+        $customers = Customer::all();
+        $products = Product::all();
+
+        $year = now()->year;
+
+        $seqs = Quote::whereYear('quote_date', $year)
+            ->pluck('quote_number')
+            ->filter()
+            ->map(function ($num) {
+                $pos = strrpos($num, '-');
+                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+            })->toArray();
+
+        $seq = 1;
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        $nextQuoteNumber = sprintf('QUO%d-%06d', $year, $seq);
+
+        $quotes = Quote::whereNotNull('quote_number')->get(['quote_number', 'quote_date']);
+        $quoteSeqs = [];
+        foreach ($quotes as $q) {
+            $y = $q->quote_date ? \Carbon\Carbon::parse($q->quote_date)->year : now()->year;
+            $pos = strrpos($q->quote_number, '-');
+            $s = $pos !== false ? (int) substr($q->quote_number, $pos + 1) : 0;
+            $quoteSeqs[$y][] = $s;
+        }
+
+        return view('quotes.create', compact('customers', 'products', 'nextQuoteNumber', 'quoteSeqs'));
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255',
+            'quote_date' => 'required|date',
+            'total' => 'required|numeric|min:0',
+            'status' => 'required|string|max:255',
+            'items' => 'array',
+            'items.*.product_name' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $customer = Customer::firstOrCreate(['company_name' => $request->customer_name]);
+
+        $quote = Quote::create([
+            'customer_id' => $customer->id,
+            'quote_date' => $request->quote_date,
+            'total' => $request->total,
+            'status' => $request->status,
+        ]);
+
+        if ($request->filled('quote_number')) {
+            $quote->quote_number = $request->quote_number;
+            $quote->saveQuietly();
+        }
+
+        if ($request->has('items')) {
+            foreach ($request->items as $itemData) {
+                $product = Product::firstOrCreate(['name' => $itemData['product_name']], ['price' => $itemData['price']]);
+                $itemData['product_id'] = $product->id;
+                unset($itemData['product_name']);
+                $quote->items()->create($itemData);
+            }
+        }
+
+        return redirect()->route('quotes.index')->with('success', 'Preventivo creato con successo.');
+    }
+
+    public function show(string $id)
+    {
+        $quote = Quote::with('customer', 'items.product')->findOrFail($id);
+        return view('quotes.show', compact('quote'));
+    }
+
+    public function edit(string $id)
+    {
+        $quote = Quote::with('customer', 'items.product')->findOrFail($id);
+        $customers = Customer::all();
+        $products = Product::all();
+
+        $quoteYear = $quote->quote_date ? \Carbon\Carbon::parse($quote->quote_date)->year : now()->year;
+
+        $seqs = Quote::whereYear('quote_date', $quoteYear)
+            ->where('id', '!=', $quote->id)
+            ->pluck('quote_number')
+            ->filter()
+            ->map(function ($num) {
+                $pos = strrpos($num, '-');
+                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+            })->toArray();
+
+        $seq = 1;
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        $year = $quoteYear;
+        $nextQuoteNumber = sprintf('QUO%d-%06d', $year, $seq);
+
+        $quotes = Quote::whereNotNull('quote_number')->get(['quote_number', 'quote_date']);
+        $quoteSeqs = [];
+        foreach ($quotes as $q) {
+            $y = $q->quote_date ? \Carbon\Carbon::parse($q->quote_date)->year : now()->year;
+            $pos = strrpos($q->quote_number, '-');
+            $s = $pos !== false ? (int) substr($q->quote_number, $pos + 1) : 0;
+            if ($q->id != $quote->id) {
+                $quoteSeqs[$y][] = $s;
+            }
+        }
+
+        return view('quotes.edit', compact('quote', 'customers', 'products', 'nextQuoteNumber', 'quoteSeqs'));
+    }
+
+    public function update(Request $request, string $id)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255',
+            'quote_date' => 'required|date',
+            'total' => 'required|numeric|min:0',
+            'status' => 'required|string|max:255',
+            'items' => 'array',
+            'items.*.product_name' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $customer = Customer::firstOrCreate(['company_name' => $request->customer_name]);
+
+        $quote = Quote::findOrFail($id);
+        $originalStatus = $quote->status;
+
+        $quote->update([
+            'customer_id' => $customer->id,
+            'quote_date' => $request->quote_date,
+            'total' => $request->total,
+            'status' => $request->status,
+        ]);
+
+        if ($request->filled('quote_number')) {
+            $quote->quote_number = $request->quote_number;
+            $quote->saveQuietly();
+        }
+
+        $quote->items()->delete();
+
+        if ($request->has('items')) {
+            foreach ($request->items as $itemData) {
+                $product = Product::firstOrCreate(['name' => $itemData['product_name']], ['price' => $itemData['price']]);
+                $itemData['product_id'] = $product->id;
+                unset($itemData['product_name']);
+                $quote->items()->create($itemData);
+            }
+        }
+
+        // Se lo status è cambiato in "accepted" proviamo a convertire il preventivo in ordine
+        $message = 'Preventivo aggiornato con successo.';
+        if ($originalStatus !== 'accepted' && $quote->status === 'accepted') {
+            try {
+                $order = app(ConvertQuoteToOrder::class)->execute($quote);
+                $message = 'Preventivo aggiornato e ordine creato con successo.';
+                return redirect()->route('orders.show', $order)->with('success', $message);
+            } catch (ValidationException $e) {
+                Log::warning('Conversione preventivo->ordine non eseguita: ' . $e->getMessage());
+                $message = 'Preventivo aggiornato, ma non è stato possibile creare l\'ordine: ' . implode(' ', $e->errors());
+            } catch (\Throwable $e) {
+                Log::error('Errore durante conversione preventivo->ordine: ' . $e->getMessage());
+                $message = 'Preventivo aggiornato, ma si è verificato un errore durante la creazione dell\'ordine.';
+            }
+        }
+
+        return redirect()->route('quotes.index')->with('success', $message);
+    }
+
+    public function destroy(string $id)
+    {
+        $quote = Quote::findOrFail($id);
+        $quote->delete();
+
+        return redirect()->route('quotes.index')->with('success', 'Preventivo eliminato con successo.');
+    }
+
+    public function pdf(string $id)
+    {
+        $quote = Quote::with('customer', 'items.product')->findOrFail($id);
+
+        $pdf = PDF::loadView('quotes.pdf', compact('quote'))
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'preventivo_' . ($quote->quote_number ?: $quote->id) . '.pdf';
+        return $pdf->stream($filename);
+    }
+}

@@ -32,9 +32,21 @@
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
                 </th>
+                <th style="width: 120px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'customer_code','direction' => (request('sort')=='customer_code' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Codice</a>
+                    @if(request('sort') == 'customer_code')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 200px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'company_name','direction' => (request('sort')=='company_name' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Ragione Sociale</a>
+                    @if(request('sort') == 'company_name')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
                 <th style="width: 150px;">
-                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'name','direction' => (request('sort')=='name' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Nome</a>
-                    @if(request('sort') == 'name')
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'vat_number','direction' => (request('sort')=='vat_number' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Partita IVA</a>
+                    @if(request('sort') == 'vat_number')
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
                 </th>
@@ -50,7 +62,7 @@
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
                 </th>
-                <th style="width: 200px;">Indirizzo</th>
+                <th style="width: 120px;">Tipo</th>
                 <th style="width: 200px;text-align: right;">Azioni</th>
             </tr>
         </thead>
@@ -58,10 +70,12 @@
             @foreach($customers as $customer)
             <tr>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->id }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->name }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->customer_code }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->company_name }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->vat_number }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->email }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->phone }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->address }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->customer_type }}</td>
                 <td style="text-align: right;">
                     @if($trashed)
                         <form action="{{ route('customers.restore', $customer) }}" method="POST" style="display:inline;">

@@ -2,16 +2,89 @@
 
 @section('content')
 <div class="container">
-    <h1>Dettagli Cliente</h1>
-    <div class="card">
-        <div class="card-body">
-            <h5 class="card-title">{{ $customer->name }}</h5>
-            <p class="card-text"><strong>Email:</strong> {{ $customer->email }}</p>
-            <p class="card-text"><strong>Telefono:</strong> {{ $customer->phone }}</p>
-            <p class="card-text"><strong>Indirizzo:</strong> {{ $customer->address }}</p>
+    <ul class="nav nav-tabs" id="customerTabs" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="data-tab" data-bs-toggle="tab" data-bs-target="#data" type="button" role="tab" aria-controls="data" aria-selected="true">Dati Cliente</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="addresses-tab" data-bs-toggle="tab" data-bs-target="#addresses" type="button" role="tab" aria-controls="addresses" aria-selected="false">Indirizzi</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="contacts-tab" data-bs-toggle="tab" data-bs-target="#contacts" type="button" role="tab" aria-controls="contacts" aria-selected="false">Contatti</button>
+      </li>
+    </ul>
+
+    <div class="tab-content mt-3" id="customerTabsContent">
+      <div class="tab-pane fade show active" id="data" role="tabpanel" aria-labelledby="data-tab">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">{{ $customer->company_name }}</h5>
+                <p class="card-text"><strong>Codice Cliente:</strong> {{ $customer->customer_code }}</p>
+                <p class="card-text"><strong>Partita IVA:</strong> {{ $customer->vat_number }}</p>
+                <p class="card-text"><strong>Codice Fiscale:</strong> {{ $customer->tax_code }}</p>
+                <p class="card-text"><strong>Email:</strong> {{ $customer->email }}</p>
+                <p class="card-text"><strong>Telefono:</strong> {{ $customer->phone }}</p>
+                <p class="card-text"><strong>Tipo:</strong> {{ $customer->customer_type }}</p>
+                <p class="card-text"><strong>Stato:</strong> {{ $customer->status }}</p>
+                <p class="card-text"><strong>Termini pagamento:</strong> {{ $customer->payment_terms }}</p>
+                <p class="card-text"><strong>Fido:</strong> {{ $customer->credit_limit }}</p>
+                <p class="card-text"><strong>Valuta:</strong> {{ $customer->currency_code }}</p>
+                <p class="card-text"><strong>Note:</strong> {{ $customer->notes }}</p>
+            </div>
         </div>
+        <div class="mt-3">
+            <a href="{{ route('customers.edit', $customer) }}" class="btn btn-warning">Modifica</a>
+            <a href="{{ route('customers.index') }}" class="btn btn-secondary">Torna alla Lista</a>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="addresses" role="tabpanel" aria-labelledby="addresses-tab">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5>Indirizzi</h5>
+            <a href="{{ route('addresses.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Indirizzo</a>
+        </div>
+        @if($customer->addresses->isEmpty())
+            <p>Nessun indirizzo registrato.</p>
+        @else
+            <ul class="list-group">
+                @foreach($customer->addresses as $addr)
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ $addr->address_type }}</strong> — {{ $addr->street }} {{ $addr->street_number }} — {{ $addr->city }} ({{ $addr->zip_code }})
+                        </div>
+                        <div>
+                            <a href="{{ route('addresses.show', $addr) }}" class="btn btn-sm btn-info">Visualizza</a>
+                            <a href="{{ route('addresses.edit', $addr) }}" class="btn btn-sm btn-warning">Modifica</a>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+      </div>
+
+      <div class="tab-pane fade" id="contacts" role="tabpanel" aria-labelledby="contacts-tab">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5>Contatti</h5>
+            <a href="{{ route('customer_contacts.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Contatto</a>
+        </div>
+        @if($customer->contacts->isEmpty())
+            <p>Nessun contatto registrato.</p>
+        @else
+            <ul class="list-group">
+                @foreach($customer->contacts as $c)
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ $c->first_name }} {{ $c->last_name }}</strong> — {{ $c->position }} — {{ $c->email }}
+                        </div>
+                        <div>
+                            <a href="{{ route('customer_contacts.show', $c) }}" class="btn btn-sm btn-info">Visualizza</a>
+                            <a href="{{ route('customer_contacts.edit', $c) }}" class="btn btn-sm btn-warning">Modifica</a>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+      </div>
     </div>
-    <a href="{{ route('customers.edit', $customer) }}" class="btn btn-warning mt-3">Modifica</a>
-    <a href="{{ route('customers.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
 </div>
 @endsection

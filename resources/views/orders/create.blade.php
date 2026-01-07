@@ -61,7 +61,7 @@
         </datalist>
         <datalist id="customers">
             @foreach($customers as $customer)
-                <option value="{{ $customer->name }}">
+                <option value="{{ $customer->company_name }}">
             @endforeach
         </datalist>
         <button type="button" class="btn btn-secondary" id="addItemBtn">Aggiungi Elemento</button>

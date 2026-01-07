@@ -29,9 +29,13 @@ class DatabaseSeeder extends Seeder
             User::factory()->testUser()->create();
         }
         $this->call([
+            ItalianCitiesSeeder::class,
             CustomerSeeder::class,
+            AddressSeeder::class,
+            CustomerContactSeeder::class,
             ProductSeeder::class,
             OrderSeeder::class,
+            QuoteSeeder::class,
         ]);
     }
 }
