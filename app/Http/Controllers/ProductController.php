@@ -22,14 +22,16 @@ class ProductController extends Controller
         $sort = request('sort', 'id');
         $direction = request('direction', 'asc') === 'desc' ? 'desc' : 'asc';
 
-        $allowedSorts = ['id', 'name', 'price', 'stock', 'created_at'];
+        $allowedSorts = ['id', 'name', 'selling_price', 'stock', 'created_at'];
 
         $query = $trashed ? Product::onlyTrashed() : Product::query();
 
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                  ->orWhere('description', 'like', "%{$search}%")
+                  ->orWhere('sku', 'like', "%{$search}%")
+                  ->orWhere('barcode', 'like', "%{$search}%");
             });
         }
 
@@ -47,7 +49,8 @@ class ProductController extends Controller
      */
     public function create()
     {
-        return view('products.create');
+        $categories = \App\Models\ProductCategory::orderBy('name')->pluck('name', 'id');
+        return view('products.create', compact('categories'));
     }
 
     /**
@@ -56,13 +59,24 @@ class ProductController extends Controller
     public function store(Request $request)
     {
         $request->validate([
+            'sku' => 'required|string|max:255|unique:products,sku',
+            'barcode' => 'nullable|string|max:255|unique:products,barcode',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'price' => 'required|numeric|min:0',
+            'cost_price' => 'nullable|numeric|min:0',
+            'selling_price' => 'required|numeric|min:0',
+            'vat_rate' => 'nullable|numeric|min:0|max:100',
             'stock' => 'required|integer|min:0',
+            'category_id' => 'nullable|exists:product_categories,id',
+            'is_active' => 'nullable|boolean',
         ]);
 
-        Product::create($request->all());
+        $data = $request->only([
+            'sku','barcode','name','description','cost_price','selling_price','vat_rate','stock','category_id'
+        ]);
+        $data['is_active'] = $request->has('is_active') ? (bool) $request->input('is_active') : true;
+
+        Product::create($data);
 
         return redirect()->route('products.index')->with('success', 'Prodotto creato con successo.');
     }
@@ -82,7 +96,8 @@ class ProductController extends Controller
     public function edit(string $id)
     {
         $product = Product::findOrFail($id);
-        return view('products.edit', compact('product'));
+        $categories = \App\Models\ProductCategory::orderBy('name')->pluck('name', 'id');
+        return view('products.edit', compact('product', 'categories'));
     }
 
     /**
@@ -93,13 +108,24 @@ class ProductController extends Controller
         $product = Product::findOrFail($id);
 
         $request->validate([
+            'sku' => "required|string|max:255|unique:products,sku,{$product->id}",
+            'barcode' => "nullable|string|max:255|unique:products,barcode,{$product->id}",
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'price' => 'required|numeric|min:0',
+            'cost_price' => 'nullable|numeric|min:0',
+            'selling_price' => 'required|numeric|min:0',
+            'vat_rate' => 'nullable|numeric|min:0|max:100',
             'stock' => 'required|integer|min:0',
+            'category_id' => 'nullable|exists:product_categories,id',
+            'is_active' => 'nullable|boolean',
         ]);
 
-        $product->update($request->all());
+        $data = $request->only([
+            'sku','barcode','name','description','cost_price','selling_price','vat_rate','stock','category_id'
+        ]);
+        $data['is_active'] = $request->has('is_active') ? (bool) $request->input('is_active') : $product->is_active;
+
+        $product->update($data);
 
         return redirect()->route('products.index')->with('success', 'Prodotto aggiornato con successo.');
     }

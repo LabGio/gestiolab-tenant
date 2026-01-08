@@ -17,10 +17,24 @@ class Product extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'sku',
+        'barcode',
         'name',
         'description',
-        'price',
+        'cost_price',
+        'selling_price',
+        'vat_rate',
         'stock',
+        'category_id',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'cost_price' => 'decimal:2',
+        'selling_price' => 'decimal:2',
+        'vat_rate' => 'decimal:2',
+        'stock' => 'integer',
+        'is_active' => 'boolean',
     ];
 
     public function orderItems(): HasMany

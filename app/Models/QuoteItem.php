@@ -16,6 +16,13 @@ class QuoteItem extends Model
         'quantity',
         'price',
         'subtotal',
+        'vat_rate',
+    ];
+
+    protected $casts = [
+        'price' => 'decimal:2',
+        'subtotal' => 'decimal:2',
+        'vat_rate' => 'decimal:2',
     ];
 
     public function quote(): BelongsTo

@@ -20,7 +20,7 @@ class OrderItemFactory extends Factory
     {
         $product = Product::factory()->create();
         $quantity = fake()->numberBetween(1, 10);
-        $price = $product->price;
+        $price = $product->selling_price ?? $product->cost_price ?? 0;
         $subtotal = $quantity * $price;
 
         return [
@@ -28,6 +28,7 @@ class OrderItemFactory extends Factory
             'quantity' => $quantity,
             'price' => $price,
             'subtotal' => $subtotal,
+            'vat_rate' => $product->vat_rate ?? 22.00,
         ];
     }
 }

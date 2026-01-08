@@ -4,6 +4,7 @@
     let itemIndex = DATA.initialItemIndex || 0;
     const productPrices = DATA.productPrices || {};
     const productNames = DATA.productNames || {};
+    const productVatRates = DATA.productVatRates || {};
     const quoteSeqs = DATA.quoteSeqs || {};
 
     function renderPredictedForYear(year) {
@@ -81,7 +82,7 @@
         }
     }
 
-    function addItemRow(productName = '', quantity = '', price = '', subtotal = '') {
+    function addItemRow(productName = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
         const tbody = document.getElementById('itemsBody');
         if (!tbody) return;
         const row = document.createElement('tr');
@@ -91,7 +92,9 @@
         </td>
         <td><input type="number" class="form-control" name="items[${itemIndex}][quantity]" value="${quantity}" required></td>
         <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][price]" value="${price}" required></td>
+        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][vat_rate]" value="${vat_rate}"></td>
         <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][subtotal]" value="${subtotal}" required readonly></td>
+        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][subtotal_with_vat]" value="" readonly></td>
         <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); window.updateQuoteTotal && window.updateQuoteTotal();">Rimuovi</button></td>
     `;
         tbody.appendChild(row);
@@ -101,24 +104,55 @@
 
     function updateTotal() {
         const subtotals = document.querySelectorAll('input[name*="[subtotal]"]');
+        const subtotalsWithVat = document.querySelectorAll('input[name*="[subtotal_with_vat]"]');
         let total = 0;
+        let totalWithVat = 0;
         subtotals.forEach(sub => {
             total += parseFloat(sub.value) || 0;
         });
+        subtotalsWithVat.forEach(sub => {
+            totalWithVat += parseFloat(sub.value) || 0;
+        });
+
         const totalEl = document.getElementById('total');
         if (totalEl) totalEl.value = total.toFixed(2);
+        const totalWithVatEl = document.getElementById('total_with_vat');
+        if (totalWithVatEl) totalWithVatEl.value = totalWithVat.toFixed(2);
+
         const totalDisplay = document.getElementById('total_display');
         if (totalDisplay) {
             try {
                 const formatted = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(total);
-                totalDisplay.textContent = 'Totale: € ' + formatted;
+                totalDisplay.textContent = 'Totale netto: € ' + formatted;
             } catch (e) {
-                totalDisplay.textContent = 'Totale: € ' + (total.toFixed(2).replace('.', ','));
+                totalDisplay.textContent = 'Totale netto: € ' + (total.toFixed(2).replace('.', ','));
+            }
+        }
+
+        const totalWithVatDisplay = document.getElementById('total_with_vat_display');
+        if (totalWithVatDisplay) {
+            try {
+                const formatted = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(totalWithVat);
+                totalWithVatDisplay.textContent = 'Totale con IVA: € ' + formatted;
+            } catch (e) {
+                totalWithVatDisplay.textContent = 'Totale con IVA: € ' + (totalWithVat.toFixed(2).replace('.', ','));
             }
         }
     }
 
     window.updateQuoteTotal = updateTotal;
+
+    function updateRowSubtotals(row) {
+        const qty = parseFloat(row.querySelector('input[name*="[quantity]"]').value) || 0;
+        const price = parseFloat(row.querySelector('input[name*="[price]"]').value) || 0;
+        const vat = parseFloat(row.querySelector('input[name*="[vat_rate]"]').value) || 0;
+        const base = qty * price;
+        const withVat = base * (1 + (vat / 100));
+        const baseInput = row.querySelector('input[name*="[subtotal]"]');
+        const withVatInput = row.querySelector('input[name*="[subtotal_with_vat]"]');
+        if (baseInput) baseInput.value = base.toFixed(2);
+        if (withVatInput) withVatInput.value = withVat.toFixed(2);
+    }
 
     document.addEventListener('input', function(e) {
         if (e.target.matches('input[name*="[product_name]"]')) {
@@ -127,17 +161,18 @@
             if (productName && productNames[productName]) {
                 const price = productNames[productName];
                 row.querySelector('input[name*="[price]"]').value = price;
+                const vat = productVatRates[productName] ?? '';
+                const vatInput = row.querySelector('input[name*="[vat_rate]"]');
+                if (vatInput) vatInput.value = vat;
                 row.querySelector('input[name*="[quantity]"]').value = 1;
-                row.querySelector('input[name*="[subtotal]"]').value = price;
+                updateRowSubtotals(row);
                 updateTotal();
             }
         }
 
-        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"]')) {
+        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
             const row = e.target.closest('tr');
-            const quantity = parseFloat(row.querySelector('input[name*="[quantity]"]').value) || 0;
-            const price = parseFloat(row.querySelector('input[name*="[price]"]').value) || 0;
-            row.querySelector('input[name*="[subtotal]"]').value = (quantity * price).toFixed(2);
+            updateRowSubtotals(row);
             updateTotal();
         }
     });

@@ -37,6 +37,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('products', ProductController::class);
     Route::patch('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
 
+    Route::resource('product-categories', \App\Http\Controllers\ProductCategoryController::class);
+
     // Addresses and customer contacts
     Route::resource('addresses', \App\Http\Controllers\AddressController::class);
     Route::resource('customer_contacts', \App\Http\Controllers\CustomerContactController::class);

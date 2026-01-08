@@ -33,6 +33,7 @@ class DatabaseSeeder extends Seeder
             CustomerSeeder::class,
             AddressSeeder::class,
             CustomerContactSeeder::class,
+            ProductCategorySeeder::class,
             ProductSeeder::class,
             OrderSeeder::class,
             QuoteSeeder::class,

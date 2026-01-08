@@ -26,9 +26,11 @@
         <div class="form-group">
             <div >
 
-                <div id="total_display" class="form-text" style="font-size:1.35rem;font-weight:700;color:#000;margin-top:.25rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total', 0), 2, ',', '.') }}</div>
+                <div id="total_display" class="form-text" style="font-size:1.15rem;font-weight:700;color:#000;margin-top:.25rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total', 0), 2, ',', '.') }}</div>
+                <div id="total_with_vat_display" class="form-text" style="font-size:1.15rem;font-weight:600;color:#333;margin-top:.15rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total_with_vat', $order->items->sum(fn($it) => ($it->subtotal * (1 + (($it->vat_rate ?? 22.00)/100)))) ?? 0), 2, ',', '.') }}</div>
             </div>
             <input type="hidden" step="0.01" class="form-control" id="total" name="total" value="{{ old('total', $order->total ?? '') }}" readonly>
+            <input type="hidden" step="0.01" class="form-control" id="total_with_vat" name="total_with_vat" value="{{ old('total_with_vat', $order->items->sum(fn($it) => ($it->subtotal * (1 + (($it->vat_rate ?? 22.00)/100)))) ?? 0) }}" readonly>
         </div>
         <div class="form-group">
             <label for="status">Stato</label>
@@ -47,7 +49,9 @@
                     <th>Prodotto</th>
                     <th>Quantità</th>
                     <th>Prezzo</th>
+                    <th>IVA (%)</th>
                     <th>Subtotale</th>
+                    <th>Subtotale (con IVA)</th>
                     <th>Azioni</th>
                 </tr>
             </thead>
@@ -60,7 +64,9 @@
                             </td>
                             <td><input type="number" class="form-control" name="items[{{ $i }}][quantity]" value="{{ old('items.'.$i.'.quantity', $item->quantity) }}" required></td>
                             <td><input type="number" step="0.01" class="form-control" name="items[{{ $i }}][price]" value="{{ old('items.'.$i.'.price', $item->price) }}" required></td>
+                            <td><input type="number" step="0.01" class="form-control" name="items[{{ $i }}][vat_rate]" value="{{ old('items.'.$i.'.vat_rate', $item->vat_rate ?? 22.00) }}"></td>
                             <td><input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal]" value="{{ old('items.'.$i.'.subtotal', $item->subtotal) }}" required readonly></td>
+                            <td><input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal_with_vat]" value="{{ old('items.'.$i.'.subtotal_with_vat', round(($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2)) }}" readonly></td>
                             <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); window.updateOrderTotal && window.updateOrderTotal();">Rimuovi</button></td>
                         </tr>
                     @endforeach

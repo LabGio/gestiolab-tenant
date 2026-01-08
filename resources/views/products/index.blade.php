@@ -38,9 +38,10 @@
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
                 </th>
+                <th style="width: 120px;">SKU</th>
                 <th style="width: 200px;">Descrizione</th>
                 <th style="width: 100px;">
-                    <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'price','direction' => (request('sort')=='price' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Prezzo</a>
+                    <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'selling_price','direction' => (request('sort')=='selling_price' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Prezzo</a>
                     @if(request('sort') == 'price')
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
@@ -59,8 +60,9 @@
             <tr>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->id }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->name }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->sku }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->description }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">€{{ number_format($product->price, 2) }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">€{{ number_format($product->selling_price, 2) }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->stock }}</td>
                 <td style="text-align: right;">
                     @if($trashed)

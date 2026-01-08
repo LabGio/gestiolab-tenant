@@ -118,8 +118,15 @@ class QuoteController extends Controller
 
         if ($request->has('items')) {
             foreach ($request->items as $itemData) {
-                $product = Product::firstOrCreate(['name' => $itemData['product_name']], ['price' => $itemData['price']]);
+                $product = Product::firstOrCreate(
+                    ['name' => $itemData['product_name']],
+                    [
+                        'selling_price' => $itemData['price'],
+                        'vat_rate' => $itemData['vat_rate'] ?? 22.00,
+                    ]
+                );
                 $itemData['product_id'] = $product->id;
+                $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
                 unset($itemData['product_name']);
                 $quote->items()->create($itemData);
             }
@@ -208,8 +215,15 @@ class QuoteController extends Controller
 
         if ($request->has('items')) {
             foreach ($request->items as $itemData) {
-                $product = Product::firstOrCreate(['name' => $itemData['product_name']], ['price' => $itemData['price']]);
+                $product = Product::firstOrCreate(
+                    ['name' => $itemData['product_name']],
+                    [
+                        'selling_price' => $itemData['price'],
+                        'vat_rate' => $itemData['vat_rate'] ?? 22.00,
+                    ]
+                );
                 $itemData['product_id'] = $product->id;
+                $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
                 unset($itemData['product_name']);
                 $quote->items()->create($itemData);
             }

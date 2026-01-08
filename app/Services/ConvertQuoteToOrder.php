@@ -42,6 +42,7 @@ class ConvertQuoteToOrder
                     'quantity'   => $item->quantity,
                     'price'      => $item->price,
                     'subtotal'   => $item->subtotal,
+                    'vat_rate'   => $item->vat_rate ?? ($item->product->vat_rate ?? 22.00),
                 ]);
             }
 

@@ -6,8 +6,9 @@
 <script>
     window.ORDER_DATA = {
         initialItemIndex: {{ isset($order) ? $order->items->count() : 0 }},
-        productPrices: @json($products->pluck('price', 'id')),
-        productNames: @json($products->pluck('price', 'name')),
+        productPrices: @json($products->pluck('selling_price', 'id')),
+        productNames: @json($products->pluck('selling_price', 'name')),
+        productVatRates: @json($products->pluck('vat_rate', 'name')),
         orderSeqs: @json($orderSeqs ?? []),
         defaultDate: "{{ old('order_date', isset($order) ? $order->order_date : now()->toDateString()) }}",
         currentOrderNumber: "{{ old('order_number', $order->order_number ?? '') }}"

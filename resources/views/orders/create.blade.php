@@ -25,9 +25,11 @@
         <div class="form-group">
             <div >
 
-                <div id="total_display" class="form-text" style="font-size:1.35rem;font-weight:700;color:#000;margin-top:.25rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total', 0), 2, ',', '.') }}</div>
+                <div id="total_display" class="form-text" style="font-size:1.15rem;font-weight:700;color:#000;margin-top:.25rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total', 0), 2, ',', '.') }}</div>
+                <div id="total_with_vat_display" class="form-text" style="font-size:1.15rem;font-weight:600;color:#333;margin-top:.15rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total_with_vat', 0), 2, ',', '.') }}</div>
             </div>
             <input type="hidden" step="0.01" class="form-control" id="total" name="total" readonly>
+            <input type="hidden" step="0.01" class="form-control" id="total_with_vat" name="total_with_vat" readonly>
         </div>
         <div class="form-group">
             <label for="status">Stato</label>
@@ -46,7 +48,9 @@
                     <th>Prodotto</th>
                     <th>Quantità</th>
                     <th>Prezzo</th>
+                    <th>IVA (%)</th>
                     <th>Subtotale</th>
+                    <th>Subtotale (con IVA)</th>
                     <th>Azioni</th>
                 </tr>
             </thead>
