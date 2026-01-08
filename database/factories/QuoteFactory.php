@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Customer;
 use App\Models\Quote;
+use App\Models\QuoteItem;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Carbon;
 
@@ -27,8 +28,11 @@ class QuoteFactory extends Factory
             'customer_id' => Customer::factory(),
             'quote_number' => sprintf('QUO%d-%06d', $year, $seq),
             'quote_date' => $date->toDateString(),
-            'total' => fake()->randomFloat(2, 10, 10000),
+
+            'total' => fake()->randomFloat(2, 100, 10000),
             'status' => fake()->randomElement(['draft', 'sent', 'accepted', 'rejected']),
         ];
     }
+
+
 }

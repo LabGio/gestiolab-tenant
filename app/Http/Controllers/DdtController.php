@@ -1,0 +1,252 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Ddt;
+use App\Models\Customer;
+use App\Models\Product;
+use Illuminate\Http\Request;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Illuminate\Support\Facades\Log;
+
+class DdtController extends Controller
+{
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    public function index()
+    {
+        $perPage = request('per_page', 10);
+        $search = request('search', null);
+        $sort = request('sort', 'id');
+        $direction = request('direction', 'asc') === 'desc' ? 'desc' : 'asc';
+
+        $query = Ddt::query();
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('ddt_number', 'like', "%{$search}%")
+                  ->orWhere('status', 'like', "%{$search}%")
+                  ->orWhereHas('customer', function ($qc) use ($search) {
+                      $qc->where('company_name', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        $allowedSorts = ['id', 'ddt_number', 'ddt_date', 'total', 'status', 'created_at', 'customer'];
+
+        if (in_array($sort, $allowedSorts, true)) {
+            if ($sort === 'customer') {
+                $query->leftJoin('customers', 'ddts.customer_id', '=', 'customers.id')
+                      ->select('ddts.*')
+                      ->orderBy('customers.company_name', $direction);
+            } else {
+                $query->orderBy($sort, $direction);
+            }
+        }
+
+        $ddts = $query->with('customer')->paginate($perPage)->appends(request()->query());
+
+        return view('ddts.index', compact('ddts'));
+    }
+
+    public function create()
+    {
+        $customers = Customer::all();
+        $products = Product::all();
+
+        $year = now()->year;
+
+        $seqs = Ddt::whereYear('ddt_date', $year)
+            ->pluck('ddt_number')
+            ->filter()
+            ->map(function ($num) {
+                $pos = strrpos($num, '-');
+                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+            })->toArray();
+
+        $seq = 1;
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        $nextDdtNumber = sprintf('DDT%d-%06d', $year, $seq);
+
+        $ddts = Ddt::whereNotNull('ddt_number')->get(['ddt_number', 'ddt_date']);
+        $ddtSeqs = [];
+        foreach ($ddts as $d) {
+            $y = $d->ddt_date ? \Carbon\Carbon::parse($d->ddt_date)->year : now()->year;
+            $pos = strrpos($d->ddt_number, '-');
+            $s = $pos !== false ? (int) substr($d->ddt_number, $pos + 1) : 0;
+            $ddtSeqs[$y][] = $s;
+        }
+
+        return view('ddts.create', compact('customers', 'products', 'nextDdtNumber', 'ddtSeqs'));
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'ddt_date' => 'required|date',
+            'total' => 'required|numeric|min:0',
+            'status' => 'required|string|max:255',
+            'items' => 'array',
+            'items.*.product_name' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
+
+        $ddt = Ddt::create([
+            'customer_id' => $customer->id,
+            'ddt_date' => $request->ddt_date,
+            'total' => $request->total,
+            'status' => $request->status,
+            'notes' => $request->notes ?? null,
+        ]);
+
+        if ($request->filled('ddt_number')) {
+            $ddt->ddt_number = $request->ddt_number;
+            $ddt->saveQuietly();
+        }
+
+        if ($request->has('items')) {
+            foreach ($request->items as $itemData) {
+                $product = Product::firstOrCreate(
+                    ['name' => $itemData['product_name']],
+                    [
+                        'selling_price' => $itemData['price'],
+                        'vat_rate' => $itemData['vat_rate'] ?? 22.00,
+                    ]
+                );
+                $itemData['product_id'] = $product->id;
+                $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+                unset($itemData['product_name']);
+                $ddt->items()->create($itemData);
+            }
+        }
+
+        return redirect()->route('ddts.index')->with('success', 'DDT creato con successo.');
+    }
+
+    public function show(string $id)
+    {
+        $ddt = Ddt::with('customer', 'items')->findOrFail($id);
+        return view('ddts.show', compact('ddt'));
+    }
+
+    public function edit(string $id)
+    {
+        $ddt = Ddt::with('customer', 'items')->findOrFail($id);
+        $customers = Customer::all();
+        $products = Product::all();
+
+        $ddtYear = $ddt->ddt_date ? \Carbon\Carbon::parse($ddt->ddt_date)->year : now()->year;
+
+        $seqs = Ddt::whereYear('ddt_date', $ddtYear)
+            ->where('id', '!=', $ddt->id)
+            ->pluck('ddt_number')
+            ->filter()
+            ->map(function ($num) {
+                $pos = strrpos($num, '-');
+                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+            })->toArray();
+
+        $seq = 1;
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        $year = $ddtYear;
+        $nextDdtNumber = sprintf('DDT%d-%06d', $year, $seq);
+
+        $ddts = Ddt::whereNotNull('ddt_number')->get(['ddt_number', 'ddt_date']);
+        $ddtSeqs = [];
+        foreach ($ddts as $d) {
+            $y = $d->ddt_date ? \Carbon\Carbon::parse($d->ddt_date)->year : now()->year;
+            $pos = strrpos($d->ddt_number, '-');
+            $s = $pos !== false ? (int) substr($d->ddt_number, $pos + 1) : 0;
+            if ($d->id != $ddt->id) {
+                $ddtSeqs[$y][] = $s;
+            }
+        }
+
+        return view('ddts.edit', compact('ddt', 'customers', 'products', 'nextDdtNumber', 'ddtSeqs'));
+    }
+
+    public function update(Request $request, string $id)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'ddt_date' => 'required|date',
+            'total' => 'required|numeric|min:0',
+            'status' => 'required|string|max:255',
+            'items' => 'array',
+            'items.*.product_name' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
+
+        $ddt = Ddt::findOrFail($id);
+        $ddt->update([
+            'customer_id' => $customer->id,
+            'ddt_date' => $request->ddt_date,
+            'total' => $request->total,
+            'status' => $request->status,
+            'notes' => $request->notes ?? null,
+        ]);
+
+        if ($request->filled('ddt_number')) {
+            $ddt->ddt_number = $request->ddt_number;
+            $ddt->saveQuietly();
+        }
+
+        // replace items
+        $ddt->items()->delete();
+
+        if ($request->has('items')) {
+            foreach ($request->items as $itemData) {
+                $product = Product::firstOrCreate(
+                    ['name' => $itemData['product_name']],
+                    [
+                        'selling_price' => $itemData['price'],
+                        'vat_rate' => $itemData['vat_rate'] ?? 22.00,
+                    ]
+                );
+                $itemData['product_id'] = $product->id;
+                $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+                unset($itemData['product_name']);
+                $ddt->items()->create($itemData);
+            }
+        }
+
+        return redirect()->route('ddts.index')->with('success', 'DDT aggiornato con successo.');
+    }
+
+    public function destroy(string $id)
+    {
+        $ddt = Ddt::findOrFail($id);
+        $ddt->delete();
+
+        return redirect()->route('ddts.index')->with('success', 'DDT eliminato con successo.');
+    }
+
+    public function pdf(string $id)
+    {
+        $ddt = Ddt::with('customer', 'items')->findOrFail($id);
+
+        $pdf = PDF::loadView('ddts.pdf', compact('ddt'))
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';
+        return $pdf->stream($filename);
+    }
+}

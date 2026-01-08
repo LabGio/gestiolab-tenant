@@ -37,6 +37,8 @@ class DatabaseSeeder extends Seeder
             ProductSeeder::class,
             OrderSeeder::class,
             QuoteSeeder::class,
+            DdtSeeder::class,
+            InvoiceSeeder::class,
         ]);
     }
 }

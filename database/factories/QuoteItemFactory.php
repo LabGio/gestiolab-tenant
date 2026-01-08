@@ -2,25 +2,28 @@
 
 namespace Database\Factories;
 
+use App\Models\Quote;
 use App\Models\QuoteItem;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class QuoteItemFactory extends Factory
 {
+    protected $model = QuoteItem::class;
+
     public function definition(): array
     {
-        $product = Product::factory()->create();
-        $quantity = fake()->numberBetween(1, 10);
-        $price = $product->selling_price ?? $product->cost_price ?? 0;
-        $subtotal = $quantity * $price;
+        $quantity = $this->faker->numberBetween(1, 10);
+        $price = $this->faker->randomFloat(2, 1, 1000);
+        $vat = $this->faker->randomElement([0.00, 4.00, 10.00, 22.00]);
 
         return [
-            'product_id' => $product->id,
+            'quote_id' => Quote::factory(),
+            'product_id' => Product::factory(),
             'quantity' => $quantity,
             'price' => $price,
-            'subtotal' => $subtotal,
-            'vat_rate' => $product->vat_rate ?? 22.00,
+            'subtotal' => round($quantity * $price, 2),
+            'vat_rate' => $vat,
         ];
     }
 }

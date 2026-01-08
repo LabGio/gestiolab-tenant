@@ -31,11 +31,12 @@
     <table>
         <thead>
             <tr>
-                <th style="width: 45%;">Prodotto</th>
+                <th style="width: 42%;">Prodotto</th>
                 <th style="width: 8%;">Qtà</th>
-                <th style="width: 15%;">Prezzo</th>
-                <th style="width: 16%;">Subtotale</th>
-                <th style="width: 16%;">Subtotale (con IVA)</th>
+                <th style="width: 12%;">Prezzo</th>
+                <th style="width: 12%;">Subtotale</th>
+                <th style="width: 12%;">IVA (%)</th>
+                <th style="width: 14%;">Subtotale (con IVA)</th>
             </tr>
         </thead>
         <tbody>
@@ -45,6 +46,7 @@
                 <td class="right">{{ $item->quantity }}</td>
                 <td class="right">€ {{ number_format($item->price, 2, ',', '.') }}</td>
                 <td class="right">€ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
+                <td class="right">{{ number_format($item->vat_rate ?? 22.00, 2, ',', '.') }}%</td>
                 <td class="right">€ {{ number_format( ($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2, ',', '.') }}</td>
             </tr>
             @endforeach
@@ -54,15 +56,23 @@
                 $totalWithVat = $order->items->sum(function($it){
                     return ($it->subtotal ?? 0) * (1 + (($it->vat_rate ?? 22.00) / 100));
                 });
+                $totalVat = $order->items->sum(function($it){
+                    return ($it->subtotal ?? 0) * (($it->vat_rate ?? 22.00) / 100);
+                });
             @endphp
             <tr class="total-row">
-                <td colspan="3" class="right">Totale netto</td>
-                <td class="right">€ {{ number_format($order->total, 2, ',', '.') }}</td>
-                <td class="right">€ {{ number_format($totalWithVat, 2, ',', '.') }}</td>
+                <td colspan="4" class="right">Totale</td>
+                <td colspan="2" class="right">€ {{ number_format($order->total, 2, ',', '.') }}</td>
+
             </tr>
-            <tr>
+            <tr class="total-row">
+                <td colspan="4" class="right">Totale IVA</td>
+                <td colspan="2" class="right">€ {{ number_format($totalVat, 2, ',', '.') }}</td>
+
+            </tr>
+            <tr class="total-row">
                 <td colspan="4" class="right">Totale con IVA</td>
-                <td class="right">€ {{ number_format($totalWithVat, 2, ',', '.') }}</td>
+                <td colspan="2" class="right">€ {{ number_format($totalWithVat, 2, ',', '.') }}</td>
             </tr>
         </tfoot>
     </table>

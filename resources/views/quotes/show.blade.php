@@ -21,6 +21,9 @@
                 <span class="quote-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($quote->total, 2, ',', '.') }}</span>
             </p>
             <p class="card-text"><strong>Stato:</strong> {{ $status_it[$quote->status] ?? $quote->status }}</p>
+            @if(!empty($quote->notes))
+                <p class="card-text"><strong>Note:</strong> {!! nl2br(e($quote->notes)) !!}</p>
+            @endif
         </div>
     </div>
     <h3 class="mt-4">Elementi del Preventivo</h3>

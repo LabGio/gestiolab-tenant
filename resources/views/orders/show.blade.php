@@ -21,6 +21,9 @@
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($order->total, 2, ',', '.') }}</span>
             </p>
             <p class="card-text"><strong>Stato:</strong> {{ $status_it[$order->status] ?? $order->status }}</p>
+            @if(!empty($order->notes))
+                <p class="card-text"><strong>Note:</strong> {!! nl2br(e($order->notes)) !!}</p>
+            @endif
         </div>
     </div>
     <h3 class="mt-4">Elementi dell'Ordine</h3>

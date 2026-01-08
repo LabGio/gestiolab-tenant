@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QuoteController;
+use App\Http\Controllers\DdtController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QuoteToOrderController;
 use Illuminate\Support\Facades\Auth;
@@ -55,6 +56,14 @@ Route::middleware('auth')->group(function () {
     // Quotes (Preventivi)
     Route::resource('quotes', QuoteController::class);
     Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf');
+
+    // DDT (Documenti di Trasporto)
+    Route::resource('ddts', DdtController::class);
+    Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
+
+    // Fatture (Invoices)
+    Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
+    Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');
 
     // Profilo utente
     Route::get('profile', function () {

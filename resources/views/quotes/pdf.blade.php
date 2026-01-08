@@ -51,18 +51,28 @@
         </tbody>
         <tfoot>
             @php
-                $totalWithVat = $quote->items->sum(function($it){
+                $total = $quote->items->sum('subtotal');
+
+               $totalWithVat = $quote->items->sum(function($it){
                     return ($it->subtotal ?? 0) * (1 + (($it->vat_rate ?? 22.00) / 100));
+                });
+                $totalVat = $quote->items->sum(function($it){
+                    return ($it->subtotal ?? 0) * (($it->vat_rate ?? 22.00) / 100);
                 });
             @endphp
             <tr class="total-row">
-                <td colspan="3" class="right">Totale netto</td>
-                <td class="right">€ {{ number_format($quote->total, 2, ',', '.') }}</td>
-                <td class="right">€ {{ number_format($totalWithVat, 2, ',', '.') }}</td>
+                <td colspan="4" class="right">Totale</td>
+                <td colspan="2" class="right">€ {{ number_format($quote->total, 2, ',', '.') }}</td>
+
             </tr>
-            <tr>
+            <tr class="total-row">
+                <td colspan="4" class="right">Totale IVA</td>
+                <td colspan="2" class="right">€ {{ number_format($totalVat, 2, ',', '.') }}</td>
+
+            </tr>
+            <tr class="total-row">
                 <td colspan="4" class="right">Totale con IVA</td>
-                <td class="right">€ {{ number_format($totalWithVat, 2, ',', '.') }}</td>
+                <td colspan="2" class="right">€ {{ number_format($totalWithVat, 2, ',', '.') }}</td>
             </tr>
         </tfoot>
     </table>

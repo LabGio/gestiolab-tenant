@@ -3,6 +3,10 @@
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
 
+<!-- Tom Select for searchable select (prevent creating new options) -->
+<link href="https://cdn.jsdelivr.net/npm/tom-select/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
+
 <script>
     window.QUOTE_DATA = {
         initialItemIndex: {{ isset($quote) ? $quote->items->count() : 0 }},
@@ -16,3 +20,17 @@
 </script>
 
 <script src="/js/quotes-form.js"></script>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const custEl = document.getElementById('customer_name');
+        if (custEl && typeof TomSelect !== 'undefined') {
+            new TomSelect(custEl, {
+                create: false,
+                allowEmptyOption: true,
+                maxOptions: 1000,
+                placeholder: '-- Seleziona un cliente --'
+            });
+        }
+    });
+</script>

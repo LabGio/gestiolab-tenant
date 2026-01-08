@@ -99,7 +99,7 @@ class OrderController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'customer_name' => 'required|string|max:255',
+            'customer_name' => 'required|string|max:255|exists:customers,company_name',
             'order_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
@@ -110,7 +110,7 @@ class OrderController extends Controller
             'items.*.subtotal' => 'required|numeric|min:0',
         ]);
 
-        $customer = Customer::firstOrCreate(['company_name' => $request->customer_name]);
+        $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
         $order = Order::create([
             'customer_id' => $customer->id,
@@ -205,7 +205,7 @@ class OrderController extends Controller
     public function update(Request $request, string $id)
     {
         $request->validate([
-            'customer_name' => 'required|string|max:255',
+            'customer_name' => 'required|string|max:255|exists:customers,company_name',
             'order_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
@@ -216,7 +216,7 @@ class OrderController extends Controller
             'items.*.subtotal' => 'required|numeric|min:0',
         ]);
 
-        $customer = Customer::firstOrCreate(['company_name' => $request->customer_name]);
+        $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
         $order = Order::findOrFail($id);
         $order->update([

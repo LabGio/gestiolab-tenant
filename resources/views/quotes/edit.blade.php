@@ -8,7 +8,12 @@
         @method('PUT')
         <div class="form-group">
             <label for="customer_name">Cliente</label>
-            <input type="text" class="form-control" id="customer_name" name="customer_name" list="customers" value="{{ optional($quote->customer)->company_name }}" required>
+            <select class="form-control" id="customer_name" name="customer_name" required>
+                <option value="">-- Seleziona un cliente --</option>
+                @foreach($customers as $customer)
+                    <option value="{{ $customer->company_name }}" @if(optional($quote->customer)->company_name == $customer->company_name) selected @endif>{{ $customer->company_name }}</option>
+                @endforeach
+            </select>
         </div>
         <div class="form-group" id="quoteNumberGroup">
             <label>Numero Preventivo</label>
@@ -24,15 +29,6 @@
             <input type="text" class="form-control" id="quote_date" name="quote_date" value="{{ old('quote_date', $quote->quote_date ? $quote->quote_date->toDateString() : now()->toDateString()) }}" required>
         </div>
         <div class="form-group">
-            <div >
-
-                <div id="total_display" class="form-text" style="font-size:1.15rem;font-weight:700;color:#000;margin-top:.25rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total', $quote->total ?? 0), 2, ',', '.') }}</div>
-                <div id="total_with_vat_display" class="form-text" style="font-size:1.15rem;font-weight:600;color:#333;margin-top:.15rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total_with_vat', 0), 2, ',', '.') }}</div>
-            </div>
-            <input type="hidden" step="0.01" class="form-control" id="total" name="total" value="{{ old('total', $quote->total ?? 0) }}" readonly>
-            <input type="hidden" step="0.01" class="form-control" id="total_with_vat" name="total_with_vat" value="{{ old('total_with_vat', 0) }}" readonly>
-        </div>
-        <div class="form-group">
             <label for="status">Stato</label>
             <select class="form-control" id="status" name="status" required>
                 <option value="draft" {{ old('status', $quote->status) == 'draft' ? 'selected' : '' }}>Bozza</option>
@@ -41,8 +37,21 @@
                 <option value="rejected" {{ old('status', $quote->status) == 'rejected' ? 'selected' : '' }}>Rifiutato</option>
             </select>
         </div>
+        <div class="form-group">
+            <label for="notes">Note</label>
+            <textarea class="form-control" id="notes" name="notes" rows="3">{{ old('notes', $quote->notes ?? '') }}</textarea>
+        </div>
+        <div class="form-group">
+            <div >
 
-        <h3>Elementi del Preventivo</h3>
+                <div id="total_display" class="form-text" style="font-size:1.15rem;font-weight:700;color:#000;margin-top:.25rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total', $quote->total ?? 0), 2, ',', '.') }}</div>
+                <div id="total_with_vat_display" class="form-text" style="font-size:1.15rem;font-weight:600;color:#333;margin-top:.15rem;text-align:right;" aria-live="polite">€ {{ number_format(old('total_with_vat', 0), 2, ',', '.') }}</div>
+            </div>
+            <input type="hidden" step="0.01" class="form-control" id="total" name="total" value="{{ old('total', $quote->total ?? 0) }}" readonly>
+            <input type="hidden" step="0.01" class="form-control" id="total_with_vat" name="total_with_vat" value="{{ old('total_with_vat', 0) }}" readonly>
+        </div>
+
+        <h3>Elementi Preventivo</h3>
         <table class="table table-bordered" id="itemsTable">
             <thead>
                 <tr>
