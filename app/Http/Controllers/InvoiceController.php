@@ -5,15 +5,19 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\CompanyService;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
 
 class InvoiceController extends Controller
 {
-	public function __construct()
+	private CompanyService $companyService;
+
+	public function __construct(CompanyService $companyService)
 	{
 		$this->middleware('auth');
+		$this->companyService = $companyService;
 	}
 
 	public function index()
@@ -242,7 +246,9 @@ class InvoiceController extends Controller
 	{
 		$invoice = Invoice::with('customer', 'items.product')->findOrFail($id);
 
-		$pdf = PDF::loadView('invoices.pdf', compact('invoice'))
+		$companyData = $this->companyService->getCompanyDataForPdf();
+
+		$pdf = PDF::loadView('invoices.pdf', compact('invoice', 'companyData'))
 			->setPaper('a4', 'portrait');
 
 		$filename = 'invoice_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf';

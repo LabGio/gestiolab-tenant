@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\CompanyService;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 
 class OrderController extends Controller
 {
-    public function __construct()
+    private CompanyService $companyService;
+
+    public function __construct(CompanyService $companyService)
     {
         $this->middleware('auth');
+        $this->companyService = $companyService;
     }
     /**
      * Display a listing of the resource.
@@ -275,7 +279,9 @@ class OrderController extends Controller
     {
         $order = Order::with('customer', 'items.product')->findOrFail($id);
 
-        $pdf = PDF::loadView('orders.pdf', compact('order'))
+        $companyData = $this->companyService->getCompanyDataForPdf();
+
+        $pdf = PDF::loadView('orders.pdf', compact('order', 'companyData'))
             ->setPaper('a4', 'portrait');
 
         $filename = 'ordine_' . ($order->order_number ?: $order->id) . '.pdf';

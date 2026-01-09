@@ -232,7 +232,7 @@
                                         </div>
 
                                         <div class="mt-3">
-                                            <p class="mb-2 text-muted" style="white-space: pre-line;">{{ $address->full_address }}</p>
+                                            <p class="mb-2 text-muted">{!! nl2br(e($address->full_address)) !!}</p>
 
                                             @if($address->phone)
                                                 <p class="mb-1"><i class="bi bi-telephone"></i> {{ $address->phone }}</p>

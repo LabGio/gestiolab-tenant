@@ -5,15 +5,19 @@ namespace App\Http\Controllers;
 use App\Models\Ddt;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\CompanyService;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
 
 class DdtController extends Controller
 {
-    public function __construct()
+    private CompanyService $companyService;
+
+    public function __construct(CompanyService $companyService)
     {
         $this->middleware('auth');
+        $this->companyService = $companyService;
     }
 
     public function index()
@@ -243,7 +247,9 @@ class DdtController extends Controller
     {
         $ddt = Ddt::with('customer', 'items')->findOrFail($id);
 
-        $pdf = PDF::loadView('ddts.pdf', compact('ddt'))
+        $companyData = $this->companyService->getCompanyDataForPdf();
+
+        $pdf = PDF::loadView('ddts.pdf', compact('ddt', 'companyData'))
             ->setPaper('a4', 'portrait');
 
         $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';

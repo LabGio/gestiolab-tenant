@@ -9,6 +9,8 @@
         .header { text-align: center; margin-bottom: 20px; }
         .company { font-size: 16px; font-weight: 700; }
         .meta { margin-bottom: 10px; }
+        .logo { margin-bottom: 10px; }
+        .logo img { max-height: 60px; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
         th, td { border: 1px solid #ddd; padding: 6px; text-align: left; }
         th { background: #f5f5f5; }
@@ -17,9 +19,48 @@
     </style>
 </head>
 <body>
+    @php
+        $company = $companyData ?? [];
+        $logoSrc = null;
+        if (!empty($company['logo_path'])) {
+            $p = $company['logo_path'];
+            if (preg_match('/^https?:\/\//', $p)) {
+                $logoSrc = $p; // Requires dompdf remote enabled; prefer local paths
+            } else {
+                $rel = ltrim($p, '/');
+                if (strpos($rel, 'storage/') === 0) {
+                    $logoSrc = public_path($rel);
+                } else {
+                    $logoSrc = public_path('storage/' . $rel);
+                }
+            }
+        }
+    @endphp
     <div class="header">
-        <div class="company">La tua Azienda</div>
-        <div>Via Esempio 1 — CAP Città — P.IVA 0000000000</div>
+        @if($logoSrc)
+            <div class="logo">
+                <img src="{{ $logoSrc }}" alt="Logo Azienda">
+            </div>
+        @endif
+            <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
+            <div>
+                @if(!empty($company['address']) || !empty($company['tax_info']))
+                    {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
+                @else
+                    Via Esempio 1 — CAP Città — P.IVA 0000000000
+                @endif
+            </div>
+            @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
+            <div>
+                @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
+                @if(!empty($company['rea_info']) && (!empty($company['phone']) || !empty($company['email']) || !empty($company['website']))) — @endif
+                @if(!empty($company['phone']))Tel: {{ $company['phone'] }}@endif
+                @if(!empty($company['phone']) && (!empty($company['email']) || !empty($company['website']))) — @endif
+                @if(!empty($company['email'])){{ $company['email'] }}@endif
+                @if(!empty($company['email']) && !empty($company['website'])) — @endif
+                @if(!empty($company['website'])){{ $company['website'] }}@endif
+            </div>
+            @endif
     </div>
 
     <div class="meta">

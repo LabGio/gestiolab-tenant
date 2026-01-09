@@ -82,13 +82,18 @@ class CompanySettingController extends Controller
         if ($request->hasFile('logo')) {
             $company = $this->companyService->getActiveCompany();
 
-            // Delete old logo if exists
-            if ($company->logo_path) {
-                Storage::delete($company->logo_path);
+            // Delete old logo if exists (support both 'storage/...' and raw paths)
+            if ($company && $company->logo_path) {
+                $old = ltrim($company->logo_path, '/');
+                if (strpos($old, 'storage/') === 0) {
+                    $old = substr($old, strlen('storage/'));
+                }
+                Storage::disk('public')->delete($old);
             }
 
             $path = $request->file('logo')->store('company-logos', 'public');
-            $validated['logo_path'] = $path;
+            // Normalize to a public web path usable in views and PDFs
+            $validated['logo_path'] = 'storage/' . ltrim($path, '/');
         }
 
         $this->companyService->updateCompanySettings($validated);
