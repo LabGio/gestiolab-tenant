@@ -35,4 +35,20 @@ return [
         ],
     ],
 
+    'fatturazione' => [
+        'mode' => env('FATTURAZIONE_MODE', 'download'), // 'download' or 'api'
+        'api_url' => env('FATTURAZIONE_API_URL', null),
+        'api_key' => env('FATTURAZIONE_API_KEY', null),
+        'id_trasmittente' => env('FATTURAZIONE_ID_TRASMITTENTE', null),
+        'seller_vat' => env('FATTURAZIONE_SELLER_VAT', null),
+        'seller_address' => env('FATTURAZIONE_SELLER_ADDRESS', null),
+        'seller_cap' => env('FATTURAZIONE_SELLER_CAP', null),
+        'seller_city' => env('FATTURAZIONE_SELLER_CITY', null),
+        'seller_province' => env('FATTURAZIONE_SELLER_PROVINCE', null),
+        'seller_country' => env('FATTURAZIONE_SELLER_COUNTRY', 'IT'),
+        'default_codice_destinatario' => env('FATTURAZIONE_CODICE_DESTINATARIO', '0000000'),
+        'natura_when_zero' => env('FATTURAZIONE_NATURA_ZERO', 'N2'),
+        'sistema_emittente' => env('FATTURAZIONE_SISTEMA_EMITTENTE', null),
+    ],
+
 ];

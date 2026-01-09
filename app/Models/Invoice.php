@@ -37,6 +37,46 @@ class Invoice extends Model
         return $this->hasMany(InvoiceItem::class);
     }
 
+    /**
+     * Relazione con le notifiche FatturaPA
+     */
+    public function fatturapaNotifications(): HasMany
+    {
+        return $this->hasMany(FatturapaNotification::class);
+    }
+
+    /**
+     * Scope per fatture inviate a FatturaPA
+     */
+    public function scopeSentToFatturapa($query)
+    {
+        return $query->whereNotNull('fatturapa_key');
+    }
+
+    /**
+     * Scope per status FatturaPA
+     */
+    public function scopeByFatturapaStatus($query, string $status)
+    {
+        return $query->where('fatturapa_status', $status);
+    }
+
+    /**
+     * Verifica se la fattura è stata inviata a FatturaPA
+     */
+    public function isSentToFatturapa(): bool
+    {
+        return !empty($this->fatturapa_key);
+    }
+
+    /**
+     * Verifica se la fattura è stata accettata da FatturaPA
+     */
+    public function isAcceptedByFatturapa(): bool
+    {
+        return $this->fatturapa_status === 'accepted' || !empty($this->fatturapa_accepted_at);
+    }
+
     protected static function booted()
     {
         static::creating(function (Invoice $invoice) {

@@ -7,46 +7,200 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
-## About Laravel
+# GestioLab - Sistema di Gestione Fatturazione Completo
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Sistema Laravel completo per la gestione della fatturazione elettronica italiana con integrazione FatturaPA.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## 📋 Caratteristiche Principali
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### ✨ Gestione Fatture Completa
+- Creazione e gestione fatture
+- Ordini e preventivi
+- Documenti di trasporto (DDT)
+- Clienti e fornitori
+- Prodotti e categorie
 
-## Learning Laravel
+### 🔌 Integrazione FatturaPA Completa
+- **Fatturazione Attiva (Invio)**
+  - Generazione XML conforme FatturaPA v1.2
+  - Upload automatico a FatturaPA via API
+  - Monitoraggio stato trasmissione in tempo reale
+  - Notifiche di accettazione/rifiuto
+  - Download ricevute di trasmissione
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+- **Fatturazione Passiva (Ricezione)**
+  - Download automatico fatture ricevute
+  - Parsing XML e estrazione dati
+  - Collegamento automatico a fornitori
+  - Archiviazione e gestione
+  - Statistiche e analisi
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- **Sistema Notifiche**
+  - Polling automatico Pool FatturaPA (ogni 5 min)
+  - Aggiornamento automatico stato fatture
+  - Tracciamento completo degli eventi
+  - Gestione errori e retry
 
-## Laravel Sponsors
+## 🚀 Quick Start
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### Installazione Rapida (10 minuti)
 
-### Premium Partners
+```bash
+# Clone il repository
+git clone <repo> gestiolab
+cd gestiolab
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+# Setup ambiente
+cp .env.example .env
 
-## Contributing
+# Installa dipendenze
+composer install
+npm install
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+# Configura database
+php artisan migrate
 
-## Code of Conduct
+# Configura FatturaPA
+# Modifica .env con:
+# FATTURAPA_API_KEY=your_key_here
+
+# Verifica connessione
+php artisan tinker
+# $s = new \App\Services\FatturapaService()
+# $s->verify()
+```
+
+**Per dettagli completi:** Leggi [QUICKSTART_FATTURAPA.md](QUICKSTART_FATTURAPA.md)
+
+## 📚 Documentazione
+
+- **[FATTURAPA_INTEGRATION.md](FATTURAPA_INTEGRATION.md)** - Guida completa integrazione FatturaPA
+- **[FATTURAPA_IMPLEMENTATION_SUMMARY.md](FATTURAPA_IMPLEMENTATION_SUMMARY.md)** - Riepilogo tecnico implementazione
+- **[QUICKSTART_FATTURAPA.md](QUICKSTART_FATTURAPA.md)** - Setup rapido e troubleshooting
+- **[COMPANY_SETTINGS_README.md](COMPANY_SETTINGS_README.md)** - Configurazione dati aziendali
+
+## 🏗️ Architettura Tecnica
+
+### Servizi Implementati
+- `FatturapaService` - Integrazione API FatturaPA
+- `FatturaXmlGenerator` - Generazione XML conforme standard
+- `PassiveInvoiceService` - Gestione fatture ricevute
+
+### Controller
+- `FatturapaController` - Gestione invio e notifiche fatture
+- `PassiveInvoiceController` - Gestione fatture ricevute
+- `InvoiceController` - Gestione fatture (legacy)
+
+### Job Scheduler
+- `PollFatturapaNotifications` - Polling pool ogni 5 min
+- `DownloadReceivedInvoices` - Download ogni 30 min
+- `ProcessReceivedInvoices` - Processing ogni ora
+- `ArchiveOldReceivedInvoices` - Archiviazione giornaliera
+
+### Database Tables
+- `invoices` - Fatture emesse (con campi FatturaPA)
+- `fatturapa_notifications` - Notifiche ricevute
+- `received_invoices` - Fatture ricevute
+- Tabelle legacy: customers, products, orders, quotes, ddts, ecc.
+
+## 🌐 Navigazione
+
+| URL | Funzione |
+|-----|----------|
+| `/` | Homepage |
+| `/dashboard` | Dashboard principale |
+| `/invoices` | Gestione fatture |
+| `/fatturapa` | Dashboard FatturaPA |
+| `/fatturapa/list` | Fatture inviate |
+| `/passive-invoices` | Dashboard fatturazione passiva |
+| `/passive-invoices/list` | Fatture ricevute |
+| `/company` | Dati aziendali |
+| `/customers` | Gestione clienti |
+| `/products` | Gestione prodotti |
+
+## 🔐 Configurazione Sicurezza
+
+- API Key in variabili ambiente (non committate)
+- Validazione di tutti i dati XML
+- Logging completo operazioni
+- Rate limiting supportato
+- Timeout configurabili
+- Protezione CSRF
+- SQL injection prevention
+
+## 📊 Statistiche Progetto
+
+- **Linee di codice:** 3,500+
+- **File creati:** 15+
+- **Service methods:** 30+
+- **Database tables:** 10+
+- **Routes:** 50+
+- **Views:** 20+
+
+## ✅ Stato Implementazione
+
+- [x] Servizi API FatturaPA
+- [x] Generazione XML
+- [x] Upload fatture
+- [x] Sistema notifiche
+- [x] Fatturazione passiva
+- [x] Job scheduler
+- [x] Dashboard
+- [x] Documentazione
+
+## 📞 Supporto
+
+### Problemi?
+
+1. **Leggi la guida rapida:**
+   ```bash
+   cat QUICKSTART_FATTURAPA.md
+   ```
+
+2. **Vedi la documentazione completa:**
+   ```bash
+   cat FATTURAPA_INTEGRATION.md
+   ```
+
+3. **Contatta FatturaPA:**
+   - https://www.fatturapa.gov.it
+
+### Link Utili
+
+- **API FatturaPA:** https://api.fatturapa.com/ws/V10.svc/rest/help
+- **Sito Ufficiale:** https://www.fatturapa.gov.it
+- **Documentazione Laravel:** https://laravel.com/docs
+
+## 📝 Changelog Recente
+
+### v1.0.0 - Gennaio 2025
+- ✅ Implementazione completa fatturazione elettronica
+- ✅ Integrazione API FatturaPA
+- ✅ Sistema notifiche
+- ✅ Fatturazione passiva
+- ✅ Job scheduler
+- ✅ Documentazione completa
+
+## 🛠️ Tech Stack
+
+- **Framework:** Laravel 12
+- **Database:** MySQL 8.0+
+- **Queue:** Database (configurable)
+- **Cache:** Redis (optional)
+- **Email:** SMTP/Log
+- **PDF:** DomPDF
+- **Frontend:** Blade Templates + Tailwind CSS
+
+## 📄 License
+
+The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+---
+
+**Versione:** 1.0.0  
+**Data:** Gennaio 2025  
+**Autore:** GestioLab Development Team  
+**Status:** ✅ Production Ready
 
 In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
 

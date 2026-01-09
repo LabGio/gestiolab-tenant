@@ -248,4 +248,302 @@ class InvoiceController extends Controller
 		$filename = 'invoice_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf';
 		return $pdf->stream($filename);
 	}
+
+	public function generateXml(string $id)
+	{
+		$invoice = Invoice::with('customer', 'items.product')->findOrFail($id);
+
+		// helper: sanitize VAT (remove IT prefix and non-digits)
+		$sanitizeVat = function ($vat) {
+			if (!$vat) return null;
+			$vat = trim($vat);
+			$vat = preg_replace('/^IT/i', '', $vat);
+			$digits = preg_replace('/[^0-9]/', '', $vat);
+			return $digits ?: null;
+		};
+
+		// Try to read company settings first, fall back to config/env
+		$company = \App\Models\CompanySetting::active() ?? \App\Models\CompanySetting::first();
+		$idTrasmittente = $company->sdi_code ?? config('services.fatturazione.id_trasmittente');
+		$idTrasmittente = $idTrasmittente ? preg_replace('/[^A-Za-z0-9]/', '', $idTrasmittente) : null;
+		$sellerVatRaw = $company->vat_number ?? config('services.fatturazione.seller_vat');
+		$sellerVat = $sanitizeVat($sellerVatRaw);
+
+		$sellerAddress = $company ? ($company->legalAddress() ?? $company->defaultAddress()) : null;
+		$sellerAddressLine = $sellerAddress ? trim(($sellerAddress->street ?? $sellerAddress->address ?? '') . ' ' . ($sellerAddress->street_number ?? '')) : config('services.fatturazione.seller_address');
+		$sellerCap = $sellerAddress ? ($sellerAddress->zip_code ?? $sellerAddress->postal_code ?? config('services.fatturazione.seller_cap')) : config('services.fatturazione.seller_cap');
+		$sellerCity = $sellerAddress ? ($sellerAddress->city ?? config('services.fatturazione.seller_city')) : config('services.fatturazione.seller_city');
+		$sellerProvince = $sellerAddress ? ($sellerAddress->province ?? config('services.fatturazione.seller_province')) : config('services.fatturazione.seller_province');
+		$sellerCountry = $sellerAddress ? ($sellerAddress->country ?? config('services.fatturazione.seller_country', 'IT')) : config('services.fatturazione.seller_country', 'IT');
+
+		// Run stricter validations
+		$validationErrors = $this->validateFatturaData($invoice, $company, [
+			'id_trasmittente' => $idTrasmittente,
+			'seller_vat' => $sellerVat,
+			'codice_destinatario' => optional($invoice->customer)->sdi_code ?? config('services.fatturazione.default_codice_destinatario'),
+		]);
+		if (!empty($validationErrors)) {
+			return redirect()->back()->withErrors($validationErrors)->withInput();
+		}
+
+		// Build root with optional SistemaEmittente
+		$sistema = config('services.fatturazione.sistema_emittente', config('app.name'));
+		$rootAttrs = $sistema ? ' versione="FPR12" SistemaEmittente="'.$sistema.'"' : ' versione="FPR12"';
+		$rootXml = '<?xml version="1.0" encoding="UTF-8"?>'
+			. '<FatturaElettronica'. $rootAttrs .' xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#"></FatturaElettronica>';
+		$xml = new \SimpleXMLElement($rootXml);
+
+		// Header
+		$header = $xml->addChild('FatturaElettronicaHeader');
+		// add xmlns="" on header as requested by SdI validator
+		$header->addAttribute('xmlns', '');
+		$datiTrasmissione = $header->addChild('DatiTrasmissione');
+		$idTrasm = $datiTrasmissione->addChild('IdTrasmittente');
+		$idTrasm->addChild('IdPaese', 'IT');
+		$idTrasm->addChild('IdCodice', $idTrasmittente);
+		$datiTrasmissione->addChild('ProgressivoInvio', '00001');
+		$datiTrasmissione->addChild('FormatoTrasmissione', 'FPR12');
+		// CodiceDestinatario: use customer's sdi if provided or default config
+		$codDest = optional($invoice->customer)->sdi_code ?? config('services.fatturazione.default_codice_destinatario', '0000000');
+		$datiTrasmissione->addChild('CodiceDestinatario', $codDest);
+		// ContattiTrasmittente (email) if available
+		if ($company && $company->email) {
+			$ct = $datiTrasmissione->addChild('ContattiTrasmittente');
+			$ct->addChild('Email', $company->email);
+		}
+
+		// CedentePrestatore (our company)
+		$cedente = $header->addChild('CedentePrestatore');
+		$datiAnagrafici = $cedente->addChild('DatiAnagrafici');
+		// use seller VAT (sanitized) as IdCodice
+		$idFisc = $datiAnagrafici->addChild('IdFiscaleIVA');
+		$idFisc->addChild('IdPaese', 'IT');
+		if ($sellerVat) {
+			$idFisc->addChild('IdCodice', $sellerVat);
+		}
+		$anagrafica = $datiAnagrafici->addChild('Anagrafica');
+		$anagrafica->addChild('Denominazione', config('app.name', ''));
+		// Cedente contatti
+		if ($company && $company->email) {
+			$cont = $cedente->addChild('Contatti');
+			$cont->addChild('Email', $company->email);
+			if ($company->phone) $cont->addChild('Telefono', $company->phone);
+		}
+
+		$sede = $cedente->addChild('Sede');
+		if (!empty($sellerAddressLine)) $sede->addChild('Indirizzo', $sellerAddressLine);
+		if (!empty($sellerCap)) $sede->addChild('CAP', $sellerCap);
+		if (!empty($sellerCity)) $sede->addChild('Comune', $sellerCity);
+		if (!empty($sellerProvince)) $sede->addChild('Provincia', $sellerProvince);
+		if (!empty($sellerCountry)) $sede->addChild('Nazione', $sellerCountry);
+
+		// CessionarioCommittente (customer) - read from Customer addresses
+		$cessionario = $header->addChild('CessionarioCommittente');
+		$datiAn = $cessionario->addChild('DatiAnagrafici');
+		$customer = $invoice->customer;
+		$customerAddress = null;
+		if ($customer) {
+			$customerAddress = $customer->addresses()->where('is_default', true)->first() ?? $customer->addresses()->first();
+		}
+		// sanitize and use VAT or tax code
+		$customerVat = $sanitizeVat(optional($customer)->vat_number ?? null);
+		if ($customer && $customerVat) {
+			$idF = $datiAn->addChild('IdFiscaleIVA');
+			$idF->addChild('IdPaese', 'IT');
+			$idF->addChild('IdCodice', $customerVat);
+		} elseif ($customer && !empty($customer->tax_code)) {
+			$datiAn->addChild('CodiceFiscale', $customer->tax_code);
+		}
+		$an = $datiAn->addChild('Anagrafica');
+		$an->addChild('Denominazione', optional($customer)->company_name ?? '');
+		$sedeC = $cessionario->addChild('Sede');
+		$customerStreet = $customerAddress ? trim(($customerAddress->street ?? '') . ' ' . ($customerAddress->street_number ?? '')) : '';
+		$customerCap = $customerAddress ? ($customerAddress->zip_code ?? $customerAddress->postal_code ?? '') : '';
+		$customerCity = $customerAddress ? ($customerAddress->city ?? '') : '';
+		$customerProvince = $customerAddress ? ($customerAddress->province ?? '') : '';
+		$customerCountry = $customerAddress ? ($customerAddress->country_code ?? 'IT') : 'IT';
+		if (!empty($customerStreet)) $sedeC->addChild('Indirizzo', $customerStreet);
+		if (!empty($customerCap)) $sedeC->addChild('CAP', $customerCap);
+		if (!empty($customerCity)) $sedeC->addChild('Comune', $customerCity);
+		if (!empty($customerProvince)) $sedeC->addChild('Provincia', $customerProvince);
+		if (!empty($customerCountry)) $sedeC->addChild('Nazione', $customerCountry);
+
+		// Body
+		$body = $xml->addChild('FatturaElettronicaBody');
+		// add xmlns="" on body as requested by SdI validator
+		$body->addAttribute('xmlns', '');
+		$datiGenerali = $body->addChild('DatiGenerali');
+		$datiDoc = $datiGenerali->addChild('DatiGeneraliDocumento');
+		$datiDoc->addChild('TipoDocumento', 'TD01');
+		$datiDoc->addChild('Divisa', 'EUR');
+		$datiDoc->addChild('Data', $invoice->invoice_date ? $invoice->invoice_date->format('Y-m-d') : now()->format('Y-m-d'));
+		$datiDoc->addChild('Numero', $invoice->invoice_number ?: (string) $invoice->id);
+
+		$datiBeni = $body->addChild('DatiBeniServizi');
+
+		$ivaSummary = [];
+		$sumImponibile = 0.0;
+		$sumImposta = 0.0;
+		foreach ($invoice->items as $item) {
+			$line = $datiBeni->addChild('DettaglioLinee');
+			$line->addChild('Descrizione', $item->product_name ?? optional($item->product)->name ?? '');
+			$qta = is_numeric($item->quantity) ? $item->quantity : 0;
+			$line->addChild('Quantita', number_format($qta, 2, '.', ''));
+			$line->addChild('PrezzoUnitario', number_format($item->price, 2, '.', ''));
+			$line->addChild('PrezzoTotale', number_format($item->subtotal, 2, '.', ''));
+			$aliquota = $item->vat_rate ?? optional($item->product)->vat_rate ?? 22.0;
+			$aliquotaFmt = number_format($aliquota, 2, '.', '');
+			$line->addChild('AliquotaIVA', $aliquotaFmt);
+			if (floatval($aliquota) == 0.0) {
+				// if IVA is zero, include Natura (configurable default)
+				$line->addChild('Natura', config('services.fatturazione.natura_when_zero', 'N2'));
+			}
+
+			$taxKey = $aliquotaFmt;
+			$imponibile = floatval($item->subtotal);
+			$imposta = round($imponibile * ($aliquota / 100), 2);
+			$sumImponibile += $imponibile;
+			$sumImposta += $imposta;
+			if (!isset($ivaSummary[$taxKey])) {
+				$ivaSummary[$taxKey] = ['imponibile' => 0.0, 'imposta' => 0.0];
+			}
+			$ivaSummary[$taxKey]['imponibile'] += $imponibile;
+			$ivaSummary[$taxKey]['imposta'] += $imposta;
+		}
+
+		// Riepilogo IVA
+		foreach ($ivaSummary as $aliquota => $vals) {
+			$ri = $datiBeni->addChild('DatiRiepilogo');
+			$ri->addChild('AliquotaIVA', $aliquota);
+			if (floatval($aliquota) == 0.0) {
+				$ri->addChild('Natura', config('services.fatturazione.natura_when_zero', 'N2'));
+			}
+			$ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
+			$ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));
+		}
+
+		// Ensure total matches sum of imponibile + imposta
+		$calculatedTotal = round($sumImponibile + $sumImposta, 2);
+		$datiDoc->addChild('ImportoTotaleDocumento', number_format($calculatedTotal, 2, '.', ''));
+
+		$xmlString = $xml->asXML();
+
+		$mode = config('services.fatturazione.mode', env('FATTURAZIONE_MODE', 'download'));
+		if ($mode === 'api') {
+			$apiUrl = config('services.fatturazione.api_url');
+			$apiKey = config('services.fatturazione.api_key');
+			if (!$apiUrl) {
+				return redirect()->back()->with('error', 'API di fatturazione non configurata.');
+			}
+			try {
+				$client = new \GuzzleHttp\Client();
+				$response = $client->post($apiUrl, [
+					'headers' => [
+						'Accept' => 'application/json',
+						'Authorization' => $apiKey ? 'Bearer '.$apiKey : null,
+					],
+					'body' => $xmlString,
+				]);
+				if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+					return redirect()->back()->with('success', 'Fattura inviata all\'API di fatturazione.');
+				}
+				return redirect()->back()->with('error', 'Invio fallito: '.$response->getStatusCode());
+			} catch (\Exception $e) {
+				Log::error('Fatturazione API error: '.$e->getMessage());
+				return redirect()->back()->with('error', 'Errore durante l\'invio alla API di fatturazione.');
+			}
+		}
+
+		$filename = 'fattura_' . ($invoice->invoice_number ?: $invoice->id) . '.xml';
+		return response($xmlString, 200, [
+			'Content-Type' => 'application/xml',
+			'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+		]);
+	}
+
+	/**
+	 * Validate invoice and related data before XML generation.
+	 * Returns an array of error messages (empty if ok).
+	 */
+	private function validateFatturaData(Invoice $invoice, $company = null, array $context = []): array
+	{
+		$errors = [];
+		// IdTrasmittente: alfanumerico, 1-16
+		$idTr = $context['id_trasmittente'] ?? null;
+		if (empty($idTr)) {
+			$errors[] = 'IdTrasmittente mancante.';
+		} else {
+			if (!preg_match('/^[A-Za-z0-9]{1,16}$/', $idTr)) {
+				$errors[] = 'IdTrasmittente non valido: solo caratteri alfanumerici (max 16).';
+			}
+		}
+
+		// Seller VAT: must be 11 digits
+		$sellerVat = $context['seller_vat'] ?? null;
+		if (empty($sellerVat) || !preg_match('/^[0-9]{11}$/', $sellerVat)) {
+			$errors[] = 'Partita IVA cedente non valida: deve contenere 11 cifre numeriche.';
+		}
+
+		// CodiceDestinatario: must be 7 chars (or PEC handled separately)
+		$codDest = $context['codice_destinatario'] ?? null;
+		if (empty($codDest)) {
+			$errors[] = 'Codice destinatario mancante.';
+		} else {
+			if (!preg_match('/^[A-Za-z0-9]{7}$/', $codDest) && $codDest !== '0000000') {
+				$errors[] = 'Codice destinatario non valido: normalmente 7 caratteri alfanumerici o 0000000.';
+			}
+		}
+
+		// Invoice basic
+		if (empty($invoice->invoice_number) && empty($invoice->id)) {
+			$errors[] = 'Numero fattura mancante.';
+		}
+		if (empty($invoice->invoice_date)) {
+			$errors[] = 'Data fattura mancante.';
+		}
+
+		// Customer validations
+		$customer = $invoice->customer;
+		if (!$customer) {
+			$errors[] = 'Cliente non assegnato alla fattura.';
+		} else {
+			// VAT or tax code
+			if (!empty($customer->vat_number)) {
+				$cv = preg_replace('/[^0-9]/', '', $customer->vat_number);
+				if (!preg_match('/^[0-9]{11}$/', $cv)) {
+					$errors[] = 'Partita IVA cliente non valida (deve essere 11 cifre).';
+				}
+			} elseif (!empty($customer->tax_code)) {
+				if (!preg_match('/^[A-Za-z0-9]{16}$/', $customer->tax_code)) {
+					$errors[] = 'Codice fiscale cliente non valido (atteso 16 caratteri).';
+				}
+			} else {
+				$errors[] = 'Cliente privo di codice fiscale o partita IVA.';
+			}
+		}
+
+		// Items
+		if ($invoice->items->isEmpty()) {
+			$errors[] = 'La fattura non contiene righe (items).';
+		} else {
+			foreach ($invoice->items as $i => $item) {
+				$idx = $i + 1;
+				if (!is_numeric($item->quantity)) {
+					$errors[] = "Riga {$idx}: quantità non numerica.";
+				}
+				if (!is_numeric($item->price)) {
+					$errors[] = "Riga {$idx}: prezzo non numerico.";
+				}
+				if (!is_numeric($item->subtotal)) {
+					$errors[] = "Riga {$idx}: subtotale non numerico.";
+				}
+				$aliquota = $item->vat_rate ?? optional($item->product)->vat_rate ?? null;
+				if ($aliquota === null) {
+					$errors[] = "Riga {$idx}: aliquota IVA mancante.";
+				}
+			}
+		}
+
+		return $errors;
+	}
 }

@@ -1,0 +1,292 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ReceivedInvoice;
+use App\Services\PassiveInvoiceService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
+use Illuminate\Http\RedirectResponse;
+
+class PassiveInvoiceController extends Controller
+{
+    private PassiveInvoiceService $service;
+
+    public function __construct()
+    {
+        $this->middleware('auth');
+        $this->service = new PassiveInvoiceService();
+    }
+
+    /**
+     * Mostra il dashboard della fatturazione passiva
+     */
+    public function dashboard(): View
+    {
+        $stats = [
+            'received' => ReceivedInvoice::where('status', 'received')->count(),
+            'processed' => ReceivedInvoice::where('status', 'processed')->count(),
+            'archived' => ReceivedInvoice::where('status', 'archived')->count(),
+            'total_amount' => ReceivedInvoice::sum('total'),
+        ];
+
+        $recentInvoices = ReceivedInvoice::latest('received_at')
+            ->limit(10)
+            ->with('customer')
+            ->get();
+
+        return view('passive-invoices.dashboard', compact('stats', 'recentInvoices'));
+    }
+
+    /**
+     * Lista tutte le fatture ricevute
+     */
+    public function index(Request $request): View
+    {
+        $perPage = $request->get('per_page', 15);
+        $status = $request->get('status', null);
+        $search = $request->get('search', null);
+
+        $query = ReceivedInvoice::with('customer');
+
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'like', "%{$search}%")
+                  ->orWhere('supplier_name', 'like', "%{$search}%")
+                  ->orWhere('supplier_vat', 'like', "%{$search}%");
+            });
+        }
+
+        $invoices = $query->latest('received_at')->paginate($perPage);
+
+        return view('passive-invoices.index', compact('invoices', 'status', 'search'));
+    }
+
+    /**
+     * Mostra il dettaglio di una fattura ricevuta
+     */
+    public function show(ReceivedInvoice $invoice): View
+    {
+        $attachments = $this->service->extractAttachments($invoice);
+
+        return view('passive-invoices.show', compact('invoice', 'attachments'));
+    }
+
+    /**
+     * Scarica il file XML di una fattura ricevuta
+     */
+    public function downloadXml(ReceivedInvoice $invoice)
+    {
+        try {
+            if (!Storage::disk('local')->exists($invoice->xml_file_path)) {
+                return redirect()
+                    ->back()
+                    ->with('error', 'File XML non trovato');
+            }
+
+            return Storage::disk('local')->download(
+                $invoice->xml_file_path,
+                $invoice->xml_file_name ?? 'Fattura_' . $invoice->invoice_number . '.xml'
+            );
+
+        } catch (\Exception $e) {
+            Log::error('Errore nel download del file XML', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore nel download del file');
+        }
+    }
+
+    /**
+     * Scarica tutte le fatture ricevute
+     */
+    public function downloadAll(): RedirectResponse
+    {
+        try {
+            $downloaded = $this->service->downloadAllReceivedInvoices();
+
+            return redirect()
+                ->back()
+                ->with('success', 'Scaricate ' . count($downloaded) . ' fatture ricevute');
+
+        } catch (\Exception $e) {
+            Log::error('Errore nel download delle fatture ricevute', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore durante il download delle fatture');
+        }
+    }
+
+    /**
+     * Processa tutte le fatture ricevute in sospeso
+     */
+    public function processAll(): RedirectResponse
+    {
+        try {
+            $processed = $this->service->processPendingReceivedInvoices();
+
+            return redirect()
+                ->back()
+                ->with('success', 'Elaborate ' . $processed . ' fatture ricevute');
+
+        } catch (\Exception $e) {
+            Log::error('Errore nel processing delle fatture ricevute', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore durante il processing delle fatture');
+        }
+    }
+
+    /**
+     * Processa una singola fattura ricevuta
+     */
+    public function process(ReceivedInvoice $invoice): RedirectResponse
+    {
+        try {
+            $invoice->markAsProcessed();
+
+            Log::info('Fattura ricevuta processata', [
+                'invoice_id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('success', 'Fattura processata con successo');
+
+        } catch (\Exception $e) {
+            Log::error('Errore nel processing della fattura', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore nel processing della fattura');
+        }
+    }
+
+    /**
+     * Archivia una fattura ricevuta
+     */
+    public function archive(ReceivedInvoice $invoice): RedirectResponse
+    {
+        try {
+            $invoice->markAsArchived();
+
+            Log::info('Fattura ricevuta archiviata', [
+                'invoice_id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('success', 'Fattura archiviata');
+
+        } catch (\Exception $e) {
+            Log::error('Errore nell\'archiviazione della fattura', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore nell\'archiviazione della fattura');
+        }
+    }
+
+    /**
+     * Archivia tutte le fatture ricevute processate
+     */
+    public function archiveAll(): RedirectResponse
+    {
+        try {
+            $archived = $this->service->archiveOldReceivedInvoices(0);
+
+            return redirect()
+                ->back()
+                ->with('success', 'Archiviate ' . $archived . ' fatture ricevute');
+
+        } catch (\Exception $e) {
+            Log::error('Errore nell\'archiviazione delle fatture', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore nell\'archiviazione delle fatture');
+        }
+    }
+
+    /**
+     * Collega una fattura ricevuta a un cliente
+     */
+    public function linkCustomer(Request $request, ReceivedInvoice $invoice): RedirectResponse
+    {
+        try {
+            $request->validate([
+                'customer_id' => 'required|exists:customers,id',
+            ]);
+
+            $invoice->update(['customer_id' => $request->customer_id]);
+
+            return redirect()
+                ->back()
+                ->with('success', 'Fattura collegata al cliente');
+
+        } catch (\Exception $e) {
+            Log::error('Errore nel collegamento della fattura', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore nel collegamento della fattura');
+        }
+    }
+
+    /**
+     * Mostra le statistiche della fatturazione passiva
+     */
+    public function statistics(): View
+    {
+        $bySupplier = ReceivedInvoice::select('supplier_name', 'supplier_vat')
+            ->selectRaw('COUNT(*) as count')
+            ->selectRaw('SUM(total) as total_amount')
+            ->groupBy('supplier_vat', 'supplier_name')
+            ->orderByDesc('total_amount')
+            ->get();
+
+        $byMonth = ReceivedInvoice::selectRaw('DATE_TRUNC(\'month\', invoice_date) as month')
+            ->selectRaw('COUNT(*) as count')
+            ->selectRaw('SUM(total) as total_amount')
+            ->groupByRaw('DATE_TRUNC(\'month\', invoice_date)')
+            ->orderByDesc('month')
+            ->get();
+
+        $byStatus = ReceivedInvoice::select('status')
+            ->selectRaw('COUNT(*) as count')
+            ->selectRaw('SUM(total) as total_amount')
+            ->groupBy('status')
+            ->get();
+
+        return view('passive-invoices.statistics', compact('bySupplier', 'byMonth', 'byStatus'));
+    }
+}

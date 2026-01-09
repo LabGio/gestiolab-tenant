@@ -88,7 +88,6 @@
                 @endif
             </tbody>
         </table>
-
         <datalist id="products">
             @foreach($products as $product)
                 <option value="{{ $product->name }}">

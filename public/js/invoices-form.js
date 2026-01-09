@@ -21,6 +21,13 @@
         <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); window.updateInvoiceTotal && window.updateInvoiceTotal();">Rimuovi</button></td>
     `;
         tbody.appendChild(row);
+
+        // Se c'è un valore, settalo
+        if (productName) {
+            const input = row.querySelector('input[name*="[product_name]"]');
+            if (input) input.value = productName;
+        }
+
         itemIndex++;
         updateInvoiceTotal();
     }
@@ -78,6 +85,14 @@
     }
 
     document.addEventListener('input', function(e) {
+        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
+            const row = e.target.closest('tr');
+            updateRowSubtotals(row);
+            updateInvoiceTotal();
+        }
+    });
+
+    document.addEventListener('input', function(e) {
         if (e.target.matches('input[name*="[product_name]"]')) {
             const row = e.target.closest('tr');
             const productName = e.target.value;
@@ -91,12 +106,6 @@
                 updateRowSubtotals(row);
                 updateInvoiceTotal();
             }
-        }
-
-        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
-            const row = e.target.closest('tr');
-            updateRowSubtotals(row);
-            updateInvoiceTotal();
         }
     });
 

@@ -9,6 +9,8 @@ use App\Http\Controllers\DdtController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QuoteToOrderController;
 use App\Http\Controllers\CompanySettingController;
+use App\Http\Controllers\FatturapaController;
+use App\Http\Controllers\PassiveInvoiceController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
@@ -65,6 +67,46 @@ Route::middleware('auth')->group(function () {
     // Fatture (Invoices)
     Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');
+    Route::get('invoices/{invoice}/xml', [\App\Http\Controllers\InvoiceController::class, 'generateXml'])->name('invoices.generate_xml');
+
+    // FatturaPA - Gestione dell'invio delle fatture
+    Route::prefix('fatturapa')->name('fatturapa.')->group(function () {
+        Route::get('/', [FatturapaController::class, 'dashboard'])->name('dashboard');
+        Route::get('list', [FatturapaController::class, 'list'])->name('list');
+
+        // Invio fatture
+        Route::get('send/{invoice}', [FatturapaController::class, 'sendForm'])->name('send-form');
+        Route::post('send/{invoice}', [FatturapaController::class, 'send'])->name('send');
+        Route::get('show/{invoice}', [FatturapaController::class, 'show'])->name('show');
+        Route::post('check-status/{invoice}', [FatturapaController::class, 'checkStatus'])->name('check-status');
+
+        // Download
+        Route::get('{invoice}/download-xml', [FatturapaController::class, 'downloadXml'])->name('download-xml');
+        Route::get('{invoice}/download-receipt', [FatturapaController::class, 'downloadReceipt'])->name('download-receipt');
+
+        // Notifiche
+        Route::get('notifications', [FatturapaController::class, 'notifications'])->name('notifications');
+        Route::get('notifications/{notification}', [FatturapaController::class, 'notificationDetail'])->name('notification-detail');
+    });
+
+    // Fatturazione Passiva - Ricezione fatture
+    Route::prefix('passive-invoices')->name('passive-invoices.')->group(function () {
+        Route::get('/', [PassiveInvoiceController::class, 'dashboard'])->name('dashboard');
+        Route::get('list', [PassiveInvoiceController::class, 'index'])->name('index');
+        Route::get('{invoice}', [PassiveInvoiceController::class, 'show'])->name('show');
+        Route::get('{invoice}/download-xml', [PassiveInvoiceController::class, 'downloadXml'])->name('download-xml');
+
+        // Azioni di gestione
+        Route::post('download-all', [PassiveInvoiceController::class, 'downloadAll'])->name('download-all');
+        Route::post('process-all', [PassiveInvoiceController::class, 'processAll'])->name('process-all');
+        Route::post('{invoice}/process', [PassiveInvoiceController::class, 'process'])->name('process');
+        Route::post('{invoice}/archive', [PassiveInvoiceController::class, 'archive'])->name('archive');
+        Route::post('archive-all', [PassiveInvoiceController::class, 'archiveAll'])->name('archive-all');
+        Route::post('{invoice}/link-customer', [PassiveInvoiceController::class, 'linkCustomer'])->name('link-customer');
+
+        // Statistiche
+        Route::get('statistics', [PassiveInvoiceController::class, 'statistics'])->name('statistics');
+    });
 
     // Company Settings (Dati Aziendali)
     Route::get('company', [CompanySettingController::class, 'index'])->name('company.index');
