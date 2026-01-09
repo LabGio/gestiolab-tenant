@@ -23,22 +23,39 @@
             <div class="collapse navbar-collapse" id="mainNavbar">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('customers.*') ? 'active' : '' }}" href="{{ route('customers.index') }}">Clienti</a>
+                        <a class="nav-link {{ request()->routeIs('customers.*') ? 'active' : '' }}" href="{{ route('customers.index') }}">
+                            <i class="bi bi-people"></i> Clienti
+                        </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ route('products.index') }}">Prodotti</a>
+                        <a class="nav-link {{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ route('products.index') }}">
+                            <i class="bi bi-box-seam"></i> Prodotti
+                        </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('quotes.*') ? 'active' : '' }}" href="{{ route('quotes.index') }}">Preventivi</a>
+                        <a class="nav-link {{ request()->routeIs('quotes.*') ? 'active' : '' }}" href="{{ route('quotes.index') }}">
+                            <i class="bi bi-file-earmark-text"></i> Preventivi
+                        </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">Ordini</a>
+                        <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">
+                            <i class="bi bi-cart-check"></i> Ordini
+                        </a>
                     </li>
                      <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('ddts.*') ? 'active' : '' }}" href="{{ route('ddts.index') }}">DDT</a>
+                        <a class="nav-link {{ request()->routeIs('ddts.*') ? 'active' : '' }}" href="{{ route('ddts.index') }}">
+                            <i class="bi bi-truck"></i> DDT
+                        </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('invoices.*') ? 'active' : '' }}" href="{{ route('invoices.index') }}">Fatture</a>
+                        <a class="nav-link {{ request()->routeIs('invoices.*') ? 'active' : '' }}" href="{{ route('invoices.index') }}">
+                            <i class="bi bi-receipt"></i> Fatture
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {{ request()->routeIs('company.*') ? 'active' : '' }}" href="{{ route('company.index') }}">
+                            <i class="bi bi-building"></i> Azienda
+                        </a>
                     </li>
 
                 </ul>

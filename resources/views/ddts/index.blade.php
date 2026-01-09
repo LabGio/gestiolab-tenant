@@ -2,7 +2,12 @@
 
 @section('content')
 <div class="container">
-    <h1>DDT</h1>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1><i class="bi bi-truck me-2"></i>DDT</h1>
+        <a href="{{ route('ddts.create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> Aggiungi DDT
+        </a>
+    </div>
     @php
         $status_it = [
             'draft' => 'Bozza',
@@ -10,10 +15,9 @@
             'delivered' => 'Consegnato',
         ];
     @endphp
-    <a href="{{ route('ddts.create') }}" class="btn btn-primary">Aggiungi DDT</a>
 
     <div class="mb-3">
-        <form method="GET" action="{{ route('ddts.index') }}" class="d-flex align-items-center" style="gap: .5rem; margin-top: 1rem;">
+        <form method="GET" action="{{ route('ddts.index') }}" class="d-flex align-items-center" style="gap: .5rem;">
             <input type="search" name="search" placeholder="Cerca... (numero, cliente, stato)" value="{{ request('search') }}" class="form-control" style="max-width: 360px;">
             <label for="per_page" class="mb-0">Elementi per pagina:</label>
             <select name="per_page" onchange="this.form.submit()" class="form-select" style="width: auto;">
@@ -22,7 +26,9 @@
                 <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
                 <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>
             </select>
-            <button type="submit" class="btn btn-outline-primary">Cerca</button>
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="bi bi-search"></i> Cerca
+            </button>
         </form>
     </div>
 
@@ -75,14 +81,38 @@
                 </td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $status_it[$ddt->status] ?? $ddt->status }}</td>
                 <td style="text-align: right;">
-                    <a href="{{ route('ddts.show', $ddt) }}" class="btn btn-info btn-sm">Visualizza</a>
-                    <a href="{{ route('ddts.edit', $ddt) }}" class="btn btn-warning btn-sm">Modifica</a>
-                    <a href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">PDF</a>
-                    <form action="{{ route('ddts.destroy', $ddt) }}" method="POST" style="display:inline;">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Sei sicuro di voler eliminare questo DDT?')">Elimina</button>
-                    </form>
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li>
+                                <a class="dropdown-item" href="{{ route('ddts.show', $ddt) }}">
+                                    <i class="bi bi-eye"></i> Visualizza
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" href="{{ route('ddts.edit', $ddt) }}">
+                                    <i class="bi bi-pencil"></i> Modifica
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener">
+                                    <i class="bi bi-file-pdf"></i> Scarica PDF
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <form action="{{ route('ddts.destroy', $ddt) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo DDT?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="dropdown-item text-danger">
+                                        <i class="bi bi-trash"></i> Elimina
+                                    </button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
                 </td>
             </tr>
             @endforeach

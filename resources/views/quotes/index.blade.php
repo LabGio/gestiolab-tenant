@@ -2,7 +2,12 @@
 
 @section('content')
 <div class="container">
-    <h1>Preventivi</h1>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1><i class="bi bi-file-earmark-text me-2"></i>Preventivi</h1>
+        <a href="{{ route('quotes.create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> Aggiungi Preventivo
+        </a>
+    </div>
     @php
         $status_it = [
             'draft' => 'Bozza',
@@ -12,9 +17,8 @@
             'converted' => 'Convertito',
         ];
     @endphp
-    <a href="{{ route('quotes.create') }}" class="btn btn-primary">Aggiungi Preventivo</a>
     <div class="mb-3">
-        <form method="GET" action="{{ route('quotes.index') }}" class="d-flex align-items-center" style="gap: .5rem; margin-top: 1rem;">
+        <form method="GET" action="{{ route('quotes.index') }}" class="d-flex align-items-center" style="gap: .5rem;">
             <input type="search" name="search" placeholder="Cerca... (numero, cliente, stato)" value="{{ request('search') }}" class="form-control" style="max-width: 360px;">
             <label for="per_page" class="mb-0">Elementi per pagina:</label>
             <select name="per_page" onchange="this.form.submit()" class="form-select" style="width: auto;">
@@ -23,7 +27,9 @@
                 <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
                 <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>
             </select>
-            <button type="submit" class="btn btn-outline-primary">Cerca</button>
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="bi bi-search"></i> Cerca
+            </button>
         </form>
     </div>
 
@@ -59,14 +65,38 @@
                 </td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $status_it[$quote->status] ?? $quote->status }}</td>
                 <td style="text-align: right;">
-                    <a href="{{ route('quotes.show', $quote) }}" class="btn btn-info btn-sm">Visualizza</a>
-                    <a href="{{ route('quotes.edit', $quote) }}" class="btn btn-warning btn-sm">Modifica</a>
-                    <a href="{{ route('quotes.pdf', $quote) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">PDF</a>
-                    <form action="{{ route('quotes.destroy', $quote) }}" method="POST" style="display:inline;">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Sei sicuro di voler eliminare questo preventivo?')">Elimina</button>
-                    </form>
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li>
+                                <a class="dropdown-item" href="{{ route('quotes.show', $quote) }}">
+                                    <i class="bi bi-eye"></i> Visualizza
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" href="{{ route('quotes.edit', $quote) }}">
+                                    <i class="bi bi-pencil"></i> Modifica
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" href="{{ route('quotes.pdf', $quote) }}" target="_blank" rel="noopener">
+                                    <i class="bi bi-file-pdf"></i> Scarica PDF
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <form action="{{ route('quotes.destroy', $quote) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo preventivo?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="dropdown-item text-danger">
+                                        <i class="bi bi-trash"></i> Elimina
+                                    </button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
                 </td>
             </tr>
             @endforeach

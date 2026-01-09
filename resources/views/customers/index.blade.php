@@ -2,12 +2,20 @@
 
 @section('content')
 <div class="container">
-    <h1>Clienti</h1>
-    <a href="{{ route('customers.create') }}" class="btn btn-primary">Aggiungi Cliente</a>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1><i class="bi bi-people me-2"></i>Clienti</h1>
+        <a href="{{ route('customers.create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> Aggiungi Cliente
+        </a>
+    </div>
     @if($trashed)
-        <a href="{{ route('customers.index') }}" class="btn btn-secondary">Visualizza Attivi</a>
+        <a href="{{ route('customers.index') }}" class="btn btn-secondary mb-3">
+            <i class="bi bi-eye"></i> Visualizza Attivi
+        </a>
     @else
-        <a href="{{ route('customers.index', ['trashed' => 1]) }}" class="btn btn-secondary">Visualizza Eliminati</a>
+        <a href="{{ route('customers.index', ['trashed' => 1]) }}" class="btn btn-secondary mb-3">
+            <i class="bi bi-trash"></i> Visualizza Eliminati
+        </a>
     @endif
     <div class="mb-3">
         <form method="GET" action="{{ route('customers.index') }}" class="d-flex align-items-center" style="gap: .5rem;">
@@ -20,7 +28,9 @@
                 <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
                 <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>
             </select>
-            <button type="submit" class="btn btn-outline-primary">Cerca</button>
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="bi bi-search"></i> Cerca
+            </button>
         </form>
     </div>
     <table class="table table-striped mt-3" style="table-layout: fixed;">
@@ -77,21 +87,45 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->phone }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->customer_type }}</td>
                 <td style="text-align: right;">
-                    @if($trashed)
-                        <form action="{{ route('customers.restore', $customer) }}" method="POST" style="display:inline;">
-                            @csrf
-                            @method('PATCH')
-                            <button type="submit" class="btn btn-success btn-sm">Ripristina</button>
-                        </form>
-                    @else
-                        <a href="{{ route('customers.show', $customer) }}" class="btn btn-info btn-sm">Visualizza</a>
-                        <a href="{{ route('customers.edit', $customer) }}" class="btn btn-warning btn-sm">Modifica</a>
-                        <form action="{{ route('customers.destroy', $customer) }}" method="POST" style="display:inline;">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Sei sicuro di voler eliminare questo cliente?')">Elimina</button>
-                        </form>
-                    @endif
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            @if($trashed)
+                                <li>
+                                    <form action="{{ route('customers.restore', $customer) }}" method="POST">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="bi bi-arrow-counterclockwise"></i> Ripristina
+                                        </button>
+                                    </form>
+                                </li>
+                            @else
+                                <li>
+                                    <a class="dropdown-item" href="{{ route('customers.show', $customer) }}">
+                                        <i class="bi bi-eye"></i> Visualizza
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" href="{{ route('customers.edit', $customer) }}">
+                                        <i class="bi bi-pencil"></i> Modifica
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <form action="{{ route('customers.destroy', $customer) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo cliente?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="dropdown-item text-danger">
+                                            <i class="bi bi-trash"></i> Elimina
+                                        </button>
+                                    </form>
+                                </li>
+                            @endif
+                        </ul>
+                    </div>
                 </td>
             </tr>
             @endforeach

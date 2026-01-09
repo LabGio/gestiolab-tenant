@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class CompanySetting extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'company_name',
+        'vat_number',
+        'tax_code',
+        'legal_form',
+        'phone',
+        'mobile',
+        'email',
+        'website',
+        'pec',
+        'sdi_code',
+        'rea_number',
+        'rea_office',
+        'share_capital',
+        'share_capital_status',
+        'in_liquidation',
+        'tax_regime',
+        'bank_name',
+        'iban',
+        'swift_bic',
+        'logo_path',
+        'invoice_footer',
+        'quote_footer',
+        'payment_terms',
+        'notes',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'share_capital' => 'decimal:2',
+        'in_liquidation' => 'boolean',
+        'is_active' => 'boolean',
+    ];
+
+    /**
+     * Get all addresses for this company.
+     */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(CompanyAddress::class);
+    }
+
+    /**
+     * Get the default address.
+     */
+    public function defaultAddress()
+    {
+        return $this->addresses()->where('is_default', true)->first();
+    }
+
+    /**
+     * Get addresses by type.
+     */
+    public function addressesByType(string $type)
+    {
+        return $this->addresses()->where('type', $type)->get();
+    }
+
+    /**
+     * Get the legal address.
+     */
+    public function legalAddress()
+    {
+        return $this->addresses()->where('type', 'legal')->first();
+    }
+
+    /**
+     * Get the operational address.
+     */
+    public function operationalAddress()
+    {
+        return $this->addresses()->where('type', 'operational')->first();
+    }
+
+    /**
+     * Get the active company settings (should be only one).
+     */
+    public static function active()
+    {
+        return self::where('is_active', true)->first();
+    }
+
+    /**
+     * Get formatted company name with legal form.
+     */
+    public function getFullNameAttribute(): string
+    {
+        return $this->legal_form
+            ? "{$this->company_name} {$this->legal_form}"
+            : $this->company_name;
+    }
+
+    /**
+     * Get formatted tax info.
+     */
+    public function getTaxInfoAttribute(): string
+    {
+        $info = [];
+
+        if ($this->vat_number) {
+            $info[] = "P.IVA: {$this->vat_number}";
+        }
+
+        if ($this->tax_code) {
+            $info[] = "C.F.: {$this->tax_code}";
+        }
+
+        return implode(' - ', $info);
+    }
+
+    /**
+     * Get formatted REA info.
+     */
+    public function getReaInfoAttribute(): ?string
+    {
+        if ($this->rea_number && $this->rea_office) {
+            return "REA {$this->rea_office} n. {$this->rea_number}";
+        }
+
+        return null;
+    }
+}

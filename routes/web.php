@@ -8,6 +8,7 @@ use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\DdtController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QuoteToOrderController;
+use App\Http\Controllers\CompanySettingController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
@@ -64,6 +65,19 @@ Route::middleware('auth')->group(function () {
     // Fatture (Invoices)
     Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');
+
+    // Company Settings (Dati Aziendali)
+    Route::get('company', [CompanySettingController::class, 'index'])->name('company.index');
+    Route::get('company/edit', [CompanySettingController::class, 'edit'])->name('company.edit');
+    Route::put('company', [CompanySettingController::class, 'update'])->name('company.update');
+
+    // Company Addresses
+    Route::get('company/addresses/create', [CompanySettingController::class, 'createAddress'])->name('company.addresses.create');
+    Route::post('company/addresses', [CompanySettingController::class, 'storeAddress'])->name('company.addresses.store');
+    Route::get('company/addresses/{address}/edit', [CompanySettingController::class, 'editAddress'])->name('company.addresses.edit');
+    Route::put('company/addresses/{address}', [CompanySettingController::class, 'updateAddress'])->name('company.addresses.update');
+    Route::delete('company/addresses/{address}', [CompanySettingController::class, 'destroyAddress'])->name('company.addresses.destroy');
+    Route::post('company/addresses/{address}/default', [CompanySettingController::class, 'setDefaultAddress'])->name('company.addresses.default');
 
     // Profilo utente
     Route::get('profile', function () {
