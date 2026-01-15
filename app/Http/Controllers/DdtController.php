@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Ddt;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\Order;
+use App\Services\CreateDdtFromOrders;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
@@ -26,9 +28,27 @@ class DdtController extends Controller
         $query = Ddt::query();
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
+            $statusIt = [
+                'draft' => 'Bozza',
+                'sent' => 'Inviato',
+                'delivered' => 'Consegnato',
+            ];
+            $searchNormalized = strtolower(trim((string) $search));
+            $matchingStatusCodes = [];
+            if ($searchNormalized !== '') {
+                foreach ($statusIt as $code => $label) {
+                    if (str_contains(strtolower($label), $searchNormalized)) {
+                        $matchingStatusCodes[] = $code;
+                    }
+                }
+            }
+
+            $query->where(function ($q) use ($search, $matchingStatusCodes) {
                 $q->where('ddt_number', 'like', "%{$search}%")
                   ->orWhere('status', 'like', "%{$search}%")
+                  ->when(!empty($matchingStatusCodes), function ($qs) use ($matchingStatusCodes) {
+                      $qs->orWhereIn('status', $matchingStatusCodes);
+                  })
                   ->orWhereHas('customer', function ($qc) use ($search) {
                       $qc->where('company_name', 'like', "%{$search}%");
                   });
@@ -134,9 +154,22 @@ class DdtController extends Controller
         return redirect()->route('ddts.index')->with('success', 'DDT creato con successo.');
     }
 
+    public function storeFromOrders(Request $request, CreateDdtFromOrders $service)
+    {
+        $request->validate([
+            'order_ids' => 'required|array|min:1',
+            'order_ids.*' => 'integer|exists:orders,id',
+        ]);
+
+        $orders = Order::whereIn('id', $request->order_ids)->get();
+        $ddt = $service->execute($orders);
+
+        return redirect()->route('ddts.show', $ddt)->with('success', 'DDT creato correttamente dagli ordini selezionati.');
+    }
+
     public function show(string $id)
     {
-        $ddt = Ddt::with('customer', 'items')->findOrFail($id);
+		$ddt = Ddt::with('customer', 'items.product', 'items.orderItem.order', 'order', 'invoice')->findOrFail($id);
         return view('ddts.show', compact('ddt'));
     }
 

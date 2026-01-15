@@ -59,7 +59,8 @@ class PassiveInvoiceController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('invoice_number', 'like', "%{$search}%")
                   ->orWhere('supplier_name', 'like', "%{$search}%")
-                  ->orWhere('supplier_vat', 'like', "%{$search}%");
+                  ->orWhere('supplier_vat', 'like', "%{$search}%")
+                  ->orWhere('status', 'like', "%{$search}%");
             });
         }
 

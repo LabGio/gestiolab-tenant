@@ -201,9 +201,9 @@
                                                 <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
                                                     <i class="bi bi-three-dots-vertical"></i>
                                                 </button>
-                                                <ul class="dropdown-menu dropdown-menu-end">
+                                                <ul class="dropdown-menu dropdown-menu-end action-menu">
                                                     <li>
-                                                        <a class="dropdown-item" href="{{ route('company.addresses.edit', $address) }}">
+                                                        <a class="dropdown-item action-item action-edit" href="{{ route('company.addresses.edit', $address) }}">
                                                             <i class="bi bi-pencil"></i> Modifica
                                                         </a>
                                                     </li>
@@ -211,7 +211,7 @@
                                                         <li>
                                                             <form action="{{ route('company.addresses.default', $address) }}" method="POST">
                                                                 @csrf
-                                                                <button type="submit" class="dropdown-item">
+                                                                <button type="submit" class="dropdown-item action-item action-default">
                                                                     <i class="bi bi-star"></i> Imposta come Predefinito
                                                                 </button>
                                                             </form>
@@ -222,7 +222,7 @@
                                                         <form action="{{ route('company.addresses.destroy', $address) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo indirizzo?')">
                                                             @csrf
                                                             @method('DELETE')
-                                                            <button type="submit" class="dropdown-item text-danger">
+                                                            <button type="submit" class="dropdown-item action-item action-delete">
                                                                 <i class="bi bi-trash"></i> Elimina
                                                             </button>
                                                         </form>

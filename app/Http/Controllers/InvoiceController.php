@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\Ddt;
+use App\Services\CreateInvoiceFromDdts;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
@@ -26,9 +28,27 @@ class InvoiceController extends Controller
 		$query = Invoice::query();
 
 		if ($search) {
-			$query->where(function ($q) use ($search) {
+			$statusIt = [
+				'draft' => 'Bozza',
+				'sent' => 'Inviata',
+				'paid' => 'Pagata',
+			];
+			$searchNormalized = strtolower(trim((string) $search));
+			$matchingStatusCodes = [];
+			if ($searchNormalized !== '') {
+				foreach ($statusIt as $code => $label) {
+					if (str_contains(strtolower($label), $searchNormalized)) {
+						$matchingStatusCodes[] = $code;
+					}
+				}
+			}
+
+			$query->where(function ($q) use ($search, $matchingStatusCodes) {
 				$q->where('invoice_number', 'like', "%{$search}%")
 				  ->orWhere('status', 'like', "%{$search}%")
+				  ->when(!empty($matchingStatusCodes), function ($qs) use ($matchingStatusCodes) {
+					  $qs->orWhereIn('status', $matchingStatusCodes);
+				  })
 				  ->orWhereHas('customer', function ($qc) use ($search) {
 					  $qc->where('company_name', 'like', "%{$search}%");
 				  });
@@ -136,8 +156,21 @@ class InvoiceController extends Controller
 
 	public function show(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'items.product', 'order', 'ddts')->findOrFail($id);
 		return view('invoices.show', compact('invoice'));
+	}
+
+	public function storeFromDdts(Request $request, CreateInvoiceFromDdts $service)
+	{
+		$request->validate([
+			'ddt_ids' => 'required|array|min:1',
+			'ddt_ids.*' => 'integer|exists:ddts,id',
+		]);
+
+		$ddts = Ddt::whereIn('id', $request->ddt_ids)->get();
+		$invoice = $service->execute($ddts);
+
+		return redirect()->route('invoices.show', $invoice)->with('success', 'Fattura creata correttamente dai DDT selezionati.');
 	}
 
 	public function edit(string $id)

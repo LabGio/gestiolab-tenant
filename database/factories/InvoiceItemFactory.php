@@ -12,7 +12,7 @@ class InvoiceItemFactory extends Factory
 
     public function definition()
     {
-        $product = Product::factory()->create();
+        $product = Product::query()->inRandomOrder()->first() ?? Product::factory()->create();
         $quantity = $this->faker->numberBetween(1, 10);
         $price = $product->selling_price ?? $product->cost_price ?? 0;
         $vat = $product->vat_rate ?? 22.00;

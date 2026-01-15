@@ -14,6 +14,8 @@ class Ddt extends Model
 
     protected $fillable = [
         'customer_id',
+        'order_id',
+        'invoice_id',
         'ddt_date',
         'total',
         'status',
@@ -30,6 +32,16 @@ class Ddt extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
     }
 
     public function items(): HasMany

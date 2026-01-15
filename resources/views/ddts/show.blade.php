@@ -21,6 +21,35 @@
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($ddt->total, 2, ',', '.') }}</span>
             </p>
             <p class="card-text"><strong>Stato:</strong> {{ $status_it[$ddt->status] ?? $ddt->status }}</p>
+
+            @if($ddt->order)
+                <p class="card-text"><strong>Ordine collegato:</strong>
+                    <a href="{{ route('orders.show', $ddt->order) }}">{{ $ddt->order->order_number ?: ('#'.$ddt->order->id) }}</a>
+                </p>
+            @else
+                @php
+                    $includedOrders = $ddt->items
+                        ->map(fn($it) => optional($it->orderItem)->order)
+                        ->filter()
+                        ->unique('id')
+                        ->values();
+                @endphp
+                @if($includedOrders->count())
+                    <p class="card-text"><strong>Ordini inclusi:</strong>
+                        @foreach($includedOrders as $order)
+                            <a class="btn btn-sm btn-outline-primary" href="{{ route('orders.show', $order) }}">
+                                {{ $order->order_number ?: ('#'.$order->id) }}
+                            </a>
+                        @endforeach
+                    </p>
+                @endif
+            @endif
+
+            @if($ddt->invoice)
+                <p class="card-text"><strong>Fattura collegata:</strong>
+                    <a href="{{ route('invoices.show', $ddt->invoice) }}">{{ $ddt->invoice->invoice_number ?: ('#'.$ddt->invoice->id) }}</a>
+                </p>
+            @endif
         </div>
     </div>
 
@@ -49,5 +78,13 @@
     <a href="{{ route('ddts.edit', $ddt) }}" class="btn btn-warning mt-3">Modifica DDT</a>
     <a href="{{ route('ddts.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
     <a href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3">Stampa PDF</a>
+
+    @if(!$ddt->invoice_id)
+        <form method="POST" action="{{ route('invoices.from_ddts') }}" class="d-inline">
+            @csrf
+            <input type="hidden" name="ddt_ids[]" value="{{ $ddt->id }}">
+            <button type="submit" class="btn btn-success mt-3">Crea Fattura da questo DDT</button>
+        </form>
+    @endif
 </div>
 @endsection

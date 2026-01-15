@@ -26,14 +26,12 @@ class AddressSeeder extends Seeder
                 'is_default' => true,
             ]);
 
-            // Optionally create a shipping address
-            if (fake()->boolean(60)) {
-                Address::factory()->create([
-                    'customer_id' => $id,
-                    'address_type' => 'SHIPPING',
-                    'is_default' => false,
-                ]);
-            }
+            // Always create at least one additional address
+            Address::factory()->create([
+                'customer_id' => $id,
+                'address_type' => 'SHIPPING',
+                'is_default' => false,
+            ]);
         });
     }
 }

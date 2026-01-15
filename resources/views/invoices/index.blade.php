@@ -14,6 +14,12 @@
             'sent' => 'Inviata',
             'paid' => 'Pagata',
         ];
+
+        $status_color = [
+            'draft' => 'text-warning',
+            'sent' => 'text-primary',
+            'paid' => 'text-success',
+        ];
     @endphp
 
     <div class="mb-3">
@@ -29,6 +35,9 @@
             <button type="submit" class="btn btn-outline-primary">
                 <i class="bi bi-search"></i> Cerca
             </button>
+            <a href="{{ route('invoices.index') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-x-circle"></i> Reset
+            </a>
         </form>
     </div>
 
@@ -79,30 +88,33 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     <span class="order-total" style="font-size:1.15rem; font-weight:700; color:#000;">€ {{ number_format($invoice->total, 2, ',', '.') }}</span>
                 </td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $status_it[$invoice->status] ?? $invoice->status }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    <i class="bi bi-circle-fill me-1 {{ $status_color[$invoice->status] ?? 'text-secondary' }}" style="font-size: .55rem; vertical-align: middle;"></i>
+                    {{ $status_it[$invoice->status] ?? $invoice->status }}
+                </td>
                 <td style="text-align: right;">
                     <div class="dropdown">
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-three-dots-vertical"></i>
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
+                        <ul class="dropdown-menu dropdown-menu-end action-menu">
                             <li>
-                                <a class="dropdown-item" href="{{ route('invoices.show', $invoice) }}">
+                                <a class="dropdown-item action-item action-view" href="{{ route('invoices.show', $invoice) }}">
                                     <i class="bi bi-eye"></i> Visualizza
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item" href="{{ route('invoices.edit', $invoice) }}">
+                                <a class="dropdown-item action-item action-edit" href="{{ route('invoices.edit', $invoice) }}">
                                     <i class="bi bi-pencil"></i> Modifica
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item" href="{{ route('invoices.pdf', $invoice) }}" target="_blank" rel="noopener">
+                                <a class="dropdown-item action-item action-pdf" href="{{ route('invoices.pdf', $invoice) }}" target="_blank" rel="noopener">
                                     <i class="bi bi-file-pdf"></i> Scarica PDF
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item" href="{{ route('invoices.generate_xml', $invoice) }}">
+                                <a class="dropdown-item action-item action-xml" href="{{ route('invoices.generate_xml', $invoice) }}">
                                     <i class="bi bi-file-earmark-code"></i> Genera XML (Fattura Elettronica)
                                 </a>
                             </li>
@@ -111,7 +123,7 @@
                                 <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questa fattura?')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="dropdown-item text-danger">
+                                    <button type="submit" class="dropdown-item action-item action-delete">
                                         <i class="bi bi-trash"></i> Elimina
                                     </button>
                                 </form>

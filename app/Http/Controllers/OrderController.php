@@ -5,8 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\Ddt;
+use App\Services\CreateDdtFromOrder;
+use App\Services\CreateInvoiceFromOrder;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -30,9 +34,29 @@ class OrderController extends Controller
 
         // allow searching by order number, customer name and status
         if ($search) {
-            $query->where(function ($q) use ($search) {
+            $statusIt = [
+                'pending' => 'In attesa',
+                'processing' => 'In lavorazione',
+                'shipped' => 'Spedito',
+                'delivered' => 'Consegnato',
+                'new' => 'Nuovo',
+            ];
+            $searchNormalized = strtolower(trim((string) $search));
+            $matchingStatusCodes = [];
+            if ($searchNormalized !== '') {
+                foreach ($statusIt as $code => $label) {
+                    if (str_contains(strtolower($label), $searchNormalized)) {
+                        $matchingStatusCodes[] = $code;
+                    }
+                }
+            }
+
+            $query->where(function ($q) use ($search, $matchingStatusCodes) {
                 $q->where('order_number', 'like', "%{$search}%")
                   ->orWhere('status', 'like', "%{$search}%")
+                  ->when(!empty($matchingStatusCodes), function ($qs) use ($matchingStatusCodes) {
+                      $qs->orWhereIn('status', $matchingStatusCodes);
+                  })
                   ->orWhereHas('customer', function ($qc) use ($search) {
                       $qc->where('company_name', 'like', "%{$search}%");
                   });
@@ -152,8 +176,68 @@ class OrderController extends Controller
      */
     public function show(string $id)
     {
-        $order = Order::with('customer', 'items.product')->findOrFail($id);
-        return view('orders.show', compact('order'));
+        $order = Order::with('customer', 'items.product', 'invoice')->findOrFail($id);
+
+        $ddts = Ddt::query()
+            ->where('order_id', $order->id)
+            ->orWhereHas('items.orderItem', function ($q) use ($order) {
+                $q->where('order_id', $order->id);
+            })
+            ->orderByDesc('ddt_date')
+            ->get()
+            ->unique('id')
+            ->values();
+
+        return view('orders.show', compact('order', 'ddts'));
+    }
+
+    public function storeDdt(Request $request, Order $order, CreateDdtFromOrder $service)
+    {
+        $request->validate([
+            'ddt_date' => 'nullable|date',
+            'notes' => 'nullable|string',
+            'ship' => 'array',
+        ]);
+
+        $ship = $request->input('ship', []);
+
+        // Basic numeric validation per field (allow 0 to skip)
+        foreach ($ship as $orderItemId => $qty) {
+            if ($qty === null || $qty === '') {
+                continue;
+            }
+            if (!is_numeric($qty) || (int) $qty < 0) {
+                throw ValidationException::withMessages([
+                    'ship' => 'Le quantità da spedire devono essere numeriche e >= 0.'
+                ]);
+            }
+        }
+
+        $ddt = $service->execute($order, is_array($ship) ? $ship : [], [
+            'ddt_date' => $request->input('ddt_date', now()),
+            'notes' => $request->input('notes'),
+            'status' => 'draft',
+        ]);
+
+        return redirect()->route('ddts.show', $ddt)->with('success', 'DDT creato correttamente dall\'ordine.');
+    }
+
+    public function storeInvoice(Request $request, Order $order, CreateInvoiceFromOrder $service)
+    {
+        $request->validate([
+            'invoice_date' => 'nullable|date',
+        ]);
+
+        // For now invoice_date is always now() in service; keep validation for future extension
+        $invoice = $service->execute($order, [
+            'create_ddt' => true,
+            'ddt_attributes' => [
+                'ddt_date' => now(),
+                'status' => 'draft',
+            ],
+        ]);
+
+        return redirect()->route('invoices.show', $invoice)->with('success', 'Fattura creata correttamente dall\'ordine (con DDT automatico).');
     }
 
     /**
