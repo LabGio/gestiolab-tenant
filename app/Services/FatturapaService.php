@@ -1,0 +1,420 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Exception;
+
+/**
+ * Servizio per l'integrazione con le API di FatturaPA
+ * Gestisce upload, download, e gestione dello stato delle fatture
+ */
+class FatturapaService
+{
+    private const API_BASE = 'https://api.fatturapa.com/ws/V10.svc/rest';
+    private string $apiKey;
+    private int $timeout = 30;
+
+    public function __construct(string $apiKey = '')
+    {
+        $this->apiKey = $apiKey ?: config('services.fatturapa.api_key', '');
+
+        if (empty($this->apiKey)) {
+            throw new Exception('FatturaPA API Key non configurata');
+        }
+    }
+
+    /**
+     * Verifica che l'API Key sia valida e attiva
+     */
+    public function verify(): bool
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('Verify/{apiKey}')
+            );
+
+            return $response->successful();
+        } catch (Exception $e) {
+            Log::error('FatturaPA Verify error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Ottiene i dati dell'anagrafica associata all'API Key
+     */
+    public function getAnagrafiche(): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('AnagraficheGetByApiKey/{apiKey}')
+            );
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('FatturaPA GetAnagrafiche failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA GetAnagrafiche error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Avvia il processo di upload di una fattura
+     * Restituisce i dettagli per l'upload del file XML
+     */
+    public function uploadStart(string $fileName = ''): ?array
+    {
+        try {
+            $url = empty($fileName)
+                ? $this->url('UploadStart/{apiKey}')
+                : $this->url('UploadStart1/{apiKey}/{nomeFile}', ['nomeFile' => $fileName]);
+
+            $response = Http::timeout($this->timeout)->get($url);
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('FatturaPA UploadStart failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA UploadStart error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Carica il contenuto XML della fattura
+     * Usa il URL fornito da uploadStart
+     */
+    public function uploadFile(string $uploadUrl, string $xmlContent, string $fileName): bool
+    {
+        try {
+            $response = Http::timeout($this->timeout)
+                ->withHeaders([
+                    'x-ms-blob-type' => 'BlockBlob',
+                    'Content-Type' => 'application/octet-stream'
+                ])
+                ->put($uploadUrl, $xmlContent);
+
+            if ($response->successful()) {
+                Log::info('FatturaPA file uploaded: ' . $fileName);
+                return true;
+            }
+
+            Log::warning('FatturaPA uploadFile failed: ' . $response->status());
+            return false;
+        } catch (Exception $e) {
+            Log::error('FatturaPA uploadFile error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Completa l'upload e invia la fattura allo SDI
+     */
+    public function uploadStop(string $name): bool
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('UploadStop/{apiKey}/{name}', ['name' => $name])
+            );
+
+            if ($response->successful()) {
+                Log::info('FatturaPA uploadStop completed: ' . $name);
+                return true;
+            }
+
+            Log::warning('FatturaPA uploadStop failed: ' . $response->status());
+            return false;
+        } catch (Exception $e) {
+            Log::error('FatturaPA uploadStop error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Completa l'upload senza inviare allo SDI (salvataggio bozza)
+     */
+    public function uploadStopDraft(string $name): bool
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('UploadStop1/{apiKey}/{name}', ['name' => $name])
+            );
+
+            if ($response->successful()) {
+                Log::info('FatturaPA uploadStopDraft completed: ' . $name);
+                return true;
+            }
+
+            Log::warning('FatturaPA uploadStopDraft failed: ' . $response->status());
+            return false;
+        } catch (Exception $e) {
+            Log::error('FatturaPA uploadStopDraft error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Ottiene la lista di tutti gli eventi (Pool)
+     * Contiene lo stato di trasmissione e ricezione delle fatture
+     */
+    public function getPool(): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('Pool/{apiKey}')
+            );
+
+            if ($response->successful()) {
+                $data = $response->json();
+                // Il campo 'Complete' contiene l'URL della struttura dati
+                if (isset($data['Complete'])) {
+                    return $this->fetchPoolData($data['Complete']);
+                }
+                return $data;
+            }
+
+            Log::warning('FatturaPA getPool failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA getPool error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Ottiene la lista dei documenti (PAAL)
+     * Contiene l'elenco di tutti i documenti trasmessi e ricevuti
+     */
+    public function getPaal(): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('Paal/{apiKey}')
+            );
+
+            if ($response->successful()) {
+                $data = $response->json();
+                // Il campo 'Complete' contiene l'URL della struttura dati
+                if (isset($data['Complete'])) {
+                    return $this->fetchPaalData($data['Complete']);
+                }
+                return $data;
+            }
+
+            Log::warning('FatturaPA getPaal failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA getPaal error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Avvia il download di una fattura ricevuta
+     */
+    public function downloadStart(string $direzione, string $rowKey): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('DownloadStart/{apiKey}/{direzione}/{rowKey}', [
+                    'direzione' => $direzione,
+                    'rowKey' => $rowKey
+                ])
+            );
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('FatturaPA downloadStart failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA downloadStart error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Scarica il file della fattura dal URL di download
+     */
+    public function downloadFile(string $downloadUrl): ?string
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get($downloadUrl);
+
+            if ($response->successful()) {
+                return $response->body();
+            }
+
+            Log::warning('FatturaPA downloadFile failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA downloadFile error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Ottiene l'URL per il login automatico su FatturaPa
+     */
+    public function getLoginUrl(): ?string
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('Login/{apiKey}')
+            );
+
+            if ($response->successful()) {
+                $data = $response->json();
+                return $data['Complete'] ?? null;
+            }
+
+            Log::warning('FatturaPA getLoginUrl failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA getLoginUrl error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Refresh dell'API Key
+     */
+    public function refreshApiKey(int $anagraficaId): ?string
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('AnagraficaApiKeyRefresh/{apiKey}/{anagraficaId}', [
+                    'anagraficaId' => $anagraficaId
+                ])
+            );
+
+            if ($response->successful()) {
+                $data = $response->json();
+                return $data['ApiKey'] ?? null;
+            }
+
+            Log::warning('FatturaPA refreshApiKey failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA refreshApiKey error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Ottiene l'elenco dei clienti/fornitori
+     */
+    public function getClienti(): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('AnagraficaClientiFornitori/{apiKey}')
+            );
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('FatturaPA getClienti failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA getClienti error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Ottiene l'anagrafica articoli
+     */
+    public function getArticoli(): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get(
+                $this->url('AnagraficaArticoli/{apiKey}')
+            );
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('FatturaPA getArticoli failed: ' . $response->status());
+            return null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA getArticoli error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Genera l'URL completo per un endpoint, sostituendo i placeholder
+     */
+    private function url(string $endpoint, array $params = []): string
+    {
+        $url = self::API_BASE . '/' . $endpoint;
+
+        // Sostituisci i placeholder
+        $url = str_replace('{apiKey}', $this->apiKey, $url);
+        foreach ($params as $key => $value) {
+            $url = str_replace('{' . $key . '}', urlencode((string)$value), $url);
+        }
+
+        return $url;
+    }
+
+    /**
+     * Fetch dei dati dal URL fornito da Pool
+     */
+    private function fetchPoolData(string $poolUrl): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get($poolUrl);
+            return $response->successful() ? $response->json() : null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA fetchPoolData error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Fetch dei dati dal URL fornito da Paal
+     */
+    private function fetchPaalData(string $paalUrl): ?array
+    {
+        try {
+            $response = Http::timeout($this->timeout)->get($paalUrl);
+            return $response->successful() ? $response->json() : null;
+        } catch (Exception $e) {
+            Log::error('FatturaPA fetchPaalData error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Imposta l'API Key
+     */
+    public function setApiKey(string $apiKey): self
+    {
+        $this->apiKey = $apiKey;
+        return $this;
+    }
+
+    /**
+     * Imposta il timeout per le richieste HTTP
+     */
+    public function setTimeout(int $seconds): self
+    {
+        $this->timeout = $seconds;
+        return $this;
+    }
+}

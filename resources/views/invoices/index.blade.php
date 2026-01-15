@@ -101,6 +101,11 @@
                                     <i class="bi bi-file-pdf"></i> Scarica PDF
                                 </a>
                             </li>
+                            <li>
+                                <a class="dropdown-item" href="{{ route('invoices.generate_xml', $invoice) }}">
+                                    <i class="bi bi-file-earmark-code"></i> Genera XML (Fattura Elettronica)
+                                </a>
+                            </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questa fattura?')">

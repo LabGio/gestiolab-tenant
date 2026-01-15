@@ -21,6 +21,13 @@
         <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); window.updateDdtTotal && window.updateDdtTotal();">Rimuovi</button></td>
     `;
         tbody.appendChild(row);
+
+        // Se c'è un valore, settalo
+        if (productName) {
+            const input = row.querySelector('input[name*="[product_name]"]');
+            if (input) input.value = productName;
+        }
+
         itemIndex++;
         updateDdtTotal();
     }
@@ -78,6 +85,15 @@
     }
 
     document.addEventListener('input', function(e) {
+        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
+            const row = e.target.closest('tr');
+            updateRowSubtotals(row);
+            updateDdtTotal();
+        }
+    });
+
+    // Listener per Select2 del prodotto
+    document.addEventListener('change', function(e) {
         if (e.target.matches('input[name*="[product_name]"]')) {
             const row = e.target.closest('tr');
             const productName = e.target.value;
@@ -91,12 +107,6 @@
                 updateRowSubtotals(row);
                 updateDdtTotal();
             }
-        }
-
-        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
-            const row = e.target.closest('tr');
-            updateRowSubtotals(row);
-            updateDdtTotal();
         }
     });
 
