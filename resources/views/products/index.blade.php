@@ -52,7 +52,13 @@
                 <th style="width: 200px;">Descrizione</th>
                 <th style="width: 100px;">
                     <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'selling_price','direction' => (request('sort')=='selling_price' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Prezzo</a>
-                    @if(request('sort') == 'price')
+                    @if(request('sort') == 'selling_price')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 90px;">
+                    <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'vat_rate','direction' => (request('sort')=='vat_rate' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Aliquota IVA</a>
+                    @if(request('sort') == 'vat_rate')
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
                 </th>
@@ -73,31 +79,32 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->sku }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->description }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">€{{ number_format($product->selling_price, 2) }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ number_format($product->vat_rate ?? 0, 2) }}%</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->stock }}</td>
                 <td style="text-align: right;">
                     <div class="dropdown">
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-three-dots-vertical"></i>
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
+                        <ul class="dropdown-menu dropdown-menu-end action-menu">
                             @if($trashed)
                                 <li>
                                     <form action="{{ route('products.restore', $product) }}" method="POST">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="dropdown-item">
+                                        <button type="submit" class="dropdown-item action-item action-restore">
                                             <i class="bi bi-arrow-counterclockwise"></i> Ripristina
                                         </button>
                                     </form>
                                 </li>
                             @else
                                 <li>
-                                    <a class="dropdown-item" href="{{ route('products.show', $product) }}">
+                                    <a class="dropdown-item action-item action-view" href="{{ route('products.show', $product) }}">
                                         <i class="bi bi-eye"></i> Visualizza
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="{{ route('products.edit', $product) }}">
+                                    <a class="dropdown-item action-item action-edit" href="{{ route('products.edit', $product) }}">
                                         <i class="bi bi-pencil"></i> Modifica
                                     </a>
                                 </li>
@@ -106,7 +113,7 @@
                                     <form action="{{ route('products.destroy', $product) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo prodotto?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="dropdown-item text-danger">
+                                        <button type="submit" class="dropdown-item action-item action-delete">
                                             <i class="bi bi-trash"></i> Elimina
                                         </button>
                                     </form>

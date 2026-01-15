@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Modello per la gestione degli ordini.
@@ -19,9 +20,11 @@ class Order extends Model
 
     protected $fillable = [
         'customer_id',
+        'quote_id',
         'order_date',
         'total',
         'status',
+        'notes',
     ];
 
     // ensure order_number is not mass-assignable
@@ -45,6 +48,16 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function ddts(): HasMany
+    {
+        return $this->hasMany(Ddt::class);
+    }
+
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class);
     }
 
     // generate order_number per year on creating

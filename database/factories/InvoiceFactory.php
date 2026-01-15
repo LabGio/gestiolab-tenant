@@ -26,7 +26,7 @@ class InvoiceFactory extends Factory
         $seq = ++self::$yearSeq[$year];
 
         return [
-            'customer_id' => Customer::factory(),
+            'customer_id' => Customer::query()->inRandomOrder()->value('id') ?? Customer::factory(),
             'invoice_number' => sprintf('FAT%d-%06d', $year, $seq),
             'invoice_date' => $date->toDateString(),
             'total' => fake()->randomFloat(2, 10, 10000),

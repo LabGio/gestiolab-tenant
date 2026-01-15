@@ -25,7 +25,7 @@ class QuoteFactory extends Factory
         $seq = ++self::$yearSeq[$year];
 
         return [
-            'customer_id' => Customer::factory(),
+            'customer_id' => Customer::query()->inRandomOrder()->value('id') ?? Customer::factory(),
             'quote_number' => sprintf('QUO%d-%06d', $year, $seq),
             'quote_date' => $date->toDateString(),
 

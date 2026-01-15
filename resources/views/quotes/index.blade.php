@@ -16,6 +16,14 @@
             'rejected' => 'Rifiutato',
             'converted' => 'Convertito',
         ];
+
+        $status_color = [
+            'draft' => 'text-warning',
+            'sent' => 'text-primary',
+            'accepted' => 'text-success',
+            'rejected' => 'text-danger',
+            'converted' => 'text-secondary',
+        ];
     @endphp
     <div class="mb-3">
         <form method="GET" action="{{ route('quotes.index') }}" class="d-flex align-items-center" style="gap: .5rem;">
@@ -30,6 +38,9 @@
             <button type="submit" class="btn btn-outline-primary">
                 <i class="bi bi-search"></i> Cerca
             </button>
+            <a href="{{ route('quotes.index') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-x-circle"></i> Reset
+            </a>
         </form>
     </div>
 
@@ -40,7 +51,7 @@
                     <a href="{{ route('quotes.index', array_merge(request()->query(), ['sort' => 'id','direction' => (request('sort')=='id' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">ID</a>
                 </th>
                 <th style="width: 140px;">
-                    <a href="{{ route('quotes.index', array_merge(request()->query(), ['sort' => 'quote_number','direction' => (request('sort')=='quote_number' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Numero Preventivo</a>
+                    <a href="{{ route('quotes.index', array_merge(request()->query(), ['sort' => 'quote_number','direction' => (request('sort')=='quote_number' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Numero</a>
                 </th>
                 <th style="width: 150px;">
                     <a href="{{ route('quotes.index', array_merge(request()->query(), ['sort' => 'customer','direction' => (request('sort')=='customer' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Cliente</a>
@@ -63,25 +74,28 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     <span class="quote-total" style="font-size:1.15rem; font-weight:700; color:#000;">€ {{ number_format($quote->total, 2, ',', '.') }}</span>
                 </td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $status_it[$quote->status] ?? $quote->status }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    <i class="bi bi-circle-fill me-1 {{ $status_color[$quote->status] ?? 'text-secondary' }}" style="font-size: .55rem; vertical-align: middle;"></i>
+                    {{ $status_it[$quote->status] ?? $quote->status }}
+                </td>
                 <td style="text-align: right;">
                     <div class="dropdown">
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-three-dots-vertical"></i>
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
+                        <ul class="dropdown-menu dropdown-menu-end action-menu">
                             <li>
-                                <a class="dropdown-item" href="{{ route('quotes.show', $quote) }}">
+                                <a class="dropdown-item action-item action-view" href="{{ route('quotes.show', $quote) }}">
                                     <i class="bi bi-eye"></i> Visualizza
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item" href="{{ route('quotes.edit', $quote) }}">
+                                <a class="dropdown-item action-item action-edit" href="{{ route('quotes.edit', $quote) }}">
                                     <i class="bi bi-pencil"></i> Modifica
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item" href="{{ route('quotes.pdf', $quote) }}" target="_blank" rel="noopener">
+                                <a class="dropdown-item action-item action-pdf" href="{{ route('quotes.pdf', $quote) }}" target="_blank" rel="noopener">
                                     <i class="bi bi-file-pdf"></i> Scarica PDF
                                 </a>
                             </li>
@@ -90,7 +104,7 @@
                                 <form action="{{ route('quotes.destroy', $quote) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo preventivo?')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="dropdown-item text-danger">
+                                    <button type="submit" class="dropdown-item action-item action-delete">
                                         <i class="bi bi-trash"></i> Elimina
                                     </button>
                                 </form>

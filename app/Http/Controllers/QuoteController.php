@@ -34,9 +34,29 @@ class QuoteController extends Controller
         $query = Quote::query();
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
+            $statusIt = [
+                'draft' => 'Bozza',
+                'sent' => 'Inviato',
+                'accepted' => 'Accettato',
+                'rejected' => 'Rifiutato',
+                'converted' => 'Convertito',
+            ];
+            $searchNormalized = strtolower(trim((string) $search));
+            $matchingStatusCodes = [];
+            if ($searchNormalized !== '') {
+                foreach ($statusIt as $code => $label) {
+                    if (str_contains(strtolower($label), $searchNormalized)) {
+                        $matchingStatusCodes[] = $code;
+                    }
+                }
+            }
+
+            $query->where(function ($q) use ($search, $matchingStatusCodes) {
                 $q->where('quote_number', 'like', "%{$search}%")
                   ->orWhere('status', 'like', "%{$search}%")
+                  ->when(!empty($matchingStatusCodes), function ($qs) use ($matchingStatusCodes) {
+                      $qs->orWhereIn('status', $matchingStatusCodes);
+                  })
                   ->orWhereHas('customer', function ($qc) use ($search) {
                       $qc->where('company_name', 'like', "%{$search}%");
                   });

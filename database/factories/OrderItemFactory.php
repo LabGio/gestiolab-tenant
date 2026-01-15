@@ -18,7 +18,7 @@ class OrderItemFactory extends Factory
      */
     public function definition(): array
     {
-        $product = Product::factory()->create();
+        $product = Product::query()->inRandomOrder()->first() ?? Product::factory()->create();
         $quantity = fake()->numberBetween(1, 10);
         $price = $product->selling_price ?? $product->cost_price ?? 0;
         $subtotal = $quantity * $price;

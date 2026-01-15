@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Ddt;
+use App\Models\Invoice;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CreateInvoiceFromDdts
+{
+    /**
+     * @param Collection<int,Ddt>|array<int,Ddt> $ddts
+     */
+    public function execute(Collection|array $ddts): Invoice
+    {
+        $collection = $ddts instanceof Collection ? $ddts : collect($ddts);
+
+        return DB::transaction(function () use ($collection) {
+            if ($collection->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'ddts' => 'Seleziona almeno un DDT.'
+                ]);
+            }
+
+            $collection->each(function (Ddt $ddt) {
+                $ddt->loadMissing('items.product', 'order');
+            });
+
+            $customerIds = $collection->pluck('customer_id')->unique()->values();
+            if ($customerIds->count() !== 1) {
+                throw ValidationException::withMessages([
+                    'ddts' => 'I DDT selezionati devono appartenere allo stesso cliente.'
+                ]);
+            }
+
+            if ($collection->firstWhere('invoice_id', '!=', null)) {
+                throw ValidationException::withMessages([
+                    'ddts' => 'Uno o più DDT risultano già fatturati.'
+                ]);
+            }
+
+            $orderIds = $collection->pluck('order_id')->filter()->unique()->values();
+            $orderId = $orderIds->count() === 1 ? (int) $orderIds->first() : null;
+
+            if ($orderId) {
+                $existing = Invoice::where('order_id', $orderId)->first();
+                if ($existing) {
+                    throw ValidationException::withMessages([
+                        'order' => 'Esiste già una fattura per questo ordine.'
+                    ]);
+                }
+            }
+
+            $invoice = Invoice::create([
+                'customer_id' => (int) $customerIds->first(),
+                'order_id' => $orderId,
+                'invoice_date' => now(),
+                'status' => 'draft',
+                'total' => 0,
+            ]);
+
+            $total = 0;
+            foreach ($collection as $ddt) {
+                foreach ($ddt->items as $item) {
+                    $subtotal = (float) $item->subtotal;
+                    $invoice->items()->create([
+                        'product_id' => $item->product_id,
+                        'quantity' => $item->quantity,
+                        'price' => $item->price,
+                        'vat_rate' => $item->vat_rate ?? ($item->product->vat_rate ?? 22.00),
+                        'subtotal' => $subtotal,
+                    ]);
+                    $total += $subtotal;
+                }
+
+                $ddt->update(['invoice_id' => $invoice->id]);
+            }
+
+            $invoice->update(['total' => $total]);
+
+            return $invoice;
+        });
+    }
+}

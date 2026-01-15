@@ -22,7 +22,7 @@ class ProductController extends Controller
         $sort = request('sort', 'id');
         $direction = request('direction', 'asc') === 'desc' ? 'desc' : 'asc';
 
-        $allowedSorts = ['id', 'name', 'selling_price', 'stock', 'created_at'];
+        $allowedSorts = ['id', 'name', 'selling_price', 'vat_rate', 'stock', 'created_at'];
 
         $query = $trashed ? Product::onlyTrashed() : Product::query();
 

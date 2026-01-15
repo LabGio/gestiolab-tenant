@@ -17,3 +17,65 @@ table th, table td { color: inherit; }
 .navbar .nav-link.active { background: rgba(255,255,255,0.15); border-radius: 0.375rem; }
 .user-avatar { width: 36px; height: 36px; font-weight: 700; }
 @media (max-width: 575.98px) { .user-avatar { width: 32px; height: 32px; } }
+
+/* Action dropdowns: improve contrast with tinted backgrounds.
+   Uses Bootstrap 5.3 CSS variables (no hard-coded new colors). */
+.action-menu {
+    --action-bg-alpha: 0.14;
+    --action-bg-alpha-hover: 0.34;
+}
+
+.action-menu .dropdown-item.action-item {
+    background-color: var(--action-bg, transparent);
+    color: var(--action-fg, inherit);
+    transition: background-color 120ms ease-in-out, color 120ms ease-in-out;
+}
+
+.action-menu .dropdown-item.action-item:hover,
+.action-menu .dropdown-item.action-item:focus {
+    background-color: var(--action-bg-hover, var(--action-bg, transparent));
+    color: var(--action-fg, inherit);
+    font-weight: 600;
+}
+
+.action-menu .dropdown-item.action-view {
+    --action-bg: rgba(var(--bs-info-rgb), var(--action-bg-alpha));
+    --action-bg-hover: rgba(var(--bs-info-rgb), var(--action-bg-alpha-hover));
+    --action-fg: var(--bs-info-text-emphasis);
+}
+
+.action-menu .dropdown-item.action-edit {
+    --action-bg: rgba(var(--bs-warning-rgb), var(--action-bg-alpha));
+    --action-bg-hover: rgba(var(--bs-warning-rgb), var(--action-bg-alpha-hover));
+    --action-fg: var(--bs-warning-text-emphasis);
+}
+
+.action-menu .dropdown-item.action-pdf {
+    --action-bg: rgba(var(--bs-primary-rgb), var(--action-bg-alpha));
+    --action-bg-hover: rgba(var(--bs-primary-rgb), var(--action-bg-alpha-hover));
+    --action-fg: var(--bs-primary-text-emphasis);
+}
+
+.action-menu .dropdown-item.action-xml {
+    --action-bg: rgba(var(--bs-success-rgb), var(--action-bg-alpha));
+    --action-bg-hover: rgba(var(--bs-success-rgb), var(--action-bg-alpha-hover));
+    --action-fg: var(--bs-success-text-emphasis);
+}
+
+.action-menu .dropdown-item.action-restore {
+    --action-bg: rgba(var(--bs-success-rgb), var(--action-bg-alpha));
+    --action-bg-hover: rgba(var(--bs-success-rgb), var(--action-bg-alpha-hover));
+    --action-fg: var(--bs-success-text-emphasis);
+}
+
+.action-menu .dropdown-item.action-default {
+    --action-bg: rgba(var(--bs-primary-rgb), var(--action-bg-alpha));
+    --action-bg-hover: rgba(var(--bs-primary-rgb), var(--action-bg-alpha-hover));
+    --action-fg: var(--bs-primary-text-emphasis);
+}
+
+.action-menu .dropdown-item.action-delete {
+    --action-bg: rgba(var(--bs-danger-rgb), var(--action-bg-alpha));
+    --action-bg-hover: rgba(var(--bs-danger-rgb), var(--action-bg-alpha-hover));
+    --action-fg: var(--bs-danger-text-emphasis);
+}

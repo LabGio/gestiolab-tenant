@@ -9,13 +9,20 @@ use Illuminate\Database\Seeder;
 
 class CompanySettingSeeder extends Seeder
 {
+    use WithoutModelEvents;
+
     /**
      * Run the database seeds.
      */
     public function run(): void
     {
-        // Create company settings
-        $company = CompanySetting::create([
+        // Ensure only one active company
+        CompanySetting::query()->update(['is_active' => false]);
+
+        // Upsert company settings
+        $company = CompanySetting::updateOrCreate([
+            'company_name' => 'GestioLab',
+        ], [
             'company_name' => 'GestioLab',
             'vat_number' => 'IT12345678901',
             'tax_code' => '12345678901',
@@ -42,11 +49,12 @@ class CompanySettingSeeder extends Seeder
             'is_active' => true,
         ]);
 
-        // Create legal address (sede legale)
-        CompanyAddress::create([
+        // Upsert legal address (sede legale)
+        CompanyAddress::updateOrCreate([
             'company_setting_id' => $company->id,
             'type' => 'legal',
             'label' => 'Sede Legale',
+        ], [
             'address' => 'Via Roma, 123',
             'city' => 'Milano',
             'province' => 'MI',
@@ -58,11 +66,12 @@ class CompanySettingSeeder extends Seeder
             'is_active' => true,
         ]);
 
-        // Create operational address (sede operativa)
-        CompanyAddress::create([
+        // Upsert operational address (sede operativa)
+        CompanyAddress::updateOrCreate([
             'company_setting_id' => $company->id,
             'type' => 'operational',
             'label' => 'Sede Operativa Milano',
+        ], [
             'address' => 'Via Giuseppe Verdi, 45',
             'address_line_2' => 'Scala B, Piano 3',
             'city' => 'Milano',
@@ -75,11 +84,12 @@ class CompanySettingSeeder extends Seeder
             'is_active' => true,
         ]);
 
-        // Create warehouse address (magazzino)
-        CompanyAddress::create([
+        // Upsert warehouse address (magazzino)
+        CompanyAddress::updateOrCreate([
             'company_setting_id' => $company->id,
             'type' => 'warehouse',
             'label' => 'Magazzino Centrale',
+        ], [
             'address' => 'Via dell\'Industria, 67',
             'city' => 'Sesto San Giovanni',
             'province' => 'MI',
@@ -90,6 +100,24 @@ class CompanySettingSeeder extends Seeder
             'is_default' => false,
             'is_active' => true,
             'notes' => 'Orario carico/scarico: Lun-Ven 8:00-18:00',
+        ]);
+
+        // Upsert administrative address (sede amministrativa)
+        CompanyAddress::updateOrCreate([
+            'company_setting_id' => $company->id,
+            'type' => 'administrative',
+            'label' => 'Sede Amministrativa',
+        ], [
+            'address' => 'Viale Europa, 10',
+            'address_line_2' => 'Interno 5',
+            'city' => 'Milano',
+            'province' => 'MI',
+            'postal_code' => '20100',
+            'country' => 'IT',
+            'phone' => '+39 02 2222333',
+            'email' => 'amministrazione@gestiolab.it',
+            'is_default' => false,
+            'is_active' => true,
         ]);
     }
 }

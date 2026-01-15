@@ -21,6 +21,22 @@
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($invoice->total, 2, ',', '.') }}</span>
             </p>
             <p class="card-text"><strong>Stato:</strong> {{ $status_it[$invoice->status] ?? $invoice->status }}</p>
+
+            @if($invoice->order)
+                <p class="card-text"><strong>Ordine collegato:</strong>
+                    <a href="{{ route('orders.show', $invoice->order) }}">{{ $invoice->order->order_number ?: ('#'.$invoice->order->id) }}</a>
+                </p>
+            @endif
+
+            @if($invoice->ddts && $invoice->ddts->count())
+                <p class="card-text"><strong>DDT inclusi:</strong>
+                    @foreach($invoice->ddts as $ddt)
+                        <a class="btn btn-sm btn-outline-primary" href="{{ route('ddts.show', $ddt) }}">
+                            {{ $ddt->ddt_number ?: ('#'.$ddt->id) }}
+                        </a>
+                    @endforeach
+                </p>
+            @endif
         </div>
     </div>
 

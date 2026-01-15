@@ -3,13 +3,10 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
      * Seed the application's database.
      */
@@ -29,6 +26,7 @@ class DatabaseSeeder extends Seeder
             User::factory()->testUser()->create();
         }
         $this->call([
+            CompanySettingSeeder::class,
             ItalianCitiesSeeder::class,
             CustomerSeeder::class,
             AddressSeeder::class,

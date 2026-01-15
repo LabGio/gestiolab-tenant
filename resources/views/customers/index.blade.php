@@ -91,25 +91,25 @@
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-three-dots-vertical"></i>
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
+                        <ul class="dropdown-menu dropdown-menu-end action-menu">
                             @if($trashed)
                                 <li>
                                     <form action="{{ route('customers.restore', $customer) }}" method="POST">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="dropdown-item">
+                                        <button type="submit" class="dropdown-item action-item action-restore">
                                             <i class="bi bi-arrow-counterclockwise"></i> Ripristina
                                         </button>
                                     </form>
                                 </li>
                             @else
                                 <li>
-                                    <a class="dropdown-item" href="{{ route('customers.show', $customer) }}">
+                                    <a class="dropdown-item action-item action-view" href="{{ route('customers.show', $customer) }}">
                                         <i class="bi bi-eye"></i> Visualizza
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="{{ route('customers.edit', $customer) }}">
+                                    <a class="dropdown-item action-item action-edit" href="{{ route('customers.edit', $customer) }}">
                                         <i class="bi bi-pencil"></i> Modifica
                                     </a>
                                 </li>
@@ -118,7 +118,7 @@
                                     <form action="{{ route('customers.destroy', $customer) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo cliente?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="dropdown-item text-danger">
+                                        <button type="submit" class="dropdown-item action-item action-delete">
                                             <i class="bi bi-trash"></i> Elimina
                                         </button>
                                     </form>

@@ -11,6 +11,7 @@ use App\Http\Controllers\QuoteToOrderController;
 use App\Http\Controllers\CompanySettingController;
 use App\Http\Controllers\FatturapaController;
 use App\Http\Controllers\PassiveInvoiceController;
+use App\Http\Controllers\StatisticsController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
@@ -55,6 +56,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('orders', OrderController::class);
     // Stampa PDF per un singolo ordine
     Route::get('orders/{order}/pdf', [OrderController::class, 'pdf'])->name('orders.pdf');
+    Route::post('orders/{order}/ddts', [OrderController::class, 'storeDdt'])->name('orders.ddts.store');
+    Route::post('orders/{order}/invoices', [OrderController::class, 'storeInvoice'])->name('orders.invoices.store');
 
     // Quotes (Preventivi)
     Route::resource('quotes', QuoteController::class);
@@ -62,10 +65,12 @@ Route::middleware('auth')->group(function () {
 
     // DDT (Documenti di Trasporto)
     Route::resource('ddts', DdtController::class);
+    Route::post('ddts/from-orders', [DdtController::class, 'storeFromOrders'])->name('ddts.from_orders');
     Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
 
     // Fatture (Invoices)
     Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
+    Route::post('invoices/from-ddts', [\App\Http\Controllers\InvoiceController::class, 'storeFromDdts'])->name('invoices.from_ddts');
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');
     Route::get('invoices/{invoice}/xml', [\App\Http\Controllers\InvoiceController::class, 'generateXml'])->name('invoices.generate_xml');
 
@@ -129,5 +134,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
+
+    Route::get('statistiche', [StatisticsController::class, 'index'])->name('statistics.index');
 });
 
