@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Quote;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\CompanyService;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use App\Services\ConvertQuoteToOrder;
@@ -13,9 +14,12 @@ use Illuminate\Validation\ValidationException;
 
 class QuoteController extends Controller
 {
-    public function __construct()
+    private CompanyService $companyService;
+
+    public function __construct(CompanyService $companyService)
     {
         $this->middleware('auth');
+        $this->companyService = $companyService;
     }
 
     public function index()
@@ -280,7 +284,9 @@ class QuoteController extends Controller
     {
         $quote = Quote::with('customer', 'items.product')->findOrFail($id);
 
-        $pdf = PDF::loadView('quotes.pdf', compact('quote'))
+        $companyData = $this->companyService->getCompanyDataForPdf();
+
+        $pdf = PDF::loadView('quotes.pdf', compact('quote', 'companyData'))
             ->setPaper('a4', 'portrait');
 
         $filename = 'preventivo_' . ($quote->quote_number ?: $quote->id) . '.pdf';

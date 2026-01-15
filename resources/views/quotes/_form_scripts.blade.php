@@ -19,7 +19,7 @@
     };
 </script>
 
-<script src="/js/quotes-form.js"></script>
+<script src="{{ asset('js/quotes-form.js') }}"></script>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {

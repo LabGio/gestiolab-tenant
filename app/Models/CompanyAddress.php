@@ -75,7 +75,7 @@ class CompanyAddress extends Model
             $parts[] = strtoupper($this->country);
         }
 
-        return implode('\n', $parts);
+        return implode("\n", $parts);
     }
 
     /**

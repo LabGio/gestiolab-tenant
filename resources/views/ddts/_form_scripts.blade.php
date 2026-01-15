@@ -15,4 +15,4 @@
     };
 </script>
 
-<script src="/js/ddts-form.js"></script>
+<script src="{{ asset('js/ddts-form.js') }}"></script>

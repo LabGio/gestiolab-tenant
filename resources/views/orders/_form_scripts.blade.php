@@ -15,4 +15,4 @@
     };
 </script>
 
-<script src="/js/orders-form.js"></script>
+<script src="{{ asset('js/orders-form.js') }}"></script>
