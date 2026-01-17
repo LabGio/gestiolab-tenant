@@ -92,21 +92,32 @@
         }
     });
 
-    // Listener per Select2 del prodotto
-    document.addEventListener('change', function(e) {
-        if (e.target.matches('input[name*="[product_name]"]')) {
-            const row = e.target.closest('tr');
-            const productName = e.target.value;
-            if (productName && productPrices[productName]) {
-                const price = productPrices[productName];
-                row.querySelector('input[name*="[price]"]').value = price;
-                const vat = productVatRates[productName] ?? '';
-                const vatInput = row.querySelector('input[name*="[vat_rate]"]');
-                if (vatInput) vatInput.value = vat;
-                row.querySelector('input[name*="[quantity]"]').value = 1;
-                updateRowSubtotals(row);
-                updateDdtTotal();
-            }
+    // Autocompilazione prodotto (datalist): usa 'input' come negli altri documenti
+    document.addEventListener('input', function(e) {
+        if (!e.target.matches('input[name*="[product_name]"]')) return;
+
+        const row = e.target.closest('tr');
+        if (!row) return;
+
+        const productName = (e.target.value || '').trim();
+        if (!productName) return;
+
+        if (Object.prototype.hasOwnProperty.call(productPrices, productName)) {
+            const price = productPrices[productName];
+            const priceInput = row.querySelector('input[name*="[price]"]');
+            if (priceInput) priceInput.value = price;
+
+            const vat = Object.prototype.hasOwnProperty.call(productVatRates, productName)
+                ? productVatRates[productName]
+                : '';
+            const vatInput = row.querySelector('input[name*="[vat_rate]"]');
+            if (vatInput) vatInput.value = vat;
+
+            const qtyInput = row.querySelector('input[name*="[quantity]"]');
+            if (qtyInput && (!qtyInput.value || parseFloat(qtyInput.value) === 0)) qtyInput.value = 1;
+
+            updateRowSubtotals(row);
+            updateDdtTotal();
         }
     });
 

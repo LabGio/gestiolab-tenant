@@ -3,10 +3,10 @@
 namespace Database\Seeders;
 
 use App\Models\Quote;
-use App\Models\QuoteItem;
 use App\Models\Customer;
 use App\Models\Product;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 
 class QuoteSeeder extends Seeder
 {
@@ -15,32 +15,38 @@ class QuoteSeeder extends Seeder
      */
     public function run(): void
     {
-        $customers = Customer::query()->pluck('id');
-        $products = Product::query()->get(['id', 'selling_price', 'vat_rate']);
+        $customers = Customer::query()->orderBy('id')->get(['id']);
+        $products = Product::query()->orderBy('id')->get(['id', 'selling_price', 'vat_rate']);
 
-        if ($customers->isEmpty() || $products->isEmpty()) {
+        if ($customers->count() < 10 || $products->isEmpty()) {
             return;
         }
 
-        for ($i = 0; $i < 50; $i++) {
+        // Make dates deterministic
+        Carbon::setTestNow(Carbon::create(2026, 1, 1, 0, 0, 0));
+
+        for ($i = 1; $i <= 10; $i++) {
+            $customerId = (int) $customers[$i - 1]->id;
+            $quoteDate = now()->addDays($i - 1)->toDateString();
+
             $quote = Quote::create([
-                'customer_id' => (int) $customers->random(),
-                'quote_date' => now()->subDays(fake()->numberBetween(0, 365))->toDateString(),
+                'customer_id' => $customerId,
+                'quote_date' => $quoteDate,
                 'total' => 0,
-                'status' => fake()->randomElement(['draft', 'sent', 'accepted', 'rejected']),
+                'status' => 'draft',
             ]);
 
-            $itemsCount = fake()->numberBetween(5, 10);
-            $selectedProducts = $products->random(min($itemsCount, $products->count()));
-
+            $itemsCount = $i; // 1..10
             $total = 0.0;
-            foreach ($selectedProducts as $product) {
-                $qty = fake()->numberBetween(1, 10);
+
+            for ($p = 1; $p <= $itemsCount; $p++) {
+                $product = $products[$p - 1];
+                $qty = 1;
                 $price = (float) ($product->selling_price ?? 0);
                 $subtotal = round($qty * $price, 2);
 
                 $quote->items()->create([
-                    'product_id' => $product->id,
+                    'product_id' => (int) $product->id,
                     'quantity' => $qty,
                     'price' => $price,
                     'vat_rate' => $product->vat_rate ?? 22.00,
@@ -52,5 +58,7 @@ class QuoteSeeder extends Seeder
 
             $quote->update(['total' => round($total, 2)]);
         }
+
+        Carbon::setTestNow();
     }
 }

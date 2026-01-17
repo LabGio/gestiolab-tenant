@@ -12,13 +12,11 @@ class ProductCategorySeeder extends Seeder
 
     public function run(): void
     {
-        // Create some top-level categories
-        $parents = ProductCategory::factory()->count(6)->create();
-
-        // For each parent, create some children
-        foreach ($parents as $parent) {
-            ProductCategory::factory()->count(rand(0, 3))->create([
-                'parent_id' => $parent->id,
+        for ($i = 1; $i <= 5; $i++) {
+            ProductCategory::create([
+                'name' => 'Categoria ' . $i,
+                'description' => 'Categoria ' . $i,
+                'parent_id' => null,
             ]);
         }
     }

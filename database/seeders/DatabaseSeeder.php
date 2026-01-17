@@ -3,7 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Schema;
 
 class DatabaseSeeder extends Seeder
 {
@@ -25,18 +27,56 @@ class DatabaseSeeder extends Seeder
         if (!User::where('email', 'test@example.com')->exists()) {
             User::factory()->testUser()->create();
         }
+
+        // Keep seeding safe by default
+        $this->truncateDomainTables();
+
         $this->call([
-            CompanySettingSeeder::class,
-            ItalianCitiesSeeder::class,
             CustomerSeeder::class,
             AddressSeeder::class,
             CustomerContactSeeder::class,
             ProductCategorySeeder::class,
             ProductSeeder::class,
-            OrderSeeder::class,
             QuoteSeeder::class,
+            OrderSeeder::class,
             DdtSeeder::class,
             InvoiceSeeder::class,
+            CompanySettingSeeder::class,
         ]);
+    }
+
+    private function truncateDomainTables(): void
+    {
+        if (app()->environment('production')) {
+            return;
+        }
+
+        $tables = [
+            // Children first
+            'invoice_items',
+            'ddt_items',
+            'order_items',
+            'quote_items',
+            'invoices',
+            'ddts',
+            'orders',
+            'quotes',
+            'products',
+            'product_categories',
+            'customer_contacts',
+            'addresses',
+            'customers',
+        ];
+
+        Schema::disableForeignKeyConstraints();
+        try {
+            foreach ($tables as $table) {
+                if (Schema::hasTable($table)) {
+                    DB::table($table)->truncate();
+                }
+            }
+        } finally {
+            Schema::enableForeignKeyConstraints();
+        }
     }
 }

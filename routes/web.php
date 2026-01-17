@@ -12,6 +12,7 @@ use App\Http\Controllers\CompanySettingController;
 use App\Http\Controllers\FatturapaController;
 use App\Http\Controllers\PassiveInvoiceController;
 use App\Http\Controllers\StatisticsController;
+use App\Http\Controllers\AuditLogController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
@@ -136,5 +137,9 @@ Route::middleware('auth')->group(function () {
     })->name('dashboard');
 
     Route::get('statistiche', [StatisticsController::class, 'index'])->name('statistics.index');
+
+    Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit.index');
+    Route::get('audit-logs/detailed', [AuditLogController::class, 'detailed'])->name('audit.detailed');
+    Route::delete('audit-logs', [AuditLogController::class, 'destroyAll'])->name('audit.destroy_all');
 });
 

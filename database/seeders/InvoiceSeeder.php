@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Ddt;
 use App\Services\CreateInvoiceFromDdts;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 
 class InvoiceSeeder extends Seeder
 {
@@ -18,13 +19,15 @@ class InvoiceSeeder extends Seeder
             ->whereNull('invoice_id')
             ->whereNotNull('order_id')
             ->with(['items.product'])
-            ->inRandomOrder()
-            ->limit(20)
+            ->orderBy('id')
+            ->limit(10)
             ->get();
 
         if ($ddts->isEmpty()) {
             return;
         }
+
+        Carbon::setTestNow(Carbon::create(2026, 1, 10, 0, 0, 0));
 
         /** @var CreateInvoiceFromDdts $service */
         $service = app(CreateInvoiceFromDdts::class);
@@ -32,5 +35,7 @@ class InvoiceSeeder extends Seeder
         foreach ($ddts as $ddt) {
             $service->execute([$ddt]);
         }
+
+        Carbon::setTestNow();
     }
 }

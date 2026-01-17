@@ -10,14 +10,24 @@ class ItalianCitiesSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Inserimento Italia come paese
-        $italyId = DB::table('countries')->insertGetId([
-            'code' => 'IT',
-            'name' => 'Italia',
-            'phone_code' => '+39',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // 1. Inserimento Italia come paese (idempotente)
+        $italyId = DB::table('countries')->where('code', 'IT')->value('id');
+
+        if (!$italyId) {
+            DB::table('countries')->insert([
+                'code' => 'IT',
+                'name' => 'Italia',
+                'phone_code' => '+39',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $italyId = DB::table('countries')->where('code', 'IT')->value('id');
+        }
+
+        if (!$italyId) {
+            throw new \RuntimeException('Impossibile determinare l\'ID del paese IT in tabella countries.');
+        }
 
         // 2. Inserimento di 5 regioni italiane rappresentative
         $regions = [
@@ -35,16 +45,27 @@ class ItalianCitiesSeeder extends Seeder
 
         $regionIds = [];
         foreach ($regions as $region) {
-            $regionId = DB::table('administrative_regions')->insertGetId([
+            DB::table('administrative_regions')->updateOrInsert(
+                [
+                    'country_id' => $italyId,
+                    'code' => $region['code'],
+                ],
+                [
                 'country_id' => $italyId,
                 'code' => $region['code'],
                 'name' => $region['name'],
                 'type' => $region['type'],
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
-            $regionIds[$region['code']] = $regionId;
+                ]
+            );
         }
+
+        // Rebuild mapping from DB to avoid any drift/mismatch
+        $regionIds = DB::table('administrative_regions')
+            ->where('country_id', $italyId)
+            ->pluck('id', 'code')
+            ->all();
 
         // 3. Inserimento di 10 province (una per regione + alcune extra)
         $provinces = [
@@ -62,17 +83,34 @@ class ItalianCitiesSeeder extends Seeder
 
         $provinceIds = [];
         foreach ($provinces as $province) {
-            $provinceId = DB::table('administrative_areas')->insertGetId([
-                'country_id' => $italyId,
-                'region_id' => $regionIds[$province['region']],
-                'code' => $province['code'],
-                'name' => $province['name'],
-                'type' => $province['type'],
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-            $provinceIds[$province['code']] = $provinceId;
+            $regionId = $regionIds[$province['region']] ?? null;
+            if (!$regionId) {
+                throw new \RuntimeException("Regione mancante per codice {$province['region']} durante il seed delle province.");
+            }
+
+            DB::table('administrative_areas')->updateOrInsert(
+                [
+                    'country_id' => $italyId,
+                    'region_id' => $regionId,
+                    'code' => $province['code'],
+                ],
+                [
+                    'country_id' => $italyId,
+                    'region_id' => $regionId,
+                    'code' => $province['code'],
+                    'name' => $province['name'],
+                    'type' => $province['type'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]
+            );
         }
+
+        // Rebuild mapping from DB (same reason as regions)
+        $provinceIds = DB::table('administrative_areas')
+            ->where('country_id', $italyId)
+            ->pluck('id', 'code')
+            ->all();
 
         // 4. Inserimento di 50 comuni italiani
         $comuni = [
@@ -153,16 +191,36 @@ class ItalianCitiesSeeder extends Seeder
 
         $cityIds = [];
         foreach ($comuni as $comune) {
-            $cityId = DB::table('cities')->insertGetId([
-                'country_id' => $italyId,
-                'area_id' => $comune['area_id'],
-                'region_id' => $comune['region_id'],
-                'name' => $comune['name'],
-                'normalized_name' => $comune['normalized_name'],
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-            $cityIds[$comune['name']] = $cityId;
+            DB::table('cities')->updateOrInsert(
+                [
+                    'country_id' => $italyId,
+                    'area_id' => $comune['area_id'],
+                    'region_id' => $comune['region_id'],
+                    'name' => $comune['name'],
+                ],
+                [
+                    'country_id' => $italyId,
+                    'area_id' => $comune['area_id'],
+                    'region_id' => $comune['region_id'],
+                    'name' => $comune['name'],
+                    'normalized_name' => $comune['normalized_name'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]
+            );
+
+            $cityId = DB::table('cities')
+                ->where('country_id', $italyId)
+                ->where('area_id', $comune['area_id'])
+                ->where('region_id', $comune['region_id'])
+                ->where('name', $comune['name'])
+                ->value('id');
+
+            if (!$cityId) {
+                throw new \RuntimeException("Impossibile determinare l'ID della città {$comune['name']} durante il seed.");
+            }
+
+            $cityIds[$comune['name']] = (int) $cityId;
         }
 
         // 5. Inserimento CAP per alcuni comuni
@@ -183,13 +241,17 @@ class ItalianCitiesSeeder extends Seeder
             foreach ($cityCaps as $cityName => $caps) {
                 if (isset($cityIds[$cityName])) {
                     foreach ($caps as $index => $cap) {
-                        DB::table('postal_codes')->insert([
-                            'city_id' => $cityIds[$cityName],
-                            'code' => $cap,
-                            'is_primary' => ($index === 0), // Il primo CAP è principale
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
+                        DB::table('postal_codes')->updateOrInsert(
+                            [
+                                'city_id' => $cityIds[$cityName],
+                                'code' => $cap,
+                            ],
+                            [
+                                'is_primary' => ($index === 0), // Il primo CAP è principale
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]
+                        );
                     }
                 }
             }
@@ -210,14 +272,18 @@ class ItalianCitiesSeeder extends Seeder
         foreach ($frazioni as $frazione) {
             foreach ($frazione as $cityName => $localityName) {
                 if (isset($cityIds[$cityName])) {
-                    DB::table('localities')->insert([
-                        'city_id' => $cityIds[$cityName],
-                        'name' => $localityName,
-                        'normalized_name' => strtoupper($localityName),
-                        'postal_code' => null, // Puoi inserire CAP specifici se disponibili
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
+                    DB::table('localities')->updateOrInsert(
+                        [
+                            'city_id' => $cityIds[$cityName],
+                            'name' => $localityName,
+                        ],
+                        [
+                            'normalized_name' => strtoupper($localityName),
+                            'postal_code' => null, // Puoi inserire CAP specifici se disponibili
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]
+                    );
                 }
             }
         }

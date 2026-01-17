@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\Order;
-use App\Models\Customer;
-use App\Models\Product;
+use App\Models\Quote;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 
 class OrderSeeder extends Seeder
 {
@@ -14,36 +14,36 @@ class OrderSeeder extends Seeder
      */
     public function run(): void
     {
-        $customers = Customer::query()->pluck('id');
-        $products = Product::query()->get(['id', 'selling_price', 'vat_rate']);
-
-        if ($customers->isEmpty() || $products->isEmpty()) {
+        $quotes = Quote::query()->with(['items', 'items.product'])->orderBy('id')->limit(10)->get();
+        if ($quotes->isEmpty()) {
             return;
         }
 
-        for ($i = 0; $i < 40; $i++) {
+        Carbon::setTestNow(Carbon::create(2026, 1, 1, 0, 0, 0));
+
+        foreach ($quotes as $quote) {
+            $orderDate = $quote->quote_date
+                ? $quote->quote_date->copy()->addDays(1)
+                : now()->addDays(1);
+
             $order = Order::create([
-                'customer_id' => (int) $customers->random(),
-                'order_date' => now()->subDays(fake()->numberBetween(0, 365))->toDateString(),
+                'customer_id' => (int) $quote->customer_id,
+                'quote_id' => (int) $quote->id,
+                'order_date' => $orderDate->toDateString(),
                 'total' => 0,
-                'status' => fake()->randomElement(['pending', 'processing', 'shipped', 'delivered']),
-                'notes' => fake()->optional()->sentence(),
+                'status' => 'pending',
+                'notes' => null,
             ]);
 
-            $itemsCount = fake()->numberBetween(5, 10);
-            $selectedProducts = $products->random(min($itemsCount, $products->count()));
-
             $total = 0.0;
-            foreach ($selectedProducts as $product) {
-                $qty = fake()->numberBetween(1, 10);
-                $price = (float) ($product->selling_price ?? 0);
-                $subtotal = round($qty * $price, 2);
+            foreach ($quote->items as $quoteItem) {
+                $subtotal = round((int) $quoteItem->quantity * (float) $quoteItem->price, 2);
 
                 $order->items()->create([
-                    'product_id' => $product->id,
-                    'quantity' => $qty,
-                    'price' => $price,
-                    'vat_rate' => $product->vat_rate ?? 22.00,
+                    'product_id' => (int) $quoteItem->product_id,
+                    'quantity' => (int) $quoteItem->quantity,
+                    'price' => (float) $quoteItem->price,
+                    'vat_rate' => $quoteItem->vat_rate ?? ($quoteItem->product->vat_rate ?? 22.00),
                     'subtotal' => $subtotal,
                 ]);
 
@@ -52,5 +52,7 @@ class OrderSeeder extends Seeder
 
             $order->update(['total' => round($total, 2)]);
         }
+
+        Carbon::setTestNow();
     }
 }

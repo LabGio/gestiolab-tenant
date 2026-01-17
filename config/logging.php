@@ -3,6 +3,7 @@
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
+use Monolog\Formatter\JsonFormatter;
 use Monolog\Processor\PsrLogMessageProcessor;
 
 return [
@@ -71,6 +72,30 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+        ],
+
+        'audit' => [
+            'driver' => 'stack',
+            'channels' => ['audit_file', 'audit_db'],
+            'ignore_exceptions' => true,
+        ],
+
+        'audit_file' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/audit.log'),
+            'level' => env('AUDIT_LOG_LEVEL', 'info'),
+            'days' => env('AUDIT_LOG_DAYS', 30),
+            'replace_placeholders' => true,
+            'formatter' => JsonFormatter::class,
+            'formatter_with' => [
+                'batch_mode' => JsonFormatter::BATCH_MODE_NEWLINES,
+            ],
+        ],
+
+        'audit_db' => [
+            'driver' => 'monolog',
+            'level' => env('AUDIT_LOG_LEVEL', 'info'),
+            'handler' => App\Logging\DatabaseAuditHandler::class,
         ],
 
         'slack' => [

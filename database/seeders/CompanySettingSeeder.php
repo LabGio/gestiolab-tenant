@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\CompanySetting;
-use App\Models\CompanyAddress;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -50,8 +49,7 @@ class CompanySettingSeeder extends Seeder
         ]);
 
         // Upsert legal address (sede legale)
-        CompanyAddress::updateOrCreate([
-            'company_setting_id' => $company->id,
+        $company->addresses()->updateOrCreate([
             'type' => 'legal',
             'label' => 'Sede Legale',
         ], [
@@ -67,8 +65,7 @@ class CompanySettingSeeder extends Seeder
         ]);
 
         // Upsert operational address (sede operativa)
-        CompanyAddress::updateOrCreate([
-            'company_setting_id' => $company->id,
+        $company->addresses()->updateOrCreate([
             'type' => 'operational',
             'label' => 'Sede Operativa Milano',
         ], [
@@ -85,8 +82,7 @@ class CompanySettingSeeder extends Seeder
         ]);
 
         // Upsert warehouse address (magazzino)
-        CompanyAddress::updateOrCreate([
-            'company_setting_id' => $company->id,
+        $company->addresses()->updateOrCreate([
             'type' => 'warehouse',
             'label' => 'Magazzino Centrale',
         ], [
@@ -103,8 +99,7 @@ class CompanySettingSeeder extends Seeder
         ]);
 
         // Upsert administrative address (sede amministrativa)
-        CompanyAddress::updateOrCreate([
-            'company_setting_id' => $company->id,
+        $company->addresses()->updateOrCreate([
             'type' => 'administrative',
             'label' => 'Sede Amministrativa',
         ], [
