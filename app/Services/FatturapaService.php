@@ -14,12 +14,16 @@ use Exception;
 class FatturapaService
 {
     private const API_BASE = 'https://api.fatturapa.com/ws/V10.svc/rest';
+    private string $apiBase;
     private string $apiKey;
     private int $timeout = 30;
 
     public function __construct(string $apiKey = '')
     {
-        $this->apiKey = $apiKey ?: config('services.fatturapa.api_key', '');
+        $this->apiBase = (string) config('fatturapa.api_base_url', self::API_BASE);
+        $this->timeout = (int) config('fatturapa.timeout', 30);
+
+        $this->apiKey = $apiKey ?: (string) config('fatturapa.api_key', config('services.fatturapa.api_key', ''));
 
         if (empty($this->apiKey)) {
             throw new Exception('FatturaPA API Key non configurata');
@@ -361,7 +365,7 @@ class FatturapaService
      */
     private function url(string $endpoint, array $params = []): string
     {
-        $url = self::API_BASE . '/' . $endpoint;
+        $url = rtrim($this->apiBase, '/') . '/' . ltrim($endpoint, '/');
 
         // Sostituisci i placeholder
         $url = str_replace('{apiKey}', $this->apiKey, $url);

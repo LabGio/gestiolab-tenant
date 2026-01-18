@@ -14,12 +14,21 @@ use Illuminate\Http\RedirectResponse;
 
 class FatturapaController extends Controller
 {
-    private FatturapaService $fatturapaService;
+    private ?FatturapaService $fatturapaService = null;
 
     public function __construct()
     {
         $this->middleware('auth');
+    }
+
+    private function service(): FatturapaService
+    {
+        if ($this->fatturapaService) {
+            return $this->fatturapaService;
+        }
+
         $this->fatturapaService = new FatturapaService();
+        return $this->fatturapaService;
     }
 
     /**
@@ -53,7 +62,7 @@ class FatturapaController extends Controller
     /**
      * Mostra il form di invio per una fattura
      */
-    public function sendForm(Invoice $invoice): View
+    public function sendForm(Invoice $invoice): View|RedirectResponse
     {
         // Verifica che la fattura non sia già stata inviata
         if ($invoice->isSentToFatturapa()) {
@@ -71,8 +80,10 @@ class FatturapaController extends Controller
     public function send(Request $request, Invoice $invoice): RedirectResponse
     {
         try {
+            $service = $this->service();
+
             // Verifica API Key
-            if (!$this->fatturapaService->verify()) {
+            if (!$service->verify()) {
                 return redirect()
                     ->back()
                     ->with('error', 'Impossibile connettersi a FatturaPA. Verificare la configurazione.');
@@ -84,7 +95,7 @@ class FatturapaController extends Controller
             $fileName = $generator->getFileName();
 
             // Avvia l'upload
-            $uploadStartData = $this->fatturapaService->uploadStart($fileName);
+            $uploadStartData = $service->uploadStart($fileName);
             if (!$uploadStartData) {
                 throw new \Exception('Impossibile avviare l\'upload a FatturaPA');
             }
@@ -95,7 +106,7 @@ class FatturapaController extends Controller
             }
 
             $uploadUrl = $uploadStartData['Complete'];
-            if (!$this->fatturapaService->uploadFile($uploadUrl, $xmlContent, $fileName)) {
+            if (!$service->uploadFile($uploadUrl, $xmlContent, $fileName)) {
                 throw new \Exception('Errore durante il caricamento del file XML');
             }
 
@@ -104,7 +115,7 @@ class FatturapaController extends Controller
             Storage::disk('local')->put($xmlPath, $xmlContent);
 
             // Completa l'upload
-            if (!$this->fatturapaService->uploadStop($uploadStartData['Name'] ?? $fileName)) {
+            if (!$service->uploadStop($uploadStartData['Name'] ?? $fileName)) {
                 throw new \Exception('Errore nel completamento dell\'upload');
             }
 
@@ -160,7 +171,15 @@ class FatturapaController extends Controller
 
         $poolData = null;
         if ($invoice->isSentToFatturapa()) {
-            $poolData = $this->fatturapaService->getPaal();
+            try {
+                $poolData = $this->service()->getPaal();
+            } catch (\Exception $e) {
+                Log::warning('Impossibile recuperare i dati Pool FatturaPA', [
+                    'invoice_id' => $invoice->id,
+                    'error' => $e->getMessage(),
+                ]);
+                $poolData = null;
+            }
         }
 
         return view('fatturapa.show', compact('invoice', 'notifications', 'poolData'));
@@ -178,8 +197,10 @@ class FatturapaController extends Controller
                     ->with('warning', 'Fattura non inviata a FatturaPA');
             }
 
+            $service = $this->service();
+
             // Recupera i dati dal Pool
-            $poolData = $this->fatturapaService->getPaal();
+            $poolData = $service->getPaal();
 
             if (!$poolData) {
                 return redirect()
@@ -235,8 +256,10 @@ class FatturapaController extends Controller
                     ->with('error', 'Fattura non inviata a FatturaPA');
             }
 
+            $service = $this->service();
+
             // Avvia il download dalla direzione 'invio'
-            $downloadStartData = $this->fatturapaService->downloadStart('invio', $invoice->fatturapa_key);
+            $downloadStartData = $service->downloadStart('invio', $invoice->fatturapa_key);
 
             if (!$downloadStartData || !isset($downloadStartData['Complete'])) {
                 return redirect()
@@ -244,7 +267,7 @@ class FatturapaController extends Controller
                     ->with('error', 'Impossibile scaricare la ricevuta');
             }
 
-            $fileContent = $this->fatturapaService->downloadFile($downloadStartData['Complete']);
+            $fileContent = $service->downloadFile($downloadStartData['Complete']);
 
             if (!$fileContent) {
                 return redirect()

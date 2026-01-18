@@ -15,11 +15,21 @@ use Exception;
  */
 class PassiveInvoiceService
 {
-    private FatturapaService $fatturapaService;
+    private ?FatturapaService $fatturapaService;
 
     public function __construct(FatturapaService $fatturapaService = null)
     {
-        $this->fatturapaService = $fatturapaService ?? new FatturapaService();
+        $this->fatturapaService = $fatturapaService;
+    }
+
+    private function service(): FatturapaService
+    {
+        if ($this->fatturapaService) {
+            return $this->fatturapaService;
+        }
+
+        $this->fatturapaService = new FatturapaService();
+        return $this->fatturapaService;
     }
 
     /**
@@ -29,7 +39,7 @@ class PassiveInvoiceService
     {
         try {
             // Ottiene la lista dei documenti ricevuti
-            $paalData = $this->fatturapaService->getPaal();
+            $paalData = $this->service()->getPaal();
 
             if (!$paalData) {
                 Log::warning('Nessun dato PAAL ricevuto da FatturaPA');
@@ -91,14 +101,14 @@ class PassiveInvoiceService
             }
 
             // Avvia il download
-            $downloadStartData = $this->fatturapaService->downloadStart($direzione, $rowKey);
+            $downloadStartData = $this->service()->downloadStart($direzione, $rowKey);
 
             if (!$downloadStartData || !isset($downloadStartData['Complete'])) {
                 throw new Exception('Impossibile avviare il download da FatturaPA');
             }
 
             // Scarica il file XML
-            $xmlContent = $this->fatturapaService->downloadFile($downloadStartData['Complete']);
+            $xmlContent = $this->service()->downloadFile($downloadStartData['Complete']);
 
             if (!$xmlContent) {
                 throw new Exception('Errore durante il download del file');

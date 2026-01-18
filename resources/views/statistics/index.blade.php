@@ -5,7 +5,24 @@
     <div class="d-flex align-items-center justify-content-between mb-4">
         <h1 class="mb-0">Statistiche</h1>
     </div>
+@php
+        $status_it = [
+            'draft' => 'Bozza',
+            'sent' => 'Inviato',
+            'accepted' => 'Accettato',
+            'rejected' => 'Rifiutato',
+            'converted' => 'Convertito',
+            'pending' => 'In attesa',
+            'processing' => 'In lavorazione',
+            'shipped' => 'Spedito',
+            'delivered' => 'Consegnato',
+            'new' => 'Nuovo',
+            'paid' => 'Pagata',
 
+        ];
+
+
+    @endphp
     <div class="card shadow-sm mb-4">
         <div class="card-body">
             <form method="GET" action="{{ route('statistics.index') }}" class="row g-3 align-items-end">
@@ -227,7 +244,7 @@
                             <tbody>
                                 @forelse($ordersByStatus as $row)
                                     <tr>
-                                        <td>{{ $row->status }}</td>
+                                        <td>{{ $status_it[$row->status] ?? $row->status }}</td>
                                         <td class="text-end">{{ number_format((int) $row->count) }}</td>
                                     </tr>
                                 @empty
@@ -255,7 +272,7 @@
                             <tbody>
                                 @forelse($ddtsByStatus as $row)
                                     <tr>
-                                        <td>{{ $row->status }}</td>
+                                        <td>{{ $status_it[$row->status] ??  $row->status }}</td>
                                         <td class="text-end">{{ number_format((int) $row->count) }}</td>
                                     </tr>
                                 @empty
@@ -283,7 +300,7 @@
                             <tbody>
                                 @forelse($invoicesByStatus as $row)
                                     <tr>
-                                        <td>{{ $row->status }}</td>
+                                        <td>{{ $status_it[$row->status] ??  $row->status }}</td>
                                         <td class="text-end">{{ number_format((int) $row->count) }}</td>
                                     </tr>
                                 @empty
@@ -311,7 +328,7 @@
                             <tbody>
                                 @forelse($quotesByStatus as $row)
                                     <tr>
-                                        <td>{{ $row->status }}</td>
+                                        <td>{{ $status_it[$row->status] ??  $row->status }}</td>
                                         <td class="text-end">{{ number_format((int) $row->count) }}</td>
                                     </tr>
                                 @empty

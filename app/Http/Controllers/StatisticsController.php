@@ -151,7 +151,7 @@ class StatisticsController extends Controller
             $invoicesRow = $invoicesMonthlyRaw->get($key);
 
             $monthlySeries[] = [
-                'label' => $cursor->translatedFormat('M Y'),
+                'label' => $cursor->copy()->locale('it')->translatedFormat('F Y'),
                 'orders_count' => (int) ($ordersRow?->count ?? 0),
                 'orders_total' => (float) ($ordersRow?->total_sum ?? 0),
                 'invoices_count' => (int) ($invoicesRow?->count ?? 0),

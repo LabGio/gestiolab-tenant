@@ -13,6 +13,7 @@ use App\Http\Controllers\FatturapaController;
 use App\Http\Controllers\PassiveInvoiceController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
@@ -132,9 +133,7 @@ Route::middleware('auth')->group(function () {
         return view('profile');
     })->name('profile');
 
-    Route::get('/dashboard', function () {
-        return view('dashboard');
-    })->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('statistiche', [StatisticsController::class, 'index'])->name('statistics.index');
 
