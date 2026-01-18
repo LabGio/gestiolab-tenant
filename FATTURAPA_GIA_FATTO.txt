@@ -1,0 +1,97 @@
+GESTIOLAB — Fatturazione elettronica (FatturaPA)
+Riepilogo sintetico di cosa è già stato fatto (stato attuale)
+Data: 18/01/2026
+
+1) Funzionalità implementate (ATTIVA: invio)
+- Generazione XML conforme standard FatturaPA 1.2 a partire dalle Invoice.
+- Invio (upload) del file XML tramite API FatturaPA v1.0.
+- Salvataggio locale del file XML inviato.
+- Tracciamento stato fattura lato applicazione con campi dedicati su invoices.
+- Download ricevute / documenti collegati (dove previsto) e gestione errori/retry.
+
+Stati supportati (fatture inviate):
+- draft, sent, accepted, notified, rejected, discarded
+
+2) Sistema notifiche (POOL)
+- Job di polling periodico del Pool FatturaPA.
+- Recupero eventi/notifiche e aggiornamento automatico dello stato delle fatture.
+- Registrazione notifiche in tabella dedicata e logging delle operazioni.
+
+Tipi notifiche gestite:
+- trasmissione, ricevimento/acceptance, consegna, rifiuto, scarto
+
+3) Funzionalità implementate (PASSIVA: ricezione)
+- Download automatico fatture ricevute via PAAL.
+- Parsing XML, estrazione dati principali (numero, data, fornitore, importi).
+- Archiviazione file locale e persistenza su tabella received_invoices.
+- Collegamento automatico a Customer (es. per P.IVA/VAT) dove possibile.
+- Elaborazione batch e archiviazione delle fatture “vecchie” (es. 90+ giorni).
+
+Stati supportati (fatture ricevute):
+- received, processed, archived
+
+4) Componenti principali creati
+Servizi (app/Services/):
+- FatturapaService.php: integrazione API (verify, upload start/file/stop, pool, paal, download…)
+- FatturaXmlGenerator.php: generazione XML FatturaPA 1.2
+- PassiveInvoiceService.php: download/parsing/processing/archiviazione fatture ricevute
+
+Controller (app/Http/Controllers/):
+- FatturapaController.php: dashboard, invio, stato, download XML/ricevute, notifiche
+- PassiveInvoiceController.php: dashboard/lista/dettaglio e azioni su fatture ricevute
+
+Job (app/Jobs/):
+- PollFatturapaNotifications.php: polling notifiche
+- DownloadReceivedInvoices.php: download periodico ricevute
+- ProcessReceivedInvoices.php: processing batch
+- ArchiveOldReceivedInvoices.php: archiviazione storica
+
+Modelli (app/Models/):
+- FatturapaNotification.php
+- ReceivedInvoice.php
+
+5) Database
+- Migration aggiuntive:
+  - colonne FatturaPA su invoices (key/status/timestamp/errori/path file…)
+  - tabella fatturapa_notifications
+  - tabella received_invoices
+
+6) Configurazione e variabili ambiente
+- Config centralizzata in config/fatturapa.php.
+- Variabili .env previste (esempi):
+  - FATTURAPA_API_KEY
+  - FATTURAPA_TIMEOUT
+  - FATTURAPA_POLLING_ENABLED / FATTURAPA_POLLING_INTERVAL
+  - FATTURAPA_PASSIVE_ENABLED / FATTURAPA_PASSIVE_AUTO_DOWNLOAD
+
+7) Rotte e UI
+- Rotte web dedicate:
+  - prefisso /fatturapa/* (dashboard, lista, invio, stato, download, notifiche)
+  - prefisso /passive-invoices/* (dashboard, lista, statistiche, download/process/archive)
+- View principali:
+  - resources/views/fatturapa/dashboard.blade.php
+  - resources/views/fatturapa/send.blade.php
+
+8) Scheduling (automatismi)
+- Prevista integrazione con scheduler Laravel (Kernel) per:
+  - polling notifiche ogni 5 minuti
+  - download fatture ricevute ogni 30 minuti
+  - processing ogni ora
+  - archiviazione giornaliera
+
+9) Comandi / test manuali
+- È presente una guida per il comando artisan “fatturapa:simulate”:
+  - --list per elencare fatture
+  - --dry-run per generare XML senza invio
+  - modalità reale per invio effettivo (attenzione: valore legale)
+
+Documentazione già presente in root:
+- QUICKSTART_FATTURAPA.md
+- FATTURAPA_INTEGRATION.md
+- FATTURAPA_IMPLEMENTATION_SUMMARY.md
+- FATTURAPA_SETUP_COMPLETE.md
+- FATTURAPA_SIMULATE_GUIDE.md
+
+Note operative
+- Prima di inviare: Company Settings deve essere completo (P.IVA, ragione sociale, indirizzo, CAP/comune/provincia/paese).
+- Per automazione: serve cron che esegua “php artisan schedule:run”.

@@ -110,6 +110,22 @@
                 </div>
             </div>
         </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="text-muted">Fatture passive</div>
+                            <div class="fs-3 fw-bold">{{ $stats['received_invoices_total'] ?? 0 }}</div>
+                            <div class="small text-muted">Da processare: {{ $stats['received_invoices_pending'] ?? 0 }}</div>
+                        </div>
+                        <div class="fs-3 text-primary"><i class="bi bi-box-arrow-in-down"></i></div>
+                    </div>
+                    <a href="{{ route('passive-invoices.dashboard') }}" class="stretched-link"></a>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="row g-3">
@@ -261,6 +277,50 @@
                 </div>
                 <div class="card-footer small text-muted">
                     Fatture ricevute da processare: {{ $stats['received_invoices_pending'] ?? 0 }} · <a href="{{ route('passive-invoices.dashboard') }}">Dashboard passiva</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-box-arrow-in-down me-2"></i>Ultime fatture passive ricevute</span>
+                    <a href="{{ route('passive-invoices.index') }}" class="btn btn-sm btn-outline-secondary">Vedi tutte</a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped mb-0" style="table-layout: fixed;">
+                            <thead>
+                                <tr>
+                                    <th style="width: 160px;">Numero</th>
+                                    <th>Fornitore</th>
+                                    <th style="width: 120px;">Data</th>
+                                    <th style="width: 120px;" class="text-end">Totale</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($recentReceivedInvoices as $ri)
+                                    <tr>
+                                        <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                            <a href="{{ route('passive-invoices.show', $ri) }}">{{ $ri->invoice_number ?: ('ID ' . $ri->id) }}</a>
+                                            <div class="small text-muted">{{ strtoupper($ri->status ?? '') }}</div>
+                                        </td>
+                                        <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                            {{ $ri->supplier_name ?: 'N/D' }}
+                                        </td>
+                                        <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                            {{ $ri->invoice_date ? $ri->invoice_date->format('d/m/Y') : ($ri->received_at?->format('d/m/Y') ?? '') }}
+                                        </td>
+                                        <td class="text-end" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                            € {{ number_format((float) $ri->total, 2, ',', '.') }}
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="text-muted p-3">Nessuna fattura passiva disponibile.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

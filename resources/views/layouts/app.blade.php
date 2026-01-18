@@ -33,25 +33,46 @@
                             <i class="bi bi-box-seam"></i> Prodotti
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('quotes.*') ? 'active' : '' }}" href="{{ route('quotes.index') }}">
-                            <i class="bi bi-file-earmark-text"></i> Preventivi
+
+                    <li class="nav-item dropdown">
+                        @php
+                            $documentsActive = request()->routeIs('quotes.*')
+                                || request()->routeIs('orders.*')
+                                || request()->routeIs('ddts.*')
+                                || request()->routeIs('invoices.*')
+                                || request()->routeIs('passive-invoices.*');
+                        @endphp
+                        <a class="nav-link dropdown-toggle {{ $documentsActive ? 'active' : '' }}" href="#" id="documentsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-folder2-open"></i> Documenti
                         </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">
-                            <i class="bi bi-cart-check"></i> Ordini
-                        </a>
-                    </li>
-                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('ddts.*') ? 'active' : '' }}" href="{{ route('ddts.index') }}">
-                            <i class="bi bi-truck"></i> DDT
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('invoices.*') ? 'active' : '' }}" href="{{ route('invoices.index') }}">
-                            <i class="bi bi-receipt"></i> Fatture
-                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="documentsDropdown">
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('quotes.*') ? 'active' : '' }}" href="{{ route('quotes.index') }}">
+                                    <i class="bi bi-file-earmark-text me-2"></i> Preventivi
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">
+                                    <i class="bi bi-cart-check me-2"></i> Ordini
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('ddts.*') ? 'active' : '' }}" href="{{ route('ddts.index') }}">
+                                    <i class="bi bi-truck me-2"></i> DDT
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('invoices.*') ? 'active' : '' }}" href="{{ route('invoices.index') }}">
+                                    <i class="bi bi-receipt me-2"></i> Fatture
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('passive-invoices.*') ? 'active' : '' }}" href="{{ route('passive-invoices.dashboard') }}">
+                                    <i class="bi bi-box-arrow-in-down me-2"></i> Fatture Passive
+                                </a>
+                            </li>
+                        </ul>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('statistics.*') ? 'active' : '' }}" href="{{ route('statistics.index') }}">

@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Quote;
+use App\Models\ReceivedInvoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -82,6 +83,7 @@ class StatisticsController extends Controller
             'orders' => Order::query()->count(),
             'ddts' => Ddt::query()->count(),
             'invoices' => Invoice::query()->count(),
+            'received_invoices' => ReceivedInvoice::query()->count(),
         ];
 
         $period = [
@@ -91,6 +93,14 @@ class StatisticsController extends Controller
             'ddts_total' => (float) Ddt::query()->whereBetween('ddt_date', [$rangeStart, $rangeEnd])->sum('total'),
             'invoices_count' => Invoice::query()->whereBetween('invoice_date', [$rangeStart, $rangeEnd])->count(),
             'invoices_total' => (float) Invoice::query()->whereBetween('invoice_date', [$rangeStart, $rangeEnd])->sum('total'),
+            'received_invoices_count' => ReceivedInvoice::query()
+                ->whereNotNull('invoice_date')
+                ->whereBetween('invoice_date', [$rangeStart, $rangeEnd])
+                ->count(),
+            'received_invoices_total' => (float) ReceivedInvoice::query()
+                ->whereNotNull('invoice_date')
+                ->whereBetween('invoice_date', [$rangeStart, $rangeEnd])
+                ->sum('total'),
         ];
 
         $ordersByStatus = Order::query()
@@ -121,6 +131,14 @@ class StatisticsController extends Controller
             ->orderBy('status')
             ->get();
 
+        $receivedInvoicesByStatus = ReceivedInvoice::query()
+            ->whereNotNull('invoice_date')
+            ->whereBetween('invoice_date', [$rangeStart, $rangeEnd])
+            ->select('status', DB::raw('COUNT(*) as count'))
+            ->groupBy('status')
+            ->orderBy('status')
+            ->get();
+
         $ordersMonthlyRaw = Order::query()
             ->whereBetween('order_date', [$rangeStart, $rangeEnd])
             ->selectRaw($monthKeySql('order_date') . ' as month_key')
@@ -141,6 +159,17 @@ class StatisticsController extends Controller
             ->get()
             ->keyBy('month_key');
 
+        $receivedInvoicesMonthlyRaw = ReceivedInvoice::query()
+            ->whereNotNull('invoice_date')
+            ->whereBetween('invoice_date', [$rangeStart, $rangeEnd])
+            ->selectRaw($monthKeySql('invoice_date') . ' as month_key')
+            ->selectRaw('COUNT(*) as count')
+            ->selectRaw('SUM(total) as total_sum')
+            ->groupBy('month_key')
+            ->orderBy('month_key')
+            ->get()
+            ->keyBy('month_key');
+
         $monthlySeries = [];
         $cursor = $rangeStart->copy()->startOfMonth();
         $endCursor = $rangeEnd->copy()->startOfMonth();
@@ -149,6 +178,7 @@ class StatisticsController extends Controller
 
             $ordersRow = $ordersMonthlyRaw->get($key);
             $invoicesRow = $invoicesMonthlyRaw->get($key);
+            $receivedInvoicesRow = $receivedInvoicesMonthlyRaw->get($key);
 
             $monthlySeries[] = [
                 'label' => $cursor->copy()->locale('it')->translatedFormat('F Y'),
@@ -156,6 +186,8 @@ class StatisticsController extends Controller
                 'orders_total' => (float) ($ordersRow?->total_sum ?? 0),
                 'invoices_count' => (int) ($invoicesRow?->count ?? 0),
                 'invoices_total' => (float) ($invoicesRow?->total_sum ?? 0),
+                'received_invoices_count' => (int) ($receivedInvoicesRow?->count ?? 0),
+                'received_invoices_total' => (float) ($receivedInvoicesRow?->total_sum ?? 0),
             ];
 
             $cursor->addMonth();
@@ -179,6 +211,7 @@ class StatisticsController extends Controller
             'ddtsByStatus' => $ddtsByStatus,
             'invoicesByStatus' => $invoicesByStatus,
             'quotesByStatus' => $quotesByStatus,
+            'receivedInvoicesByStatus' => $receivedInvoicesByStatus,
             'monthlySeries' => $monthlySeries,
             'topCustomers' => $topCustomers,
             'periodLabel' => $periodLabel,

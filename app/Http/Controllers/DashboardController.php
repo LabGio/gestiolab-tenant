@@ -40,6 +40,7 @@ class DashboardController extends Controller
 
             'fatturapa_pending_notifications' => FatturapaNotification::pending()->count(),
             'received_invoices_pending' => ReceivedInvoice::received()->count(),
+            'received_invoices_total' => ReceivedInvoice::count(),
         ];
 
         $recentOrders = Order::with('customer')

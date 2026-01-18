@@ -1,0 +1,107 @@
+@extends('layouts.app')
+
+@section('content')
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1><i class="bi bi-bar-chart me-2"></i>Statistiche fatture ricevute</h1>
+        <a href="{{ route('passive-invoices.dashboard') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-speedometer2"></i> Dashboard
+        </a>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white fw-semibold">Per fornitore</div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped mb-0 align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Fornitore</th>
+                                    <th style="width: 120px;">N. fatture</th>
+                                    <th style="width: 160px;">Totale</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($bySupplier as $row)
+                                    <tr>
+                                        <td>
+                                            <div class="fw-semibold">{{ $row->supplier_name ?: 'N/D' }}</div>
+                                            <div class="text-muted small">P.IVA: {{ $row->supplier_vat ?: 'N/D' }}</div>
+                                        </td>
+                                        <td>{{ $row->count }}</td>
+                                        <td>€ {{ number_format((float)$row->total_amount, 2, ',', '.') }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="text-center text-muted p-4">Nessun dato.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white fw-semibold">Per stato</div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped mb-0 align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Stato</th>
+                                    <th style="width: 120px;">N. fatture</th>
+                                    <th style="width: 160px;">Totale</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($byStatus as $row)
+                                    <tr>
+                                        <td class="fw-semibold">{{ strtoupper($row->status) }}</td>
+                                        <td>{{ $row->count }}</td>
+                                        <td>€ {{ number_format((float)$row->total_amount, 2, ',', '.') }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="text-center text-muted p-4">Nessun dato.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white fw-semibold">Per mese</div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped mb-0 align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Mese</th>
+                                    <th style="width: 120px;">N. fatture</th>
+                                    <th style="width: 160px;">Totale</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($byMonth as $row)
+                                    <tr>
+                                        <td>{{ $row->month }}</td>
+                                        <td>{{ $row->count }}</td>
+                                        <td>€ {{ number_format((float)$row->total_amount, 2, ',', '.') }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="text-center text-muted p-4">Nessun dato.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection

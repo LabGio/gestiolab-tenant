@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ReceivedInvoice;
+use App\Models\Customer;
 use App\Services\PassiveInvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -76,7 +77,11 @@ class PassiveInvoiceController extends Controller
     {
         $attachments = $this->service->extractAttachments($invoice);
 
-        return view('passive-invoices.show', compact('invoice', 'attachments'));
+        $customers = Customer::query()
+            ->orderBy('company_name')
+            ->get(['id', 'company_name', 'vat_number']);
+
+        return view('passive-invoices.show', compact('invoice', 'attachments', 'customers'));
     }
 
     /**
@@ -91,10 +96,10 @@ class PassiveInvoiceController extends Controller
                     ->with('error', 'File XML non trovato');
             }
 
-            return Storage::disk('local')->download(
-                $invoice->xml_file_path,
-                $invoice->xml_file_name ?? 'Fattura_' . $invoice->invoice_number . '.xml'
-            );
+            $downloadName = $invoice->xml_file_name ?? ('Fattura_' . ($invoice->invoice_number ?: $invoice->id) . '.xml');
+            $fullPath = Storage::disk('local')->path($invoice->xml_file_path);
+
+            return response()->download($fullPath, $downloadName);
 
         } catch (\Exception $e) {
             Log::error('Errore nel download del file XML', [
