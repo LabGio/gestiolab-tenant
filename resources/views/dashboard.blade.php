@@ -128,6 +128,66 @@
         </div>
     </div>
 
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-calculator me-2"></i>Contabilità di base</span>
+                    <div class="d-flex align-items-center" style="gap: .5rem;">
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('invoices.index') }}">Fatture</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('passive-invoices.index') }}">Fatture passive</a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6 col-xl-3">
+                            <div class="border rounded p-3 h-100">
+                                <div class="text-muted">Fatturato (mese)</div>
+                                <div class="fs-4 fw-bold">€ {{ number_format((float) ($accounting['mtd']['revenue'] ?? 0), 2, ',', '.') }}</div>
+                                <div class="small text-muted">Utile: € {{ number_format((float) ($accounting['mtd']['profit'] ?? 0), 2, ',', '.') }}</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-xl-3">
+                            <div class="border rounded p-3 h-100">
+                                <div class="text-muted">Incassato (mese)</div>
+                                <div class="fs-4 fw-bold">€ {{ number_format((float) ($accounting['mtd']['cash_in'] ?? 0), 2, ',', '.') }}</div>
+                                <div class="small text-muted">Stato fatture: PAGATE</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-xl-3">
+                            <div class="border rounded p-3 h-100">
+                                <div class="text-muted">Da incassare (aperto)</div>
+                                <div class="fs-4 fw-bold">€ {{ number_format((float) ($accounting['open']['receivables'] ?? 0), 2, ',', '.') }}</div>
+                                <div class="small text-muted">
+                                    Inviate: {{ $accounting['open']['sent_count'] ?? 0 }} · Bozze: {{ $accounting['open']['draft_count'] ?? 0 }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-xl-3">
+                            <div class="border rounded p-3 h-100">
+                                <div class="text-muted">Costi (mese, passive)</div>
+                                <div class="fs-4 fw-bold">€ {{ number_format((float) ($accounting['mtd']['expenses'] ?? 0), 2, ',', '.') }}</div>
+                                <div class="small text-muted">Anno: € {{ number_format((float) ($accounting['ytd']['expenses'] ?? 0), 2, ',', '.') }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mt-3" style="gap: .75rem;">
+                        <div class="small text-muted">
+                            YTD fatturato: <strong>€ {{ number_format((float) ($accounting['ytd']['revenue'] ?? 0), 2, ',', '.') }}</strong>
+                            · YTD utile: <strong>€ {{ number_format((float) ($accounting['ytd']['profit'] ?? 0), 2, ',', '.') }}</strong>
+                        </div>
+                        <div class="small">
+                            <a href="{{ route('invoices.index', ['search' => 'Inviata']) }}">Vedi da incassare</a>
+                            ·
+                            <a href="{{ route('invoices.index', ['search' => 'Bozza']) }}">Vedi bozze</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="row g-3">
         <div class="col-12 col-lg-6">
             <div class="card shadow-sm">

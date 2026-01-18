@@ -23,6 +23,58 @@ class DashboardController extends Controller
     {
         $now = now();
         $monthStart = $now->copy()->startOfMonth();
+        $yearStart = $now->copy()->startOfYear();
+
+        // Contabilita' base (MTD/YTD): usa solo i dati disponibili (totali fatture e fatture passive).
+        // Nota: non esistono scadenze/pagamenti dettagliati, quindi la distinzione avviene tramite `status`.
+        $monthRange = [$monthStart->toDateString(), $now->toDateString()];
+        $yearRange = [$yearStart->toDateString(), $now->toDateString()];
+
+        $revenueMonth = (float) Invoice::query()
+            ->whereBetween('invoice_date', $monthRange)
+            ->where('status', '!=', 'draft')
+            ->sum('total');
+
+        $cashInMonth = (float) Invoice::query()
+            ->whereBetween('invoice_date', $monthRange)
+            ->where('status', 'paid')
+            ->sum('total');
+
+        $receivablesOpen = (float) Invoice::query()
+            ->where('status', 'sent')
+            ->sum('total');
+
+        $expensesMonth = (float) ReceivedInvoice::query()
+            ->whereBetween('invoice_date', $monthRange)
+            ->sum('total');
+
+        $revenueYear = (float) Invoice::query()
+            ->whereBetween('invoice_date', $yearRange)
+            ->where('status', '!=', 'draft')
+            ->sum('total');
+
+        $expensesYear = (float) ReceivedInvoice::query()
+            ->whereBetween('invoice_date', $yearRange)
+            ->sum('total');
+
+        $accounting = [
+            'mtd' => [
+                'revenue' => $revenueMonth,
+                'cash_in' => $cashInMonth,
+                'expenses' => $expensesMonth,
+                'profit' => $revenueMonth - $expensesMonth,
+            ],
+            'ytd' => [
+                'revenue' => $revenueYear,
+                'expenses' => $expensesYear,
+                'profit' => $revenueYear - $expensesYear,
+            ],
+            'open' => [
+                'receivables' => $receivablesOpen,
+                'draft_count' => Invoice::where('status', 'draft')->count(),
+                'sent_count' => Invoice::where('status', 'sent')->count(),
+            ],
+        ];
 
         $stats = [
             'customers' => Customer::count(),
@@ -74,6 +126,7 @@ class DashboardController extends Controller
 
         return view('dashboard', compact(
             'stats',
+            'accounting',
             'recentOrders',
             'recentInvoices',
             'recentQuotes',

@@ -6,9 +6,8 @@
     @php
         $status_it = [
             'draft' => 'Bozza',
-            'sent' => 'Inviato',
-            'accepted' => 'Accettato',
-            'rejected' => 'Rifiutato',
+            'sent' => 'Inviata',
+            'paid' => 'Pagata',
         ];
     @endphp
     <div class="card">

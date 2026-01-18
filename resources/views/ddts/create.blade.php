@@ -37,9 +37,8 @@
             <label class="form-label">Stato</label>
             <select class="form-control" id="status" name="status" required>
                 <option value="draft" {{ old('status', 'draft') == 'draft' ? 'selected' : '' }}>Bozza</option>
-                <option value="sent" {{ old('status') == 'sent' ? 'selected' : '' }}>Inviato</option>
-                <option value="accepted" {{ old('status') == 'accepted' ? 'selected' : '' }}>Accettato</option>
-                <option value="rejected" {{ old('status') == 'rejected' ? 'selected' : '' }}>Rifiutato</option>
+                <option value="sent" {{ old('status', 'draft') == 'sent' ? 'selected' : '' }}>Inviato</option>
+                <option value="delivered" {{ old('status', 'draft') == 'delivered' ? 'selected' : '' }}>Consegnato</option>
             </select>
         </div>
 

@@ -38,10 +38,20 @@
         <div class="mb-3">
             <label class="form-label">Stato</label>
             <select class="form-control" id="status" name="status" required>
-                <option value="draft" {{ old('status', $ddt->status) == 'draft' ? 'selected' : '' }}>Bozza</option>
-                <option value="sent" {{ old('status', $ddt->status) == 'sent' ? 'selected' : '' }}>Inviato</option>
-                <option value="accepted" {{ old('status', $ddt->status) == 'accepted' ? 'selected' : '' }}>Accettato</option>
-                <option value="rejected" {{ old('status', $ddt->status) == 'rejected' ? 'selected' : '' }}>Rifiutato</option>
+                @php
+                    $ddtStatuses = [
+                        'draft' => 'Bozza',
+                        'sent' => 'Inviato',
+                        'delivered' => 'Consegnato',
+                    ];
+                    $currentDdtStatus = old('status', $ddt->status ?? 'draft');
+                @endphp
+                @if($currentDdtStatus && !array_key_exists($currentDdtStatus, $ddtStatuses))
+                    <option value="{{ $currentDdtStatus }}" selected>{{ $currentDdtStatus }}</option>
+                @endif
+                @foreach($ddtStatuses as $code => $label)
+                    <option value="{{ $code }}" {{ $currentDdtStatus == $code ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
             </select>
         </div>
 

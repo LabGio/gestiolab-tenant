@@ -15,7 +15,7 @@
         <div class="container">
             <a class="navbar-brand d-flex align-items-center" href="{{ url('dashboard') }}">
                 <span class="fs-4 me-2"><i class="bi bi-speedometer2"></i></span>
-                {{ config('app.name', 'Laravel') }}
+                {{ config('app.name', 'Laravel') }} {{ config('app.version', '1.0') }}
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
