@@ -50,4 +50,14 @@ class Customer extends Model
     {
         return $this->hasMany(CustomerContact::class, 'customer_id', 'id');
     }
+
+    public function customerSubscriptions(): HasMany
+    {
+        return $this->hasMany(CustomerSubscription::class);
+    }
+
+    public function tickets(): HasMany
+    {
+        return $this->hasMany(Ticket::class);
+    }
 }

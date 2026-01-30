@@ -88,8 +88,21 @@ class CustomerController extends Controller
      */
     public function show(string $id)
     {
-        $customer = Customer::findOrFail($id);
-        return view('customers.show', compact('customer'));
+        $customer = Customer::query()
+            ->with(['addresses', 'contacts'])
+            ->findOrFail($id);
+
+        $customerSubscriptions = $customer->customerSubscriptions()
+            ->with('subscription')
+            ->orderByDesc('id')
+            ->get();
+
+        $tickets = $customer->tickets()
+            ->with('subscription.subscription')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('customers.show', compact('customer', 'customerSubscriptions', 'tickets'));
     }
 
     /**

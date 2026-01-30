@@ -13,7 +13,7 @@
 <body>
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container">
-            <a class="navbar-brand d-flex align-items-center" href="{{ url('dashboard') }}">
+            <a class="navbar-brand d-flex align-items-center" href="{{ route('dashboard') }}">
                 <span class="fs-4 me-2"><i class="bi bi-speedometer2"></i></span>
                 {{ config('app.name', 'Laravel') }} {{ config('app.version', '1.0') }}
             </a>
@@ -32,6 +32,34 @@
                         <a class="nav-link {{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ route('products.index') }}">
                             <i class="bi bi-box-seam"></i> Prodotti
                         </a>
+                    </li>
+
+                    <li class="nav-item dropdown">
+                        @php
+                            $supportActive = request()->routeIs('subscriptions.*')
+                                || request()->routeIs('customer-subscriptions.*')
+                                || request()->routeIs('tickets.*');
+                        @endphp
+                        <a class="nav-link dropdown-toggle {{ $supportActive ? 'active' : '' }}" href="#" id="supportDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-headset"></i> Assistenza
+                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="supportDropdown">
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('subscriptions.*') ? 'active' : '' }}" href="{{ route('subscriptions.index') }}">
+                                    <i class="bi bi-clock-history me-2"></i> Abbonamenti
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('customer-subscriptions.*') ? 'active' : '' }}" href="{{ route('customer-subscriptions.index') }}">
+                                    <i class="bi bi-people me-2"></i> Abbonamenti Clienti
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('tickets.*') ? 'active' : '' }}" href="{{ route('tickets.index') }}">
+                                    <i class="bi bi-ticket-perforated me-2"></i> Ticket
+                                </a>
+                            </li>
+                        </ul>
                     </li>
 
                     <li class="nav-item dropdown">

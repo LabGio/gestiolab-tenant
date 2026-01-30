@@ -17,6 +17,11 @@ return [
     // Logging channel defined in config/logging.php
     'channel' => env('AUDIT_LOG_CHANNEL', 'audit'),
 
+    // DB connection name used to write into audit_logs.
+    // Use a separate connection name (even if it points to the same DB) to avoid
+    // disturbing the caller connection's lastInsertId() during inserts.
+    'db_connection' => env('AUDIT_DB_CONNECTION', env('DB_CONNECTION', 'sqlite') . '_audit'),
+
     // If true, also logs SQL write queries (insert/update/delete/etc.) via DB::listen
     'log_queries' => env('AUDIT_LOG_QUERIES', true),
 

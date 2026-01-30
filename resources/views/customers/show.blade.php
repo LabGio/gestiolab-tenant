@@ -12,6 +12,12 @@
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="contacts-tab" data-bs-toggle="tab" data-bs-target="#contacts" type="button" role="tab" aria-controls="contacts" aria-selected="false">Contatti</button>
       </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="subscriptions-tab" data-bs-toggle="tab" data-bs-target="#subscriptions" type="button" role="tab" aria-controls="subscriptions" aria-selected="false">Abbonamenti</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tickets-tab" data-bs-toggle="tab" data-bs-target="#tickets" type="button" role="tab" aria-controls="tickets" aria-selected="false">Ticket</button>
+            </li>
     </ul>
 
     <div class="tab-content mt-3" id="customerTabsContent">
@@ -83,6 +89,80 @@
                     </li>
                 @endforeach
             </ul>
+        @endif
+      </div>
+
+      <div class="tab-pane fade" id="subscriptions" role="tabpanel" aria-labelledby="subscriptions-tab">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5>Abbonamenti</h5>
+            <a href="{{ route('customer-subscriptions.create', ['customer_id' => $customer->id]) }}" class="btn btn-sm btn-primary">Nuovo Abbonamento</a>
+        </div>
+        @if(($customerSubscriptions ?? collect())->isEmpty())
+            <p>Nessun abbonamento registrato.</p>
+        @else
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Piano</th>
+                        <th>Periodo</th>
+                        <th class="text-end">Ore/mese</th>
+                        <th class="text-end">Residuo (min)</th>
+                        <th>Stato</th>
+                        <th class="text-end">Azioni</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($customerSubscriptions as $cs)
+                        <tr>
+                            <td>{{ $cs->id }}</td>
+                            <td>{{ $cs->subscription?->name }}</td>
+                            <td>{{ $cs->start_date?->format('d/m/Y') }} - {{ $cs->end_date?->format('d/m/Y') }}</td>
+                            <td class="text-end">{{ $cs->monthly_hours }}</td>
+                            <td class="text-end">{{ $cs->remaining_minutes }}</td>
+                            <td>{{ $cs->status }}</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-secondary" href="{{ route('customer-subscriptions.show', $cs) }}">Apri</a>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+      </div>
+
+      <div class="tab-pane fade" id="tickets" role="tabpanel" aria-labelledby="tickets-tab">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5>Ticket</h5>
+            <a href="{{ route('tickets.create', ['customer_id' => $customer->id]) }}" class="btn btn-sm btn-primary">Nuovo Ticket</a>
+        </div>
+        @if(($tickets ?? collect())->isEmpty())
+            <p>Nessun ticket registrato.</p>
+        @else
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Titolo</th>
+                        <th>Stato</th>
+                        <th class="text-end">Lavorati (min)</th>
+                        <th class="text-end">Extra (min)</th>
+                        <th class="text-end">Azioni</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($tickets as $t)
+                        <tr>
+                            <td>{{ $t->id }}</td>
+                            <td>{{ $t->title }}</td>
+                            <td>{{ $t->status }}</td>
+                            <td class="text-end">{{ $t->worked_minutes }}</td>
+                            <td class="text-end">{{ $t->extra_minutes }}</td>
+                            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ route('tickets.show', $t) }}">Apri</a></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
         @endif
       </div>
     </div>

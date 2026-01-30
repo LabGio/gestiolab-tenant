@@ -25,7 +25,8 @@ class DatabaseAuditHandler extends AbstractProcessingHandler
         }
 
         try {
-            $connection = DB::connection();
+            $auditConnectionName = config('audit.db_connection');
+            $connection = $auditConnectionName ? DB::connection($auditConnectionName) : DB::connection();
             $driver = $connection->getDriverName();
             $previousLastInsertId = null;
 
@@ -47,7 +48,10 @@ class DatabaseAuditHandler extends AbstractProcessingHandler
                 'context' => $record->context ? json_encode($record->context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
             ];
 
-            if (Schema::hasTable('audit_logs') && Schema::hasColumn('audit_logs', 'actor_type')) {
+            $schemaConnectionName = $auditConnectionName ?: config('database.default');
+            $schema = Schema::connection($schemaConnectionName);
+
+            if ($schema->hasTable('audit_logs') && $schema->hasColumn('audit_logs', 'actor_type')) {
                 $actor = is_array($record->context) ? ($record->context['actor'] ?? null) : null;
                 $model = is_array($record->context) ? ($record->context['model'] ?? null) : null;
                 $req = is_array($record->context) ? ($record->context['request'] ?? null) : null;
@@ -62,7 +66,7 @@ class DatabaseAuditHandler extends AbstractProcessingHandler
                     'request_id' => is_array($req) ? ($req['request_id'] ?? null) : null,
                 ];
 
-                DB::table('audit_logs')->insert($extended);
+                $connection->table('audit_logs')->insert($extended);
 
                 if ($driver === 'mysql' && $previousLastInsertId !== null && $previousLastInsertId !== '') {
                     $connection->statement('SELECT LAST_INSERT_ID(?)', [$previousLastInsertId]);
@@ -71,7 +75,7 @@ class DatabaseAuditHandler extends AbstractProcessingHandler
                 return;
             }
 
-            DB::table('audit_logs')->insert($base);
+            $connection->table('audit_logs')->insert($base);
 
             if ($driver === 'mysql' && $previousLastInsertId !== null && $previousLastInsertId !== '') {
                 $connection->statement('SELECT LAST_INSERT_ID(?)', [$previousLastInsertId]);

@@ -6,6 +6,8 @@ use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Services\CompanyService;
+use App\Services\CreateInvoiceFromDdts;
+use App\Models\Ddt;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;

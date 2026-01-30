@@ -14,8 +14,12 @@ use App\Http\Controllers\PassiveInvoiceController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\CustomerSubscriptionController;
+use App\Http\Controllers\TicketController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 // Route per la homepage che restituisce la vista di benvenuto (protetta)
 Route::get('/', function () {
@@ -45,6 +49,65 @@ Route::middleware('auth')->group(function () {
     Route::patch('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
 
     Route::resource('product-categories', \App\Http\Controllers\ProductCategoryController::class);
+
+    // Abbonamenti e Ticket (monte ore)
+    Route::resource('subscriptions', SubscriptionController::class);
+    Route::resource('customer-subscriptions', CustomerSubscriptionController::class);
+    Route::post('customer-subscriptions/{customerSubscription}/invoice', [CustomerSubscriptionController::class, 'createInvoice'])->name('customer-subscriptions.invoice.store');
+    Route::resource('tickets', TicketController::class);
+    Route::post('tickets/{ticket}/work-logs', [TicketController::class, 'storeWorkLog'])->name('tickets.work-logs.store');
+    Route::post('tickets/{ticket}/invoice', [TicketController::class, 'createInvoice'])->name('tickets.invoice.store');
+    Route::post('tickets/{ticket}/close-and-invoice', [TicketController::class, 'closeAndCreateInvoice'])->name('tickets.close_and_invoice');
+
+    // Debug endpoint (solo in locale) per diagnosticare problemi di redirect/DB.
+    Route::get('/_debug/db', function (Request $request) {
+        abort_unless(app()->environment('local'), 404);
+
+        $default = config('database.default');
+        $conn = config("database.connections.{$default}");
+
+        $dbName = null;
+        try {
+            $dbName = DB::connection($default)->getDatabaseName();
+        } catch (Throwable $e) {
+            $dbName = null;
+        }
+
+        return response()->json([
+            'app' => [
+                'env' => app()->environment(),
+                'url' => config('app.url'),
+                'base_path' => base_path(),
+            ],
+            'request' => [
+                'full_url' => $request->fullUrl(),
+                'host' => $request->getHost(),
+            ],
+            'db' => [
+                'default' => $default,
+                'database_from_connection' => $dbName,
+                'config' => [
+                    'url' => $conn['url'] ?? null,
+                    'host' => $conn['host'] ?? null,
+                    'port' => $conn['port'] ?? null,
+                    'database' => $conn['database'] ?? null,
+                    'username' => $conn['username'] ?? null,
+                ],
+                'env' => [
+                    'DB_URL' => env('DB_URL'),
+                    'DB_HOST' => env('DB_HOST'),
+                    'DB_DATABASE' => env('DB_DATABASE'),
+                    'DB_USERNAME' => env('DB_USERNAME'),
+                ],
+            ],
+            'tickets' => [
+                'count' => \App\Models\Ticket::count(),
+                'min_id' => \App\Models\Ticket::min('id'),
+                'max_id' => \App\Models\Ticket::max('id'),
+                'last_10_ids' => \App\Models\Ticket::orderByDesc('id')->limit(10)->pluck('id')->all(),
+            ],
+        ]);
+    })->name('debug.db');
 
     // Addresses and customer contacts
     Route::resource('addresses', \App\Http\Controllers\AddressController::class);

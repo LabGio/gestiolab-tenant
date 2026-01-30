@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Customer;
 use App\Models\CustomerContact;
+use Faker\Factory;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -16,37 +17,42 @@ class CustomerContactSeeder extends Seeder
      */
     public function run(): void
     {
-        Customer::all()->each(function (Customer $customer) {
-            $id = $customer->getKey();
-            $n = (int) $id;
+        $faker = Factory::create('it_IT');
+        $faker->seed(20260130);
 
-            // Primary contact
+        Customer::query()->orderBy('id')->get()->each(function (Customer $customer) use ($faker) {
+            $customerId = (int) $customer->getKey();
+
+            $firstName = $faker->firstName();
+            $lastName = $faker->lastName();
+
             CustomerContact::create([
-                'customer_id' => $id,
+                'customer_id' => $customerId,
                 'contact_type' => 'PRIMARY',
-                'first_name' => 'Primary',
-                'last_name' => 'Contact ' . $n,
-                'email' => 'customer' . $n . '.primary@example.test',
-                'phone' => '+39 100 000 ' . str_pad((string) $n, 3, '0', STR_PAD_LEFT),
-                'mobile' => null,
-                'position' => 'Owner',
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'email' => $faker->unique()->safeEmail(),
+                'phone' => $faker->boolean(70) ? ('+39 ' . $faker->numerify('0## #######')) : null,
+                'mobile' => $faker->boolean(50) ? ('+39 ' . $faker->numerify('3## #######')) : null,
+                'position' => $faker->randomElement(['Titolare', 'Amministrazione', 'Ufficio', 'IT']),
                 'is_default' => true,
                 'notes' => null,
             ]);
 
-            // Secondary contact (always present)
-            CustomerContact::create([
-                'customer_id' => $id,
-                'contact_type' => 'SECONDARY',
-                'first_name' => 'Secondary',
-                'last_name' => 'Contact ' . $n,
-                'email' => 'customer' . $n . '.secondary@example.test',
-                'phone' => '+39 200 000 ' . str_pad((string) $n, 3, '0', STR_PAD_LEFT),
-                'mobile' => null,
-                'position' => 'Office',
-                'is_default' => false,
-                'notes' => null,
-            ]);
+            if ($faker->boolean(70)) {
+                CustomerContact::create([
+                    'customer_id' => $customerId,
+                    'contact_type' => 'SECONDARY',
+                    'first_name' => $faker->firstName(),
+                    'last_name' => $faker->lastName(),
+                    'email' => $faker->unique()->safeEmail(),
+                    'phone' => $faker->boolean(60) ? ('+39 ' . $faker->numerify('0## #######')) : null,
+                    'mobile' => $faker->boolean(40) ? ('+39 ' . $faker->numerify('3## #######')) : null,
+                    'position' => $faker->randomElement(['Ufficio', 'Acquisti', 'Tecnico']),
+                    'is_default' => false,
+                    'notes' => null,
+                ]);
+            }
         });
     }
 }

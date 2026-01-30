@@ -1,0 +1,48 @@
+@extends('layouts.app')
+
+@section('content')
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1>Nuovo Abbonamento</h1>
+        <a href="{{ route('subscriptions.index') }}" class="btn btn-secondary">Indietro</a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form method="POST" action="{{ route('subscriptions.store') }}">
+                @csrf
+
+                <div class="mb-3">
+                    <label class="form-label">Nome</label>
+                    <input name="name" class="form-control" value="{{ old('name') }}" required>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Ore mensili</label>
+                        <input type="number" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', 0) }}" required>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Prezzo</label>
+                        <input type="number" name="price" class="form-control" min="0" step="0.01" value="{{ old('price', 0) }}" required>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Durata (mesi)</label>
+                        <input type="number" name="duration_months" class="form-control" min="1" value="{{ old('duration_months', 1) }}" required>
+                    </div>
+                </div>
+
+                <div class="form-check mb-3">
+                    <input type="hidden" name="is_active" value="0">
+                    <input class="form-check-input" type="checkbox" name="is_active" value="1" id="is_active" {{ old('is_active', 1) ? 'checked' : '' }}>
+                    <label class="form-check-label" for="is_active">Attivo</label>
+                </div>
+
+                <button class="btn btn-primary" type="submit">
+                    <i class="bi bi-check2"></i> Salva
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+@endsection

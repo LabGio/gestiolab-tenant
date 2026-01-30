@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Address;
 use App\Models\Customer;
+use Faker\Factory;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -16,38 +17,40 @@ class AddressSeeder extends Seeder
      */
     public function run(): void
     {
-        Customer::all()->each(function (Customer $customer) {
-            $id = $customer->getKey();
+        $faker = Factory::create('it_IT');
+        $faker->seed(20260130);
 
-            $n = (int) $customer->getKey();
+        Customer::query()->orderBy('id')->get()->each(function (Customer $customer) use ($faker) {
+            $customerId = (int) $customer->getKey();
 
-            // Always create a billing address
+            $province = $faker->stateAbbr();
+            $province = $province ? substr($province, 0, 2) : null;
+
             Address::create([
-                'customer_id' => $id,
+                'customer_id' => $customerId,
                 'address_type' => 'BILLING',
                 'is_default' => true,
-                'street' => 'Via Cliente ' . $n,
-                'street_number' => (string) $n,
+                'street' => $faker->streetName(),
+                'street_number' => $faker->buildingNumber(),
                 'additional_info' => null,
-                'zip_code' => str_pad((string) $n, 5, '0', STR_PAD_LEFT),
-                'city' => 'City ' . $n,
-                'province' => 'MI',
+                'zip_code' => $faker->postcode(),
+                'city' => $faker->city(),
+                'province' => $province,
                 'country_code' => 'IT',
                 'is_foreign_address' => false,
                 'notes' => null,
             ]);
 
-            // Always create at least one additional address
             Address::create([
-                'customer_id' => $id,
+                'customer_id' => $customerId,
                 'address_type' => 'SHIPPING',
                 'is_default' => false,
-                'street' => 'Via Spedizioni ' . $n,
-                'street_number' => (string) ($n + 1000),
-                'additional_info' => null,
-                'zip_code' => str_pad((string) ($n + 1000), 5, '0', STR_PAD_LEFT),
-                'city' => 'City ' . $n,
-                'province' => 'MI',
+                'street' => $faker->streetName(),
+                'street_number' => $faker->buildingNumber(),
+                'additional_info' => $faker->boolean(20) ? $faker->secondaryAddress() : null,
+                'zip_code' => $faker->postcode(),
+                'city' => $faker->city(),
+                'province' => $province,
                 'country_code' => 'IT',
                 'is_foreign_address' => false,
                 'notes' => null,

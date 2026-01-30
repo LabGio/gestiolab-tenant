@@ -14,6 +14,7 @@ class Invoice extends Model
 
     protected $fillable = [
         'customer_id',
+        'customer_subscription_id',
         'order_id',
         'invoice_date',
         'total',
@@ -31,6 +32,11 @@ class Invoice extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function customerSubscription(): BelongsTo
+    {
+        return $this->belongsTo(CustomerSubscription::class);
     }
 
     public function order(): BelongsTo

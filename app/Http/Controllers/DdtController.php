@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Ddt;
 use App\Models\Customer;
+use App\Models\Order;
 use App\Models\Product;
 use App\Services\CompanyService;
+use App\Services\CreateDdtFromOrders;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;

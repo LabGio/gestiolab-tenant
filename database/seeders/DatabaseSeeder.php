@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use Faker\Provider\Company;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Schema;
@@ -42,6 +43,7 @@ class DatabaseSeeder extends Seeder
             DdtSeeder::class,
             InvoiceSeeder::class,
             CompanySettingSeeder::class,
+            ItalianCitiesSeeder::class,
         ]);
     }
 

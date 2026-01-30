@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\Ddt;
+use App\Services\CreateDdtFromOrder;
+use App\Services\CreateInvoiceFromOrder;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Services\CompanyService;

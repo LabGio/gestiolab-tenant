@@ -12,12 +12,22 @@ class ProductCategorySeeder extends Seeder
 
     public function run(): void
     {
-        for ($i = 1; $i <= 5; $i++) {
-            ProductCategory::create([
-                'name' => 'Categoria ' . $i,
-                'description' => 'Categoria ' . $i,
-                'parent_id' => null,
-            ]);
+        $categories = [
+            ['name' => 'Assistenza', 'description' => 'Servizi di assistenza tecnica'],
+            ['name' => 'Consulenza', 'description' => 'Consulenza e attività professionali'],
+            ['name' => 'Software', 'description' => 'Licenze e software'],
+            ['name' => 'Hardware', 'description' => 'Componenti e hardware'],
+            ['name' => 'Rete', 'description' => 'Networking e connettività'],
+            ['name' => 'Stampanti', 'description' => 'Stampanti e consumabili'],
+            ['name' => 'Ricambi', 'description' => 'Ricambi e accessori'],
+            ['name' => 'Varie', 'description' => 'Altri prodotti e servizi'],
+        ];
+
+        foreach ($categories as $category) {
+            ProductCategory::firstOrCreate(
+                ['name' => $category['name']],
+                ['description' => $category['description'], 'parent_id' => null]
+            );
         }
     }
 }

@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Order;
 use App\Models\Quote;
+use Faker\Factory;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 
@@ -19,7 +20,10 @@ class OrderSeeder extends Seeder
             return;
         }
 
-        Carbon::setTestNow(Carbon::create(2026, 1, 1, 0, 0, 0));
+        $faker = Factory::create('it_IT');
+        $faker->seed(20260130);
+
+        Carbon::setTestNow(Carbon::create(2026, 1, 2, 0, 0, 0));
 
         foreach ($quotes as $quote) {
             $orderDate = $quote->quote_date
@@ -31,8 +35,8 @@ class OrderSeeder extends Seeder
                 'quote_id' => (int) $quote->id,
                 'order_date' => $orderDate->toDateString(),
                 'total' => 0,
-                'status' => 'pending',
-                'notes' => null,
+                'status' => $faker->randomElement(['pending', 'confirmed']),
+                'notes' => $faker->boolean(25) ? $faker->sentence() : null,
             ]);
 
             $total = 0.0;

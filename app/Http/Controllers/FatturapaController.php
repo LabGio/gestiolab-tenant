@@ -238,9 +238,12 @@ class FatturapaController extends Controller
                 ->with('error', 'File XML non disponibile');
         }
 
-        return Storage::disk('local')->download(
-            $invoice->fatturapa_xml_path,
-            'Fattura_' . $invoice->invoice_number . '.xml'
+        $fullPath = storage_path('app/' . ltrim($invoice->fatturapa_xml_path, '/'));
+
+        return response()->download(
+            $fullPath,
+            'Fattura_' . $invoice->invoice_number . '.xml',
+            ['Content-Type' => 'application/xml']
         );
     }
 

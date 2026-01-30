@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Quote;
 use App\Models\Customer;
 use App\Models\Product;
+use Faker\Factory;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 
@@ -18,30 +19,32 @@ class QuoteSeeder extends Seeder
         $customers = Customer::query()->orderBy('id')->get(['id']);
         $products = Product::query()->orderBy('id')->get(['id', 'selling_price', 'vat_rate']);
 
-        if ($customers->count() < 10 || $products->isEmpty()) {
+        if ($customers->isEmpty() || $products->isEmpty()) {
             return;
         }
 
-        // Make dates deterministic
+        $faker = Factory::create('it_IT');
+        $faker->seed(20260130);
+
         Carbon::setTestNow(Carbon::create(2026, 1, 1, 0, 0, 0));
 
         for ($i = 1; $i <= 10; $i++) {
-            $customerId = (int) $customers[$i - 1]->id;
+            $customerId = (int) $customers->random()->id;
             $quoteDate = now()->addDays($i - 1)->toDateString();
 
             $quote = Quote::create([
                 'customer_id' => $customerId,
                 'quote_date' => $quoteDate,
                 'total' => 0,
-                'status' => 'draft',
+                'status' => $faker->randomElement(['draft', 'sent']),
             ]);
 
-            $itemsCount = $i; // 1..10
+            $itemsCount = $faker->numberBetween(1, 6);
             $total = 0.0;
 
-            for ($p = 1; $p <= $itemsCount; $p++) {
-                $product = $products[$p - 1];
-                $qty = 1;
+            $picked = $products->random(min($itemsCount, $products->count()));
+            foreach ($picked as $product) {
+                $qty = $faker->numberBetween(1, 5);
                 $price = (float) ($product->selling_price ?? 0);
                 $subtotal = round($qty * $price, 2);
 
