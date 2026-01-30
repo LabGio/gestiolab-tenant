@@ -13,6 +13,7 @@
         productPrices: @json($products->pluck('selling_price', 'id')),
         productNames: @json($products->pluck('selling_price', 'name')),
         productVatRates: @json($products->pluck('vat_rate', 'name')),
+        productCatalog: @json($productCatalog ?? []),
         quoteSeqs: @json($quoteSeqs ?? []),
         defaultDate: "{{ old('quote_date', isset($quote) ? $quote->quote_date : now()->toDateString()) }}",
         currentQuoteNumber: "{{ old('quote_number', $quote->quote_number ?? '') }}"

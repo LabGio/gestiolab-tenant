@@ -86,7 +86,9 @@ class ProductController extends Controller
      */
     public function show(string $id)
     {
-        $product = Product::findOrFail($id);
+        $product = Product::with(['serials' => function ($query) {
+            $query->orderBy('created_at', 'desc');
+        }])->findOrFail($id);
         return view('products.show', compact('product'));
     }
 

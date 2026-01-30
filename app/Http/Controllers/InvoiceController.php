@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\CreateInvoiceFromDdts;
+use App\Services\ProductSerialInvoiceLinker;
 use App\Models\Ddt;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
@@ -155,7 +156,16 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return redirect()->route('invoices.index')->with('success', 'Fattura creata con successo.');
+		$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
+
+		$redirect = redirect()->route('invoices.index')
+			->with('success', 'Fattura creata con successo.');
+
+		if (!empty($warnings)) {
+			$redirect->with('warning', implode(' ', $warnings));
+		}
+
+		return $redirect;
 	}
 
 	public function show(string $id)
@@ -173,8 +183,16 @@ class InvoiceController extends Controller
 
 		$ddts = Ddt::whereIn('id', $request->ddt_ids)->get();
 		$invoice = $service->execute($ddts);
+		$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
 
-		return redirect()->route('invoices.show', $invoice)->with('success', 'Fattura creata correttamente dai DDT selezionati.');
+		$redirect = redirect()->route('invoices.show', $invoice)
+			->with('success', 'Fattura creata correttamente dai DDT selezionati.');
+
+		if (!empty($warnings)) {
+			$redirect->with('warning', implode(' ', $warnings));
+		}
+
+		return $redirect;
 	}
 
 	public function edit(string $id)
@@ -264,7 +282,16 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return redirect()->route('invoices.index')->with('success', 'Fattura aggiornata con successo.');
+		$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
+
+		$redirect = redirect()->route('invoices.index')
+			->with('success', 'Fattura aggiornata con successo.');
+
+		if (!empty($warnings)) {
+			$redirect->with('warning', implode(' ', $warnings));
+		}
+
+		return $redirect;
 	}
 
 	public function destroy(string $id)

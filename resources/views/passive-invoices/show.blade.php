@@ -167,6 +167,72 @@
             @endif
         </div>
     </div>
+
+    <div class="card shadow-sm mt-3">
+        <div class="card-header bg-white fw-semibold">Serial number (carico da fattura ricevuta)</div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('passive-invoices.serials.store', $invoice) }}" class="row g-2 align-items-end">
+                @csrf
+                <div class="col-12 col-md-4">
+                    <label class="form-label mb-0">Prodotto</label>
+                    <select name="product_id" class="form-select" required>
+                        <option value="" disabled selected>Seleziona...</option>
+                        @foreach(($products ?? []) as $p)
+                            <option value="{{ $p->id }}">{{ $p->name }}{{ $p->sku ? ' — ' . $p->sku : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label mb-0">Serial number (uno per riga)</label>
+                    <textarea name="serial_numbers" class="form-control" rows="3" placeholder="SN001\nSN002\nSN003" required></textarea>
+                </div>
+                <div class="col-12 col-md-2 d-grid">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-plus-circle"></i> Aggiungi
+                    </button>
+                </div>
+                <div class="col-12">
+                    <label class="form-label mb-0">Note (opzionali)</label>
+                    <input type="text" name="notes" class="form-control" placeholder="es. lotto/packing list">
+                </div>
+            </form>
+
+            <div class="table-responsive mt-3">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Prodotto</th>
+                            <th style="width: 220px;">Serial</th>
+                            <th style="width: 160px;">Stato</th>
+                            <th>Note</th>
+                            <th style="width: 140px; text-align:right;">Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($invoice->serials as $s)
+                            <tr>
+                                <td>{{ optional($s->product)->name }}</td>
+                                <td>{{ $s->serial_number }}</td>
+                                <td>{{ $s->status }}</td>
+                                <td>{{ $s->notes }}</td>
+                                <td style="text-align:right;">
+                                    <form method="POST" action="{{ route('passive-invoices.serials.destroy', [$invoice, $s]) }}" class="d-inline" onsubmit="return confirm('Scollegare questo serial dalla fattura ricevuta?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Scollega</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="text-muted">Nessun serial number collegato a questa fattura ricevuta.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </div>
 @endsection
 

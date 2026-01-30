@@ -49,6 +49,7 @@
                     @endif
                 </th>
                 <th style="width: 120px;">SKU</th>
+                <th style="width: 140px;">Barcode</th>
                 <th style="width: 200px;">Descrizione</th>
                 <th style="width: 100px;">
                     <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'selling_price','direction' => (request('sort')=='selling_price' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Prezzo</a>
@@ -68,7 +69,7 @@
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
                 </th>
-                <th style="width: 250px;text-align: right;">Azioni</th>
+                <th style="width: 100px;text-align: right;">Azioni</th>
             </tr>
         </thead>
         <tbody>
@@ -77,6 +78,7 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->id }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->name }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->sku }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->barcode }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $product->description }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">€{{ number_format($product->selling_price, 2) }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ number_format($product->vat_rate ?? 0, 2) }}%</td>

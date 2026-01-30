@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ReceivedInvoice;
 use App\Models\Customer;
+use App\Models\Product;
 use App\Services\PassiveInvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -75,13 +76,18 @@ class PassiveInvoiceController extends Controller
      */
     public function show(ReceivedInvoice $invoice): View
     {
+        $invoice->loadMissing(['serials.product', 'customer']);
         $attachments = $this->service->extractAttachments($invoice);
 
         $customers = Customer::query()
             ->orderBy('company_name')
             ->get(['id', 'company_name', 'vat_number']);
 
-        return view('passive-invoices.show', compact('invoice', 'attachments', 'customers'));
+        $products = Product::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'sku']);
+
+        return view('passive-invoices.show', compact('invoice', 'attachments', 'customers', 'products'));
     }
 
     /**

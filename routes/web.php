@@ -17,6 +17,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\CustomerSubscriptionController;
 use App\Http\Controllers\TicketController;
+use App\Http\Controllers\ProductSerialController;
+use App\Http\Controllers\ReceivedInvoiceSerialController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,10 @@ Route::middleware('auth')->group(function () {
 
     Route::resource('products', ProductController::class);
     Route::patch('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
+
+    Route::post('products/{product}/serials', [ProductSerialController::class, 'store'])->name('products.serials.store');
+    Route::patch('products/{product}/serials/{serial}', [ProductSerialController::class, 'update'])->name('products.serials.update');
+    Route::delete('products/{product}/serials/{serial}', [ProductSerialController::class, 'destroy'])->name('products.serials.destroy');
 
     Route::resource('product-categories', \App\Http\Controllers\ProductCategoryController::class);
 
@@ -165,6 +171,9 @@ Route::middleware('auth')->group(function () {
         Route::get('list', [PassiveInvoiceController::class, 'index'])->name('index');
         Route::get('{invoice}', [PassiveInvoiceController::class, 'show'])->name('show');
         Route::get('{invoice}/download-xml', [PassiveInvoiceController::class, 'downloadXml'])->name('download-xml');
+
+        Route::post('{invoice}/serials', [ReceivedInvoiceSerialController::class, 'store'])->name('serials.store');
+        Route::delete('{invoice}/serials/{serial}', [ReceivedInvoiceSerialController::class, 'destroy'])->name('serials.destroy');
 
         // Azioni di gestione
         Route::post('download-all', [PassiveInvoiceController::class, 'downloadAll'])->name('download-all');

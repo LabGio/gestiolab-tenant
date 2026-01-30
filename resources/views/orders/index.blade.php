@@ -15,6 +15,7 @@
             'shipped' => 'Spedito',
             'delivered' => 'Consegnato',
             'new' => 'Nuovo',
+            'confirmed' => 'Confermato',
         ];
 
         $status_color = [
@@ -23,6 +24,7 @@
             'shipped' => 'text-info',
             'delivered' => 'text-success',
             'new' => 'text-secondary',
+            'confirmed' => 'text-primary',
         ];
     @endphp
     <div class="d-flex align-items-center flex-nowrap mb-3" style="gap: .5rem;">

@@ -79,3 +79,13 @@ table th, table td { color: inherit; }
     --action-bg-hover: rgba(var(--bs-danger-rgb), var(--action-bg-alpha-hover));
     --action-fg: var(--bs-danger-text-emphasis);
 }
+
+/* Global form labels: bold + italic, slightly smaller */
+label,
+.form-label,
+.col-form-label,
+.form-check-label {
+    font-style: italic;
+    font-weight: 700;
+    font-size: 0.875rem;
+}
