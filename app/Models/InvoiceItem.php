@@ -14,6 +14,9 @@ class InvoiceItem extends Model
     protected $fillable = [
         'invoice_id',
         'product_id',
+        'description',
+        'sku',
+        'barcode',
         'quantity',
         'price',
         'vat_rate',

@@ -8,6 +8,7 @@
         initialItemIndex: {{ isset($invoice) ? $invoice->items->count() : 0 }},
         productPrices: @json($products->pluck('selling_price', 'name')),
         productVatRates: @json($products->pluck('vat_rate', 'name')),
+        productCatalog: @json($productCatalog ?? []),
         defaultDate: "{{ old('invoice_date', isset($invoice) ? $invoice->invoice_date : now()->toDateString()) }}",
         invoiceSeqs: @json($invoiceSeqs ?? []),
         currentInvoiceNumber: "{{ old('invoice_number', isset($invoice) ? $invoice->invoice_number : '') }}",

@@ -5,7 +5,34 @@
     const productPrices = DATA.productPrices || {};
     const productNames = DATA.productNames || {};
     const productVatRates = DATA.productVatRates || {};
+    const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const orderSeqs = DATA.orderSeqs || {};
+
+    const productIndex = {
+        byName: Object.create(null),
+        bySku: Object.create(null),
+        byBarcode: Object.create(null),
+        bySerial: Object.create(null),
+    };
+
+    if (productCatalog.length) {
+        productCatalog.forEach(p => {
+            if (p && p.name) productIndex.byName[String(p.name)] = p;
+            if (p && p.sku) productIndex.bySku[String(p.sku)] = p;
+            if (p && p.barcode) productIndex.byBarcode[String(p.barcode)] = p;
+            if (p && Array.isArray(p.serials)) {
+                p.serials.forEach(s => {
+                    if (s) productIndex.bySerial[String(s)] = p;
+                });
+            }
+        });
+    }
+
+    function resolveProductFromInput(inputValue) {
+        const key = (inputValue ?? '').toString().trim();
+        if (!key) return null;
+        return productIndex.byName[key] || productIndex.bySku[key] || productIndex.byBarcode[key] || productIndex.bySerial[key] || null;
+    }
 
     function renderPredictedForYear(year) {
         const seqs = (orderSeqs[year] || []).map(Number);
@@ -86,36 +113,118 @@
         }
     }
 
-    function addItemRow(productName = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
+    function addItemRow(productName = '', description = '', sku = '', barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
         const tbody = document.getElementById('itemsBody');
         if (!tbody) return;
+        const currentIndex = itemIndex;
+
         const row = document.createElement('tr');
+        row.className = 'order-item-row-top border-bottom-0';
+        row.dataset.itemIndex = String(currentIndex);
+        row.style.borderTop = '4px solid var(--bs-secondary)';
         row.innerHTML = `
         <td>
-            <input type="text" class="form-control" name="items[${itemIndex}][product_name]" list="products" value="${productName}" required>
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <label class="form-label mb-1">Nome prodotto</label>
+                    <input type="text" class="form-control" name="items[${currentIndex}][product_name]" list="products" value="${productName}" placeholder="Cerca Nome, Sku o Barcode" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label mb-1">SKU</label>
+                    <input type="text" class="form-control" name="items[${currentIndex}][sku]" value="${sku}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1">Barcode</label>
+                    <input type="text" class="form-control" name="items[${currentIndex}][barcode]" value="${barcode}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1">Descrizione</label>
+                    <input type="text" class="form-control" name="items[${currentIndex}][description]" value="${description}">
+                </div>
+            </div>
         </td>
-        <td><input type="number" class="form-control" name="items[${itemIndex}][quantity]" value="${quantity}" required></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][price]" value="${price}" required></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][vat_rate]" value="${vat_rate}"></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][subtotal]" value="${subtotal}" required readonly></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][subtotal_with_vat]" value="" readonly></td>
-        <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); window.updateOrderTotal && window.updateOrderTotal();">Rimuovi</button></td>
+        <td>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.removeOrderItemRows && window.removeOrderItemRows(this);">Rimuovi</button>
+        </td>
     `;
-        tbody.appendChild(row);
 
-        // Se c'è un valore, settalo
-        if (productName) {
-            const input = row.querySelector('input[name*="[product_name]"]');
-            if (input) input.value = productName;
+        const detailsRow = document.createElement('tr');
+        detailsRow.className = 'order-item-row-bottom table-light border-top-0';
+        detailsRow.style.borderBottom = '4px solid var(--bs-secondary)';
+        detailsRow.dataset.itemIndex = String(currentIndex);
+        detailsRow.innerHTML = `
+        <td colspan="2">
+            <div class="row g-2">
+                <div class="col-md-2">
+                    <label class="form-label mb-1">Prezzo</label>
+                    <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][price]" value="${price}" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label mb-1">Quantità</label>
+                    <input type="number" class="form-control" name="items[${currentIndex}][quantity]" value="${quantity}" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label mb-1">IVA (%)</label>
+                    <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][vat_rate]" value="${vat_rate}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1">Subtotale</label>
+                    <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][subtotal]" value="${subtotal}" required readonly>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1">Subtotale (con IVA)</label>
+                    <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][subtotal_with_vat]" value="" readonly>
+                </div>
+            </div>
+        </td>
+    `;
+
+        // Inserisci in alto (prima dei precedenti elementi)
+        if (tbody.firstElementChild) {
+            tbody.insertBefore(detailsRow, tbody.firstElementChild);
+            tbody.insertBefore(row, detailsRow);
+        } else {
+            tbody.appendChild(row);
+            tbody.appendChild(detailsRow);
         }
 
         itemIndex++;
         updateTotal();
     }
 
+    function findBottomRowFor(topRow) {
+        if (!topRow) return null;
+        const idx = topRow.dataset.itemIndex;
+        if (!idx) {
+            const next = topRow.nextElementSibling;
+            return next && next.classList && next.classList.contains('order-item-row-bottom') ? next : null;
+        }
+        return document.querySelector(`tr.order-item-row-bottom[data-item-index="${idx}"]`);
+    }
+
+    function removeItemRowsForButton(buttonEl) {
+        const topRow = buttonEl ? buttonEl.closest('tr') : null;
+        if (!topRow) return;
+        const idx = topRow.dataset.itemIndex;
+        const bottomRow = findBottomRowFor(topRow);
+        if (bottomRow) bottomRow.remove();
+        topRow.remove();
+
+        if (!idx) {
+            const next = topRow.nextElementSibling;
+            if (next && next.classList && next.classList.contains('order-item-row-bottom')) {
+                next.remove();
+            }
+        }
+
+        updateTotal();
+    }
+
+    window.removeOrderItemRows = removeItemRowsForButton;
+
     function updateTotal() {
-        const subtotals = document.querySelectorAll('input[name*="[subtotal]"]');
-        const subtotalsWithVat = document.querySelectorAll('input[name*="[subtotal_with_vat]"]');
+        const subtotals = document.querySelectorAll('input[name$="[subtotal]"]');
+        const subtotalsWithVat = document.querySelectorAll('input[name$="[subtotal_with_vat]"]');
         let total = 0;
         let totalWithVat = 0;
         subtotals.forEach(sub => {
@@ -154,14 +263,18 @@
     // expose updateTotal to use from inline remove button
     window.updateOrderTotal = updateTotal;
 
-    function updateRowSubtotals(row) {
-        const qty = parseFloat(row.querySelector('input[name*="[quantity]"]').value) || 0;
-        const price = parseFloat(row.querySelector('input[name*="[price]"]').value) || 0;
-        const vat = parseFloat(row.querySelector('input[name*="[vat_rate]"]').value) || 0;
+    function updateItemSubtotals(bottomRow) {
+        if (!bottomRow) return;
+        const qtyEl = bottomRow.querySelector('input[name*="[quantity]"]');
+        const priceEl = bottomRow.querySelector('input[name*="[price]"]');
+        const vatEl = bottomRow.querySelector('input[name*="[vat_rate]"]');
+        const qty = parseFloat(qtyEl ? qtyEl.value : '') || 0;
+        const price = parseFloat(priceEl ? priceEl.value : '') || 0;
+        const vat = parseFloat(vatEl ? vatEl.value : '') || 0;
         const base = qty * price;
         const withVat = base * (1 + (vat / 100));
-        const baseInput = row.querySelector('input[name*="[subtotal]"]');
-        const withVatInput = row.querySelector('input[name*="[subtotal_with_vat]"]');
+        const baseInput = bottomRow.querySelector('input[name$="[subtotal]"]');
+        const withVatInput = bottomRow.querySelector('input[name$="[subtotal_with_vat]"]');
         if (baseInput) baseInput.value = base.toFixed(2);
         if (withVatInput) withVatInput.value = withVat.toFixed(2);
     }
@@ -169,27 +282,70 @@
     document.addEventListener('input', function(e) {
         if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
             const row = e.target.closest('tr');
-            updateRowSubtotals(row);
-            updateTotal();
-        }
-    });
-
-    document.addEventListener('input', function(e) {
-        if (e.target.matches('input[name*="[product_name]"]')) {
-            const row = e.target.closest('tr');
-            const productName = e.target.value;
-            if (productName && productNames[productName]) {
-                const price = productNames[productName];
-                row.querySelector('input[name*="[price]"]').value = price;
-                const vat = productVatRates[productName] ?? '';
-                const vatInput = row.querySelector('input[name*="[vat_rate]"]');
-                if (vatInput) vatInput.value = vat;
-                row.querySelector('input[name*="[quantity]"]').value = 1;
-                updateRowSubtotals(row);
+            if (row && row.classList && row.classList.contains('order-item-row-bottom')) {
+                updateItemSubtotals(row);
                 updateTotal();
             }
         }
     });
+
+    function handleProductNameChange(e) {
+        if (!e.target.matches('input[name*="[product_name]"]')) return;
+
+        const topRow = e.target.closest('tr');
+        if (!topRow) return;
+
+        const rawValue = (e.target.value || '').trim();
+        if (!rawValue) return;
+
+        const product = resolveProductFromInput(rawValue);
+        const bottomRow = findBottomRowFor(topRow);
+        if (!bottomRow) return;
+
+        // Se l'utente seleziona SKU/Barcode/Seriale dal datalist, mostriamo sempre il Nome Prodotto
+        if (product && product.name && rawValue !== product.name) {
+            e.target.value = product.name;
+        }
+
+        const identifier = (product && product.name) ? product.name : rawValue;
+
+        if (product) {
+            const skuInput = topRow.querySelector('input[name$="[sku]"]');
+            if (skuInput && (skuInput.value ?? '') === '') skuInput.value = product.sku ?? '';
+            const barcodeInput = topRow.querySelector('input[name$="[barcode]"]');
+            if (barcodeInput && (barcodeInput.value ?? '') === '') barcodeInput.value = product.barcode ?? '';
+            const descInput = topRow.querySelector('input[name$="[description]"]');
+            if (descInput && (descInput.value ?? '') === '') descInput.value = product.description ?? '';
+
+            const priceInput = bottomRow.querySelector('input[name$="[price]"]');
+            if (priceInput) priceInput.value = (product.selling_price ?? productNames[identifier] ?? '');
+
+            const vatInput = bottomRow.querySelector('input[name$="[vat_rate]"]');
+            if (vatInput) vatInput.value = (product.vat_rate ?? productVatRates[identifier] ?? '');
+
+            const qtyInput = bottomRow.querySelector('input[name$="[quantity]"]');
+            if (qtyInput) qtyInput.value = 1;
+
+            updateItemSubtotals(bottomRow);
+            updateTotal();
+        } else if (identifier && productNames[identifier]) {
+            // fallback: old behavior for plain product name
+            const price = productNames[identifier];
+            const priceInput = bottomRow.querySelector('input[name$="[price]"]');
+            if (priceInput) priceInput.value = price;
+            const vat = productVatRates[identifier] ?? '';
+            const vatInput = bottomRow.querySelector('input[name$="[vat_rate]"]');
+            if (vatInput) vatInput.value = vat;
+            const qtyInput = bottomRow.querySelector('input[name$="[quantity]"]');
+            if (qtyInput) qtyInput.value = 1;
+            updateItemSubtotals(bottomRow);
+            updateTotal();
+        }
+    }
+
+    // Datalist selection spesso scatena 'change' più affidabilmente di 'input'
+    document.addEventListener('input', handleProductNameChange);
+    document.addEventListener('change', handleProductNameChange);
 
     document.addEventListener('DOMContentLoaded', function() {
         // init flatpickr

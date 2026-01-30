@@ -4,31 +4,142 @@
     let itemIndex = DATA.initialItemIndex || 0;
     const productPrices = DATA.productPrices || {};
     const productVatRates = DATA.productVatRates || {};
+    const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
 
-    function addItemRow(productName = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
+    const productIndex = {
+        byName: Object.create(null),
+        bySku: Object.create(null),
+        byBarcode: Object.create(null),
+        bySerial: Object.create(null),
+    };
+
+    if (productCatalog.length) {
+        productCatalog.forEach(p => {
+            if (p && p.name) productIndex.byName[String(p.name)] = p;
+            if (p && p.sku) productIndex.bySku[String(p.sku)] = p;
+            if (p && p.barcode) productIndex.byBarcode[String(p.barcode)] = p;
+            if (p && Array.isArray(p.serials)) {
+                p.serials.forEach(s => {
+                    if (s) productIndex.bySerial[String(s)] = p;
+                });
+            }
+        });
+    }
+
+    function resolveProductFromInput(inputValue) {
+        const key = (inputValue ?? '').toString().trim();
+        if (!key) return null;
+        return productIndex.byName[key] || productIndex.bySku[key] || productIndex.byBarcode[key] || productIndex.bySerial[key] || null;
+    }
+
+    function getBottomRowForTopRow(topRow) {
+        if (!topRow) return null;
+        const index = topRow.getAttribute('data-item-index');
+        const next = topRow.nextElementSibling;
+        if (next && next.matches(`tr.ddt-item-row-bottom[data-item-index="${index}"]`)) return next;
+        const tbody = document.getElementById('itemsBody');
+        if (!tbody) return null;
+        return tbody.querySelector(`tr.ddt-item-row-bottom[data-item-index="${index}"]`);
+    }
+
+    function computeNextIndexFromDom() {
+        const tbody = document.getElementById('itemsBody');
+        if (!tbody) return itemIndex;
+        const rows = tbody.querySelectorAll('tr[data-item-index]');
+        let maxIdx = -1;
+        rows.forEach((tr) => {
+            const idx = parseInt(tr.getAttribute('data-item-index'), 10);
+            if (!Number.isNaN(idx)) maxIdx = Math.max(maxIdx, idx);
+        });
+        return Math.max(itemIndex, maxIdx + 1);
+    }
+
+    function createTopRow(index, productName = '', sku = '', barcode = '', description = '') {
+        const row = document.createElement('tr');
+        row.className = 'ddt-item-row-top border-bottom-0';
+        row.setAttribute('data-item-index', String(index));
+        row.style.borderTop = '4px solid var(--bs-secondary)';
+        row.innerHTML = `
+            <td>
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Nome prodotto</label>
+                        <input type="text" class="form-control" name="items[${index}][product_name]" list="products" value="${productName}" placeholder="Cerca Nome, Sku o Barcode" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label mb-1">SKU</label>
+                        <input type="text" class="form-control" name="items[${index}][sku]" value="${sku}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label mb-1">Barcode</label>
+                        <input type="text" class="form-control" name="items[${index}][barcode]" value="${barcode}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label mb-1">Descrizione</label>
+                        <input type="text" class="form-control" name="items[${index}][description]" value="${description}">
+                    </div>
+                </div>
+            </td>
+            <td>
+                <button type="button" class="btn btn-danger btn-sm" onclick="window.removeDdtItemRows && window.removeDdtItemRows(this);">Rimuovi</button>
+            </td>
+        `;
+        return row;
+    }
+
+    function createBottomRow(index, quantity = '', price = '', vat_rate = '', subtotal = '') {
+        const row = document.createElement('tr');
+        row.className = 'ddt-item-row-bottom table-light border-top-0';
+        row.setAttribute('data-item-index', String(index));
+        row.style.borderBottom = '4px solid var(--bs-secondary)';
+        row.innerHTML = `
+            <td colspan="2">
+                <div class="row g-2">
+                    <div class="col-md-2">
+                        <label class="form-label mb-1">Prezzo</label>
+                        <input type="number" step="0.01" class="form-control" name="items[${index}][price]" value="${price}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label mb-1">Quantità</label>
+                        <input type="number" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label mb-1">IVA (%)</label>
+                        <input type="number" step="0.01" class="form-control" name="items[${index}][vat_rate]" value="${vat_rate}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label mb-1">Subtotale</label>
+                        <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal]" value="${subtotal}" required readonly>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label mb-1">Subtotale (con IVA)</label>
+                        <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal_with_vat]" value="" readonly>
+                    </div>
+                </div>
+            </td>
+        `;
+        return row;
+    }
+
+    function addItemRow(productName = '', quantity = 1, price = 0, vat_rate = '22.00', subtotal = 0, sku = '', barcode = '', description = '') {
         const tbody = document.getElementById('itemsBody');
         if (!tbody) return;
-        const row = document.createElement('tr');
-        row.innerHTML = `
-        <td>
-            <input type="text" class="form-control" name="items[${itemIndex}][product_name]" list="products" value="${productName}" required>
-        </td>
-        <td><input type="number" class="form-control" name="items[${itemIndex}][quantity]" value="${quantity}" required></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][price]" value="${price}" required></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][vat_rate]" value="${vat_rate}"></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][subtotal]" value="${subtotal}" required readonly></td>
-        <td><input type="number" step="0.01" class="form-control" name="items[${itemIndex}][subtotal_with_vat]" value="" readonly></td>
-        <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); window.updateDdtTotal && window.updateDdtTotal();">Rimuovi</button></td>
-    `;
-        tbody.appendChild(row);
 
-        // Se c'è un valore, settalo
-        if (productName) {
-            const input = row.querySelector('input[name*="[product_name]"]');
-            if (input) input.value = productName;
+        itemIndex = computeNextIndexFromDom();
+        const topRow = createTopRow(itemIndex, productName, sku, barcode, description);
+        const bottomRow = createBottomRow(itemIndex, quantity, price, vat_rate, subtotal);
+
+        // Inserisci in alto (come Quote/Ordini)
+        if (tbody.firstChild) {
+            tbody.insertBefore(bottomRow, tbody.firstChild);
+            tbody.insertBefore(topRow, bottomRow);
+        } else {
+            tbody.appendChild(topRow);
+            tbody.appendChild(bottomRow);
         }
 
         itemIndex++;
+        updateRowSubtotals(bottomRow);
         updateDdtTotal();
     }
 
@@ -73,6 +184,7 @@
     window.updateDdtTotal = updateDdtTotal;
 
     function updateRowSubtotals(row) {
+        if (!row) return;
         const qty = parseFloat(row.querySelector('input[name*="[quantity]"]').value) || 0;
         const price = parseFloat(row.querySelector('input[name*="[price]"]').value) || 0;
         const vat = parseFloat(row.querySelector('input[name*="[vat_rate]"]').value) || 0;
@@ -86,40 +198,175 @@
 
     document.addEventListener('input', function(e) {
         if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
-            const row = e.target.closest('tr');
+            let row = e.target.closest('tr');
+            if (row && row.classList.contains('ddt-item-row-top')) {
+                row = getBottomRowForTopRow(row);
+            }
             updateRowSubtotals(row);
             updateDdtTotal();
         }
     });
 
-    // Autocompilazione prodotto (datalist): usa 'input' come negli altri documenti
-    document.addEventListener('input', function(e) {
+    function handleProductNameChange(e) {
         if (!e.target.matches('input[name*="[product_name]"]')) return;
 
         const row = e.target.closest('tr');
         if (!row) return;
 
-        const productName = (e.target.value || '').trim();
-        if (!productName) return;
+        const isTwoRow = row.classList.contains('ddt-item-row-top');
 
-        if (Object.prototype.hasOwnProperty.call(productPrices, productName)) {
-            const price = productPrices[productName];
-            const priceInput = row.querySelector('input[name*="[price]"]');
+        const bottomRow = row.classList.contains('ddt-item-row-top')
+            ? getBottomRowForTopRow(row)
+            : row;
+
+        const rawValue = (e.target.value || '').trim();
+        if (!rawValue) return;
+
+        const product = resolveProductFromInput(rawValue);
+
+        // Se l'utente seleziona SKU/Barcode/Seriale dal datalist, mostriamo sempre il Nome Prodotto
+        if (product && product.name && rawValue !== product.name) {
+            e.target.value = product.name;
+        }
+
+        const productKey = (product && product.name) ? product.name : rawValue;
+
+        if (isTwoRow) {
+            if (product && bottomRow) {
+                const skuInput = row.querySelector('input[name$="[sku]"]');
+                if (skuInput && (skuInput.value ?? '') === '') skuInput.value = product.sku ?? '';
+                const barcodeInput = row.querySelector('input[name$="[barcode]"]');
+                if (barcodeInput && (barcodeInput.value ?? '') === '') barcodeInput.value = product.barcode ?? '';
+                const descInput = row.querySelector('input[name$="[description]"]');
+                if (descInput && (descInput.value ?? '') === '') descInput.value = product.description ?? '';
+
+                const priceInput = bottomRow.querySelector('input[name*="[price]"]');
+                if (priceInput) priceInput.value = (product.selling_price ?? productPrices[productKey] ?? '');
+
+                const vatInput = bottomRow.querySelector('input[name*="[vat_rate]"]');
+                if (vatInput) vatInput.value = (product.vat_rate ?? productVatRates[productKey] ?? '');
+
+                const qtyInput = bottomRow.querySelector('input[name*="[quantity]"]');
+                if (qtyInput && (!qtyInput.value || parseFloat(qtyInput.value) === 0)) qtyInput.value = 1;
+
+                updateRowSubtotals(bottomRow);
+                updateDdtTotal();
+                return;
+            }
+        }
+
+        if (Object.prototype.hasOwnProperty.call(productPrices, productKey)) {
+            const price = productPrices[productKey];
+            const priceInput = bottomRow ? bottomRow.querySelector('input[name*="[price]"]') : null;
             if (priceInput) priceInput.value = price;
 
-            const vat = Object.prototype.hasOwnProperty.call(productVatRates, productName)
-                ? productVatRates[productName]
+            const vat = Object.prototype.hasOwnProperty.call(productVatRates, productKey)
+                ? productVatRates[productKey]
                 : '';
-            const vatInput = row.querySelector('input[name*="[vat_rate]"]');
+            const vatInput = bottomRow ? bottomRow.querySelector('input[name*="[vat_rate]"]') : null;
             if (vatInput) vatInput.value = vat;
 
-            const qtyInput = row.querySelector('input[name*="[quantity]"]');
+            const qtyInput = bottomRow ? bottomRow.querySelector('input[name*="[quantity]"]') : null;
             if (qtyInput && (!qtyInput.value || parseFloat(qtyInput.value) === 0)) qtyInput.value = 1;
 
-            updateRowSubtotals(row);
+            updateRowSubtotals(bottomRow);
             updateDdtTotal();
         }
-    });
+    }
+
+    // Datalist selection spesso scatena 'change' più affidabilmente di 'input'
+    document.addEventListener('input', handleProductNameChange);
+    document.addEventListener('change', handleProductNameChange);
+
+    window.removeDdtItemRows = function(buttonEl) {
+        const topRow = buttonEl.closest('tr');
+        if (!topRow) return;
+        const index = topRow.getAttribute('data-item-index');
+
+        const tbody = document.getElementById('itemsBody');
+        const bottomRow = tbody ? tbody.querySelector(`tr.ddt-item-row-bottom[data-item-index="${index}"]`) : null;
+
+        if (bottomRow) bottomRow.remove();
+        topRow.remove();
+        updateDdtTotal();
+    };
+
+    // handle predicted DDT number
+    function renderPredictedForYear(year) {
+        const seqs = (DATA.ddtSeqs && DATA.ddtSeqs[year]) ? (DATA.ddtSeqs[year].map(Number)) : [];
+        const maxSeq = seqs.length ? Math.max(...seqs) : 0;
+
+        const missing = [];
+        for (let i = 1; i <= maxSeq; i++) {
+            if (!seqs.includes(i)) missing.push(i);
+        }
+
+        const predictedInput = document.getElementById('predictedDdtInput');
+        const selectContainer = document.getElementById('predictedSelectContainer');
+        const selectEl = document.getElementById('predictedDdtSelect');
+        const currentDdtNumber = (DATA.currentDdtNumber || '').toString();
+
+        if (!selectEl || !predictedInput) return;
+
+        if (missing.length > 0) {
+            const vals = [];
+            missing.forEach(n => vals.push(`DDT${year}-${String(n).padStart(6, '0')}`));
+            const newSeq = maxSeq + 1;
+            const newVal = `DDT${year}-${String(newSeq).padStart(6, '0')}`;
+            vals.push(newVal);
+
+            if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`) && !vals.includes(currentDdtNumber)) {
+                vals.push(currentDdtNumber);
+            }
+
+            vals.sort((a, b) => {
+                const sa = parseInt(a.split('-').pop(), 10) || 0;
+                const sb = parseInt(b.split('-').pop(), 10) || 0;
+                return sa - sb;
+            });
+
+            selectEl.innerHTML = '';
+            vals.forEach(val => {
+                const opt = document.createElement('option');
+                opt.value = val;
+                opt.textContent = val;
+                selectEl.appendChild(opt);
+            });
+
+            if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`)) {
+                selectEl.value = currentDdtNumber;
+            } else {
+                selectEl.value = newVal;
+            }
+
+            selectContainer.style.display = '';
+            document.getElementById('predictedDisplay').style.display = 'none';
+            predictedInput.disabled = true;
+            selectEl.disabled = false;
+        } else {
+            const seq = maxSeq + 1;
+            const predicted = `DDT${year}-${String(seq).padStart(6, '0')}`;
+
+            if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`)) {
+                selectEl.innerHTML = '';
+                const curOpt = document.createElement('option');
+                curOpt.value = currentDdtNumber;
+                curOpt.textContent = currentDdtNumber;
+                selectEl.appendChild(curOpt);
+                selectEl.value = currentDdtNumber;
+                selectContainer.style.display = '';
+                document.getElementById('predictedDisplay').style.display = 'none';
+                predictedInput.disabled = true;
+                selectEl.disabled = false;
+            } else {
+                predictedInput.value = DATA.nextDdtNumber || predicted;
+                predictedInput.disabled = false;
+                selectEl.disabled = true;
+                selectContainer.style.display = 'none';
+                document.getElementById('predictedDisplay').style.display = '';
+            }
+        }
+    }
 
     document.addEventListener('DOMContentLoaded', function() {
         if (typeof flatpickr === 'function') {
@@ -131,83 +378,6 @@
                 defaultDate: DATA.defaultDate || null
             });
         }
-        // handle predicted DDT number
-        function renderPredictedForYear(year) {
-            const seqs = (DATA.ddtSeqs && DATA.ddtSeqs[year]) ? (DATA.ddtSeqs[year].map(Number)) : [];
-            const maxSeq = seqs.length ? Math.max(...seqs) : 0;
-
-            const missing = [];
-            for (let i = 1; i <= maxSeq; i++) {
-                if (!seqs.includes(i)) missing.push(i);
-            }
-
-            const predictedInput = document.getElementById('predictedDdtInput');
-            const selectContainer = document.getElementById('predictedSelectContainer');
-            const selectEl = document.getElementById('predictedDdtSelect');
-            const currentDdtNumber = (DATA.currentDdtNumber || '').toString();
-
-            if (!selectEl || !predictedInput) return;
-
-            if (missing.length > 0) {
-                const vals = [];
-                missing.forEach(n => vals.push(`DDT${year}-${String(n).padStart(6, '0')}`));
-                const newSeq = maxSeq + 1;
-                const newVal = `DDT${year}-${String(newSeq).padStart(6, '0')}`;
-                vals.push(newVal);
-
-                if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`) && !vals.includes(currentDdtNumber)) {
-                    vals.push(currentDdtNumber);
-                }
-
-                vals.sort((a, b) => {
-                    const sa = parseInt(a.split('-').pop(), 10) || 0;
-                    const sb = parseInt(b.split('-').pop(), 10) || 0;
-                    return sa - sb;
-                });
-
-                selectEl.innerHTML = '';
-                vals.forEach(val => {
-                    const opt = document.createElement('option');
-                    opt.value = val;
-                    opt.textContent = val;
-                    selectEl.appendChild(opt);
-                });
-
-                if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`)) {
-                    selectEl.value = currentDdtNumber;
-                } else {
-                    selectEl.value = newVal;
-                }
-
-                selectContainer.style.display = '';
-                document.getElementById('predictedDisplay').style.display = 'none';
-                predictedInput.disabled = true;
-                selectEl.disabled = false;
-            } else {
-                const seq = maxSeq + 1;
-                const predicted = `DDT${year}-${String(seq).padStart(6, '0')}`;
-
-                if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`)) {
-                    selectEl.innerHTML = '';
-                    const curOpt = document.createElement('option');
-                    curOpt.value = currentDdtNumber;
-                    curOpt.textContent = currentDdtNumber;
-                    selectEl.appendChild(curOpt);
-                    selectEl.value = currentDdtNumber;
-                    selectContainer.style.display = '';
-                    document.getElementById('predictedDisplay').style.display = 'none';
-                    predictedInput.disabled = true;
-                    selectEl.disabled = false;
-                } else {
-                    predictedInput.value = DATA.nextDdtNumber || predicted;
-                    predictedInput.disabled = false;
-                    selectEl.disabled = true;
-                    selectContainer.style.display = 'none';
-                    document.getElementById('predictedDisplay').style.display = '';
-                }
-            }
-        }
-
         const addBtn = document.getElementById('addItemBtn');
         if (addBtn) addBtn.addEventListener('click', () => addItemRow());
 
@@ -218,7 +388,7 @@
         renderPredictedForYear(year);
 
         // initialize totals and recalculate existing rows
-        document.querySelectorAll('#itemsBody tr').forEach(row => updateRowSubtotals(row));
+        document.querySelectorAll('#itemsBody tr.ddt-item-row-bottom, #itemsBody tr:not(.ddt-item-row-top):not(.ddt-item-row-bottom)').forEach(row => updateRowSubtotals(row));
         updateDdtTotal();
     });
 

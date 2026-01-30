@@ -2,7 +2,7 @@
 
 @section('content')
 <div class="container">
-    <h1>Aggiungi Preventivo</h1>
+    <h1>Nuovo Preventivo</h1>
     <form action="{{ route('quotes.store') }}" method="POST" id="quoteForm">
         @csrf
         <div class="row g-3 align-items-end">
@@ -17,7 +17,7 @@
             </div>
 
             <div class="col-md-2" id="quoteNumberGroup">
-                <label>Numero Preventivo</label>
+                <label>Numero</label>
                 <div id="predictedDisplay">
                     <input type="text" class="form-control" id="predictedQuoteInput" name="quote_number" value="{{ $nextQuoteNumber ?? '' }}" readonly>
                 </div>
@@ -27,7 +27,7 @@
             </div>
 
             <div class="col-md-2">
-                <label for="quote_date">Data Preventivo</label>
+                <label for="quote_date">Data</label>
                 <input type="text" class="form-control" id="quote_date" name="quote_date" value="{{ old('quote_date', now()->toDateString()) }}" required>
             </div>
 

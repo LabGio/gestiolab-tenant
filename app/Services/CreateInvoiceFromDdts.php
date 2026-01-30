@@ -67,6 +67,9 @@ class CreateInvoiceFromDdts
                     $subtotal = (float) $item->subtotal;
                     $invoice->items()->create([
                         'product_id' => $item->product_id,
+                        'description' => $item->description ?? ($item->product->description ?? null),
+                        'sku' => $item->sku ?? ($item->product->sku ?? null),
+                        'barcode' => $item->barcode ?? ($item->product->barcode ?? null),
                         'quantity' => $item->quantity,
                         'price' => $item->price,
                         'vat_rate' => $item->vat_rate ?? ($item->product->vat_rate ?? 22.00),

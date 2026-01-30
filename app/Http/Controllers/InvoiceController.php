@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\ProductSerial;
 use App\Services\CompanyService;
 use App\Services\CreateInvoiceFromDdts;
 use App\Services\ProductSerialInvoiceLinker;
@@ -80,7 +81,20 @@ class InvoiceController extends Controller
 	public function create()
 	{
 		$customers = Customer::all();
-		$products = Product::all();
+		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+
+		$productCatalog = $products->map(function ($p) {
+			return [
+				'id' => $p->id,
+				'sku' => $p->sku,
+				'name' => $p->name,
+				'barcode' => $p->barcode,
+				'description' => $p->description,
+				'selling_price' => $p->selling_price,
+				'vat_rate' => $p->vat_rate,
+				'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
+			];
+		})->values()->all();
 
 		$year = now()->year;
 
@@ -108,7 +122,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create', compact('customers', 'products', 'nextInvoiceNumber', 'invoiceSeqs'));
+		return view('invoices.create', compact('customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
 	}
 
 	public function store(Request $request)
@@ -120,8 +134,12 @@ class InvoiceController extends Controller
 			'status' => 'required|string|max:255',
 			'items' => 'array',
 			'items.*.product_name' => 'required|string|max:255',
+			'items.*.description' => 'nullable|string|max:1000',
+			'items.*.sku' => 'nullable|string|max:255',
+			'items.*.barcode' => 'nullable|string|max:255',
 			'items.*.quantity' => 'required|integer|min:1',
 			'items.*.price' => 'required|numeric|min:0',
+			'items.*.vat_rate' => 'nullable|numeric|min:0',
 			'items.*.subtotal' => 'required|numeric|min:0',
 		]);
 
@@ -142,15 +160,39 @@ class InvoiceController extends Controller
 
 		if ($request->has('items')) {
 			foreach ($request->items as $itemData) {
-				$product = Product::firstOrCreate(
-					['name' => $itemData['product_name']],
-					[
-						'selling_price' => $itemData['price'],
-						'vat_rate' => $itemData['vat_rate'] ?? 22.00,
-					]
-				);
+				$identifier = (string) ($itemData['product_name'] ?? '');
+				$product = Product::where('name', $identifier)
+					->orWhere('sku', $identifier)
+					->orWhere('barcode', $identifier)
+					->first();
+
+				if (!$product) {
+					$serial = ProductSerial::where('serial_number', $identifier)
+						->with('product')
+						->first();
+					if ($serial && $serial->product) {
+						$product = $serial->product;
+					}
+				}
+
+				if (!$product) {
+					$product = Product::firstOrCreate(
+						['name' => $identifier],
+						[
+							'sku' => $itemData['sku'] ?? null,
+							'barcode' => $itemData['barcode'] ?? null,
+							'selling_price' => $itemData['price'],
+							'vat_rate' => $itemData['vat_rate'] ?? 22.00,
+							'description' => $itemData['description'] ?? null,
+						]
+					);
+				}
+
 				$itemData['product_id'] = $product->id;
 				$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+				$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
+				$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
+				$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
 				unset($itemData['product_name']);
 				$invoice->items()->create($itemData);
 			}
@@ -199,7 +241,20 @@ class InvoiceController extends Controller
 	{
 		$invoice = Invoice::with('customer', 'items.product')->findOrFail($id);
 		$customers = Customer::all();
-		$products = Product::all();
+		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+
+		$productCatalog = $products->map(function ($p) {
+			return [
+				'id' => $p->id,
+				'sku' => $p->sku,
+				'name' => $p->name,
+				'barcode' => $p->barcode,
+				'description' => $p->description,
+				'selling_price' => $p->selling_price,
+				'vat_rate' => $p->vat_rate,
+				'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
+			];
+		})->values()->all();
 
 		$invoiceYear = $invoice->invoice_date ? \Carbon\Carbon::parse($invoice->invoice_date)->year : now()->year;
 
@@ -231,7 +286,7 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return view('invoices.edit', compact('invoice', 'customers', 'products', 'nextInvoiceNumber', 'invoiceSeqs'));
+		return view('invoices.edit', compact('invoice', 'customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
 	}
 
 	public function update(Request $request, string $id)
@@ -243,8 +298,12 @@ class InvoiceController extends Controller
 			'status' => 'required|string|max:255',
 			'items' => 'array',
 			'items.*.product_name' => 'required|string|max:255',
+			'items.*.description' => 'nullable|string|max:1000',
+			'items.*.sku' => 'nullable|string|max:255',
+			'items.*.barcode' => 'nullable|string|max:255',
 			'items.*.quantity' => 'required|integer|min:1',
 			'items.*.price' => 'required|numeric|min:0',
+			'items.*.vat_rate' => 'nullable|numeric|min:0',
 			'items.*.subtotal' => 'required|numeric|min:0',
 		]);
 
@@ -268,15 +327,39 @@ class InvoiceController extends Controller
 
 		if ($request->has('items')) {
 			foreach ($request->items as $itemData) {
-				$product = Product::firstOrCreate(
-					['name' => $itemData['product_name']],
-					[
-						'selling_price' => $itemData['price'],
-						'vat_rate' => $itemData['vat_rate'] ?? 22.00,
-					]
-				);
+				$identifier = (string) ($itemData['product_name'] ?? '');
+				$product = Product::where('name', $identifier)
+					->orWhere('sku', $identifier)
+					->orWhere('barcode', $identifier)
+					->first();
+
+				if (!$product) {
+					$serial = ProductSerial::where('serial_number', $identifier)
+						->with('product')
+						->first();
+					if ($serial && $serial->product) {
+						$product = $serial->product;
+					}
+				}
+
+				if (!$product) {
+					$product = Product::firstOrCreate(
+						['name' => $identifier],
+						[
+							'sku' => $itemData['sku'] ?? null,
+							'barcode' => $itemData['barcode'] ?? null,
+							'selling_price' => $itemData['price'],
+							'vat_rate' => $itemData['vat_rate'] ?? 22.00,
+							'description' => $itemData['description'] ?? null,
+						]
+					);
+				}
+
 				$itemData['product_id'] = $product->id;
 				$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+				$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
+				$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
+				$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
 				unset($itemData['product_name']);
 				$invoice->items()->create($itemData);
 			}

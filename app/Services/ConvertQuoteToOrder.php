@@ -39,6 +39,9 @@ class ConvertQuoteToOrder
             foreach ($quote->items as $item) {
                 $order->items()->create([
                     'product_id' => $item->product_id,
+                    'description' => $item->description ?? ($item->product->description ?? null),
+                    'sku' => $item->sku ?? ($item->product->sku ?? null),
+                    'barcode' => $item->barcode ?? ($item->product->barcode ?? null),
                     'quantity'   => $item->quantity,
                     'price'      => $item->price,
                     'subtotal'   => $item->subtotal,

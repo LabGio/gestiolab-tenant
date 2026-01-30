@@ -5,7 +5,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-cart-check me-2"></i>Ordini</h1>
         <a href="{{ route('orders.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle"></i> Aggiungi Ordine
+            <i class="bi bi-plus-circle"></i> Nuovo Ordine
         </a>
     </div>
     @php
@@ -48,7 +48,7 @@
             @csrf
             <div id="selectedOrderIds"></div>
             <button type="button" class="btn btn-success" id="createDdtBtn" onclick="submitSelectedOrders()" disabled>
-                <i class="bi bi-truck"></i> Crea DDT dagli ordini selezionati
+                <i class="bi bi-truck"></i> Nuovo DDT dagli ordini selezionati
             </button>
         </form>
     </div>

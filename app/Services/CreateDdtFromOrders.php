@@ -84,6 +84,9 @@ class CreateDdtFromOrders
                     $ddt->items()->create([
                         'order_item_id' => $orderItem->id,
                         'product_id' => $orderItem->product_id,
+                        'description' => $orderItem->description ?? ($orderItem->product->description ?? null),
+                        'sku' => $orderItem->sku ?? ($orderItem->product->sku ?? null),
+                        'barcode' => $orderItem->barcode ?? ($orderItem->product->barcode ?? null),
                         'quantity' => $remaining,
                         'price' => $orderItem->price,
                         'vat_rate' => $orderItem->vat_rate ?? ($orderItem->product->vat_rate ?? 22.00),

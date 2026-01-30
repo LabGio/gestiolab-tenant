@@ -5,7 +5,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-receipt me-2"></i>Fatture</h1>
         <a href="{{ route('invoices.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle"></i> Aggiungi Fattura
+            <i class="bi bi-plus-circle"></i> Nuova Fattura
         </a>
     </div>
     @php

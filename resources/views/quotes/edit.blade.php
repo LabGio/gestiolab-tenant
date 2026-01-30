@@ -18,7 +18,7 @@
             </div>
 
             <div class="col-md-2" id="quoteNumberGroup">
-                <label>Numero Preventivo</label>
+                <label>Numero</label>
                 <div id="predictedDisplay">
                     <input type="text" class="form-control" id="predictedQuoteInput" name="quote_number" value="{{ old('quote_number', $quote->quote_number ?? '') }}" readonly>
                 </div>
@@ -28,7 +28,7 @@
             </div>
 
             <div class="col-md-2">
-                <label for="quote_date">Data Preventivo</label>
+                <label for="quote_date">Data</label>
                 <input type="text" class="form-control" id="quote_date" name="quote_date" value="{{ old('quote_date', $quote->quote_date ? $quote->quote_date->toDateString() : now()->toDateString()) }}" required>
             </div>
 
@@ -75,8 +75,8 @@
                     <td>
                         <div class="row g-2">
                             <div class="col-md-4">
-                                <label class="form-label mb-1">Prodotto</label>
-                                <input type="text" class="form-control" name="items[{{ $i }}][product_name]" list="products" value="{{ $item->product->name ?? '' }}" required>
+                                <label class="form-label mb-1">Nome prodotto</label>
+                                <input type="text" class="form-control" name="items[{{ $i }}][product_name]" list="products" value="{{ $item->product->name ?? '' }}" placeholder="Cerca Nome, Sku o Barcode" required>
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label mb-1">SKU</label>

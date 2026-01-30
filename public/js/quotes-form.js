@@ -122,8 +122,8 @@
         <td>
             <div class="row g-2">
                 <div class="col-md-4">
-                    <label class="form-label mb-1">Prodotto</label>
-                    <input type="text" class="form-control" name="items[${currentIndex}][product_name]" list="products" value="${productName}" required>
+                    <label class="form-label mb-1">Nome prodotto</label>
+                    <input type="text" class="form-control" name="items[${currentIndex}][product_name]" list="products" value="${productName}" placeholder="Cerca Nome, Sku o Barcode" required>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label mb-1">SKU</label>

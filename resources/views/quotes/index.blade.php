@@ -5,7 +5,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-file-earmark-text me-2"></i>Preventivi</h1>
         <a href="{{ route('quotes.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle"></i> Aggiungi Preventivo
+            <i class="bi bi-plus-circle"></i> Nuovo Preventivo
         </a>
     </div>
     @php
