@@ -125,7 +125,7 @@
         row.innerHTML = `
         <td>
             <div class="row g-2">
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label mb-1">Nome prodotto</label>
                     <input type="text" class="form-control" name="items[${currentIndex}][product_name]" list="products" value="${productName}" placeholder="Cerca Nome, Sku o Barcode" required>
                 </div>
@@ -133,11 +133,7 @@
                     <label class="form-label mb-1">SKU</label>
                     <input type="text" class="form-control" name="items[${currentIndex}][sku]" value="${sku}">
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label mb-1">Barcode</label>
-                    <input type="text" class="form-control" name="items[${currentIndex}][barcode]" value="${barcode}">
-                </div>
-                <div class="col-md-3">
+                <div class="col-md-7">
                     <label class="form-label mb-1">Descrizione</label>
                     <input type="text" class="form-control" name="items[${currentIndex}][description]" value="${description}">
                 </div>
@@ -156,6 +152,10 @@
         <td colspan="2">
             <div class="row g-2">
                 <div class="col-md-2">
+                    <label class="form-label mb-1">Barcode</label>
+                    <input type="text" class="form-control" name="items[${currentIndex}][barcode]" value="${barcode}">
+                </div>
+                <div class="col-md-2">
                     <label class="form-label mb-1">Prezzo</label>
                     <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][price]" value="${price}" required>
                 </div>
@@ -167,11 +167,11 @@
                     <label class="form-label mb-1">IVA (%)</label>
                     <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][vat_rate]" value="${vat_rate}">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label mb-1">Subtotale</label>
                     <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][subtotal]" value="${subtotal}" required readonly>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label mb-1">Subtotale (con IVA)</label>
                     <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][subtotal_with_vat]" value="" readonly>
                 </div>
@@ -312,7 +312,7 @@
         if (product) {
             const skuInput = topRow.querySelector('input[name$="[sku]"]');
             if (skuInput && (skuInput.value ?? '') === '') skuInput.value = product.sku ?? '';
-            const barcodeInput = topRow.querySelector('input[name$="[barcode]"]');
+            const barcodeInput = bottomRow.querySelector('input[name$="[barcode]"]');
             if (barcodeInput && (barcodeInput.value ?? '') === '') barcodeInput.value = product.barcode ?? '';
             const descInput = topRow.querySelector('input[name$="[description]"]');
             if (descInput && (descInput.value ?? '') === '') descInput.value = product.description ?? '';

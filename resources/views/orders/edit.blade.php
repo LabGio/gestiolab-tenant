@@ -61,7 +61,7 @@
             </div>
             <div class="d-flex align-items-center gap-2">
                 <a href="{{ route('orders.index') }}" class="btn btn-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary">Salva</button>
+                <button type="submit" class="btn btn-primary" style="font-weight:700;">Salva</button>
             </div>
         </div>
 
@@ -78,19 +78,15 @@
                         <tr class="order-item-row-top border-bottom-0" data-item-index="{{ $i }}" style="border-top: 4px solid var(--bs-secondary) !important;">
                             <td>
                                 <div class="row g-2">
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label mb-1">Nome prodotto</label>
-                                        <input type="text" class="form-control" name="items[{{ $i }}][product_name]" list="products" value="{{ old('items.'.$i.'.product_name', optional($item->product)->name ?? '') }}" placeholder="Cerca Nome, Sku o Barcode" required>
+                                        <input type="text" class="form-control" name="items[{{ $i }}][product_name]" list="products" value="{{ old('items.'.$i.'.product_name', $item->nameproduct ?? (optional($item->product)->name ?? '')) }}" placeholder="Cerca Nome, Sku o Barcode" required>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label mb-1">SKU</label>
                                         <input type="text" class="form-control" name="items[{{ $i }}][sku]" value="{{ old('items.'.$i.'.sku', $item->sku ?? ($item->product->sku ?? '')) }}">
                                     </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label mb-1">Barcode</label>
-                                        <input type="text" class="form-control" name="items[{{ $i }}][barcode]" value="{{ old('items.'.$i.'.barcode', $item->barcode ?? ($item->product->barcode ?? '')) }}">
-                                    </div>
-                                    <div class="col-md-3">
+                                    <div class="col-md-7">
                                         <label class="form-label mb-1">Descrizione</label>
                                         <input type="text" class="form-control" name="items[{{ $i }}][description]" value="{{ old('items.'.$i.'.description', $item->description ?? ($item->product->description ?? '')) }}">
                                     </div>
@@ -104,6 +100,10 @@
                             <td colspan="2">
                                 <div class="row g-2">
                                     <div class="col-md-2">
+                                        <label class="form-label mb-1">Barcode</label>
+                                        <input type="text" class="form-control" name="items[{{ $i }}][barcode]" value="{{ old('items.'.$i.'.barcode', $item->barcode ?? ($item->product->barcode ?? '')) }}">
+                                    </div>
+                                    <div class="col-md-2">
                                         <label class="form-label mb-1">Prezzo</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][price]" value="{{ old('items.'.$i.'.price', $item->price) }}" required>
                                     </div>
@@ -115,11 +115,11 @@
                                         <label class="form-label mb-1">IVA (%)</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][vat_rate]" value="{{ old('items.'.$i.'.vat_rate', $item->vat_rate ?? 22.00) }}">
                                     </div>
-                                    <div class="col-md-3">
+                                    <div class="col-md-2">
                                         <label class="form-label mb-1">Subtotale</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal]" value="{{ old('items.'.$i.'.subtotal', $item->subtotal) }}" required readonly>
                                     </div>
-                                    <div class="col-md-3">
+                                    <div class="col-md-2">
                                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal_with_vat]" value="{{ old('items.'.$i.'.subtotal_with_vat', round(($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2)) }}" readonly>
                                     </div>

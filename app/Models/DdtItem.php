@@ -14,6 +14,7 @@ class DdtItem extends Model
         'ddt_id',
         'order_item_id',
         'product_id',
+        'nameproduct',
         'description',
         'sku',
         'barcode',

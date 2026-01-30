@@ -54,7 +54,7 @@
         return Math.max(itemIndex, maxIdx + 1);
     }
 
-    function createTopRow(index, productName = '', sku = '', barcode = '', description = '') {
+    function createTopRow(index, productName = '', sku = '', description = '') {
         const row = document.createElement('tr');
         row.className = 'invoice-item-row-top border-bottom-0';
         row.setAttribute('data-item-index', String(index));
@@ -62,7 +62,7 @@
         row.innerHTML = `
             <td>
                 <div class="row g-2">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label mb-1">Nome prodotto</label>
                         <input type="text" class="form-control" name="items[${index}][product_name]" list="products" value="${productName}" placeholder="Cerca Nome, Sku o Barcode" required>
                     </div>
@@ -70,11 +70,7 @@
                         <label class="form-label mb-1">SKU</label>
                         <input type="text" class="form-control" name="items[${index}][sku]" value="${sku}">
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label mb-1">Barcode</label>
-                        <input type="text" class="form-control" name="items[${index}][barcode]" value="${barcode}">
-                    </div>
-                    <div class="col-md-3">
+                    <div class="col-md-7">
                         <label class="form-label mb-1">Descrizione</label>
                         <input type="text" class="form-control" name="items[${index}][description]" value="${description}">
                     </div>
@@ -87,7 +83,7 @@
         return row;
     }
 
-    function createBottomRow(index, quantity = '', price = '', vat_rate = '', subtotal = '') {
+    function createBottomRow(index, barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
         const row = document.createElement('tr');
         row.className = 'invoice-item-row-bottom table-light border-top-0';
         row.setAttribute('data-item-index', String(index));
@@ -95,6 +91,10 @@
         row.innerHTML = `
             <td colspan="2">
                 <div class="row g-2">
+                    <div class="col-md-2">
+                        <label class="form-label mb-1">Barcode</label>
+                        <input type="text" class="form-control" name="items[${index}][barcode]" value="${barcode}">
+                    </div>
                     <div class="col-md-2">
                         <label class="form-label mb-1">Prezzo</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][price]" value="${price}" required>
@@ -107,11 +107,11 @@
                         <label class="form-label mb-1">IVA (%)</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][vat_rate]" value="${vat_rate}">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label mb-1">Subtotale</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal]" value="${subtotal}" required readonly>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal_with_vat]" value="" readonly>
                     </div>
@@ -126,8 +126,8 @@
         if (!tbody) return;
 
         itemIndex = computeNextIndexFromDom();
-        const topRow = createTopRow(itemIndex, productName, sku, barcode, description);
-        const bottomRow = createBottomRow(itemIndex, quantity, price, vat_rate, subtotal);
+        const topRow = createTopRow(itemIndex, productName, sku, description);
+        const bottomRow = createBottomRow(itemIndex, barcode, quantity, price, vat_rate, subtotal);
 
         // Inserisci in alto (come Quote/Ordini)
         if (tbody.firstChild) {
@@ -235,7 +235,7 @@
             if (product && bottomRow) {
                 const skuInput = row.querySelector('input[name$="[sku]"]');
                 if (skuInput && (skuInput.value ?? '') === '') skuInput.value = product.sku ?? '';
-                const barcodeInput = row.querySelector('input[name$="[barcode]"]');
+                const barcodeInput = bottomRow.querySelector('input[name$="[barcode]"]');
                 if (barcodeInput && (barcodeInput.value ?? '') === '') barcodeInput.value = product.barcode ?? '';
                 const descInput = row.querySelector('input[name$="[description]"]');
                 if (descInput && (descInput.value ?? '') === '') descInput.value = product.description ?? '';

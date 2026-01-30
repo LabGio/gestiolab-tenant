@@ -60,7 +60,7 @@
             </div>
             <div class="d-flex align-items-center gap-2">
                 <a href="{{ route('orders.index') }}" class="btn btn-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary">Salva</button>
+                <button type="submit" class="btn btn-primary" style="font-weight:700;">Salva</button>
             </div>
         </div>
 

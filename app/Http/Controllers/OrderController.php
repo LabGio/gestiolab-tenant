@@ -174,7 +174,7 @@ class OrderController extends Controller
         // Create items
         if ($request->has('items')) {
             foreach ($request->items as $itemData) {
-                $identifier = (string) ($itemData['product_name'] ?? '');
+                $identifier = trim((string) ($itemData['product_name'] ?? ''));
                 $product = Product::where('name', $identifier)
                     ->orWhere('sku', $identifier)
                     ->orWhere('barcode', $identifier)
@@ -203,6 +203,10 @@ class OrderController extends Controller
                 }
 
                 $itemData['product_id'] = $product->id;
+                $resolvedName = (string) ($product->name ?? $identifier);
+                $itemData['nameproduct'] = function_exists('mb_substr')
+                    ? mb_substr($resolvedName, 0, 100)
+                    : substr($resolvedName, 0, 100);
                 $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
                 $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
                 $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
@@ -384,7 +388,7 @@ class OrderController extends Controller
         // Create new items
         if ($request->has('items')) {
             foreach ($request->items as $itemData) {
-                $identifier = (string) ($itemData['product_name'] ?? '');
+                $identifier = trim((string) ($itemData['product_name'] ?? ''));
                 $product = Product::where('name', $identifier)
                     ->orWhere('sku', $identifier)
                     ->orWhere('barcode', $identifier)
@@ -413,6 +417,10 @@ class OrderController extends Controller
                 }
 
                 $itemData['product_id'] = $product->id;
+                $resolvedName = (string) ($product->name ?? $identifier);
+                $itemData['nameproduct'] = function_exists('mb_substr')
+                    ? mb_substr($resolvedName, 0, 100)
+                    : substr($resolvedName, 0, 100);
                 $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
                 $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
                 $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
