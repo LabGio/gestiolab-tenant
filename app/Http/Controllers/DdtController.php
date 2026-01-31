@@ -315,6 +315,7 @@ class DdtController extends Controller
         $companyData = $this->companyService->getCompanyDataForPdf();
 
         $pdf = PDF::loadView('ddts.pdf', compact('ddt', 'companyData'))
+            ->setOption('enable_php', true)
             ->setPaper('a4', 'portrait');
 
         $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';

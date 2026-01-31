@@ -124,6 +124,53 @@ class InvoiceController extends Controller
 		return view('invoices.create', compact('customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
 	}
 
+	public function create2()
+	{
+		$customers = Customer::all();
+		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+
+		$productCatalog = $products->map(function ($p) {
+			return [
+				'id' => $p->id,
+				'sku' => $p->sku,
+				'name' => $p->name,
+				'barcode' => $p->barcode,
+				'description' => $p->description,
+				'selling_price' => $p->selling_price,
+				'vat_rate' => $p->vat_rate,
+				'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
+			];
+		})->values()->all();
+
+		$year = now()->year;
+
+		$seqs = Invoice::whereYear('invoice_date', $year)
+			->pluck('invoice_number')
+			->filter()
+			->map(function ($num) {
+				$pos = strrpos($num, '-');
+				return $pos !== false ? (int) substr($num, $pos + 1) : 0;
+			})->toArray();
+
+		$seq = 1;
+		while (in_array($seq, $seqs, true)) {
+			$seq++;
+		}
+
+		$nextInvoiceNumber = sprintf('FAT%d-%06d', $year, $seq);
+
+		$invoices = Invoice::whereNotNull('invoice_number')->get(['invoice_number', 'invoice_date']);
+		$invoiceSeqs = [];
+		foreach ($invoices as $d) {
+			$y = $d->invoice_date ? \Carbon\Carbon::parse($d->invoice_date)->year : now()->year;
+			$pos = strrpos($d->invoice_number, '-');
+			$s = $pos !== false ? (int) substr($d->invoice_number, $pos + 1) : 0;
+			$invoiceSeqs[$y][] = $s;
+		}
+
+		return view('invoices.create2', compact('customers', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
+	}
+
 	public function store(Request $request)
 	{
 		$request->validate([
@@ -343,6 +390,7 @@ class InvoiceController extends Controller
 		$companyData = $this->companyService->getCompanyDataForPdf();
 
 		$pdf = PDF::loadView('invoices.pdf', compact('invoice', 'companyData'))
+			->setOption('enable_php', true)
 			->setPaper('a4', 'portrait');
 
 		$filename = 'invoice_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf';

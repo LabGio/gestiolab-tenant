@@ -319,6 +319,7 @@ class QuoteController extends Controller
         $companyData = $this->companyService->getCompanyDataForPdf();
 
         $pdf = PDF::loadView('quotes.pdf', compact('quote', 'companyData'))
+            ->setOption('enable_php', true)
             ->setPaper('a4', 'portrait');
 
         $filename = 'preventivo_' . ($quote->quote_number ?: $quote->id) . '.pdf';

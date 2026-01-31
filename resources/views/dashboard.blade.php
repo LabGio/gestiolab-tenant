@@ -11,7 +11,10 @@
             <a href="{{ route('orders.create') }}" class="btn btn-outline-primary">
                 <i class="bi bi-plus-circle"></i> Nuovo ordine
             </a>
-            <a href="{{ route('invoices.create') }}" class="btn btn-primary">
+            <a href="{{ route('invoices.create2') }}" class="btn btn-primary">
+                <i class="bi bi-upc-scan"></i> Nuova fattura (barcode)
+            </a>
+            <a href="{{ route('invoices.create') }}" class="btn btn-outline-primary">
                 <i class="bi bi-receipt"></i> Nuova fattura
             </a>
         </div>

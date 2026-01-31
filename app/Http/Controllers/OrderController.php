@@ -396,6 +396,7 @@ class OrderController extends Controller
         $companyData = $this->companyService->getCompanyDataForPdf();
 
         $pdf = PDF::loadView('orders.pdf', compact('order', 'companyData'))
+            ->setOption('enable_php', true)
             ->setPaper('a4', 'portrait');
 
         $filename = 'ordine_' . ($order->order_number ?: $order->id) . '.pdf';

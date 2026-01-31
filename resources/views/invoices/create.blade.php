@@ -2,7 +2,12 @@
 
 @section('content')
 <div class="container">
-    <h1>Nuova Fattura</h1>
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <h1 class="mb-0">Nuova Fattura</h1>
+        <a href="{{ route('invoices.create2') }}" class="btn btn-outline-primary">
+            <i class="bi bi-upc-scan"></i> Passa a Barcode
+        </a>
+    </div>
 
     <form method="POST" action="{{ route('invoices.store') }}">
         @csrf

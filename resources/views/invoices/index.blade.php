@@ -4,9 +4,14 @@
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-receipt me-2"></i>Fatture</h1>
-        <a href="{{ route('invoices.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle"></i> Nuova Fattura
-        </a>
+        <div class="d-flex align-items-center" style="gap: .5rem;">
+            <a href="{{ route('invoices.create2') }}" class="btn btn-primary">
+                <i class="bi bi-upc-scan"></i> Nuova (Barcode)
+            </a>
+            <a href="{{ route('invoices.create') }}" class="btn btn-outline-primary">
+                <i class="bi bi-plus-circle"></i> Nuova Fattura
+            </a>
+        </div>
     </div>
     @php
         $status_it = [
