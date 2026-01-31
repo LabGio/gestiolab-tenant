@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Product;
-use App\Models\ProductSerial;
 use App\Services\CompanyService;
 use App\Services\CreateInvoiceFromDdts;
 use App\Services\ProductSerialInvoiceLinker;
@@ -133,7 +132,7 @@ class InvoiceController extends Controller
 			'total' => 'required|numeric|min:0',
 			'status' => 'required|string|max:255',
 			'items' => 'array',
-			'items.*.product_name' => 'required|string|max:255',
+			'items.*.product_id' => 'required|integer|exists:products,id',
 			'items.*.description' => 'nullable|string|max:1000',
 			'items.*.sku' => 'nullable|string|max:255',
 			'items.*.barcode' => 'nullable|string|max:255',
@@ -160,36 +159,8 @@ class InvoiceController extends Controller
 
 		if ($request->has('items')) {
 			foreach ($request->items as $itemData) {
-				$identifier = trim((string) ($itemData['product_name'] ?? ''));
-				$product = Product::where('name', $identifier)
-					->orWhere('sku', $identifier)
-					->orWhere('barcode', $identifier)
-					->first();
-
-				if (!$product) {
-					$serial = ProductSerial::where('serial_number', $identifier)
-						->with('product')
-						->first();
-					if ($serial && $serial->product) {
-						$product = $serial->product;
-					}
-				}
-
-				if (!$product) {
-					$product = Product::firstOrCreate(
-						['name' => $identifier],
-						[
-							'sku' => $itemData['sku'] ?? null,
-							'barcode' => $itemData['barcode'] ?? null,
-							'selling_price' => $itemData['price'],
-							'vat_rate' => $itemData['vat_rate'] ?? 22.00,
-							'description' => $itemData['description'] ?? null,
-						]
-					);
-				}
-
-				$itemData['product_id'] = $product->id;
-				$resolvedName = (string) ($product->name ?? $identifier);
+				$product = Product::findOrFail((int) $itemData['product_id']);
+				$resolvedName = (string) ($product->name ?? '');
 				$itemData['nameproduct'] = function_exists('mb_substr')
 					? mb_substr($resolvedName, 0, 100)
 					: substr($resolvedName, 0, 100);
@@ -301,7 +272,7 @@ class InvoiceController extends Controller
 			'total' => 'required|numeric|min:0',
 			'status' => 'required|string|max:255',
 			'items' => 'array',
-			'items.*.product_name' => 'required|string|max:255',
+			'items.*.product_id' => 'required|integer|exists:products,id',
 			'items.*.description' => 'nullable|string|max:1000',
 			'items.*.sku' => 'nullable|string|max:255',
 			'items.*.barcode' => 'nullable|string|max:255',
@@ -331,36 +302,8 @@ class InvoiceController extends Controller
 
 		if ($request->has('items')) {
 			foreach ($request->items as $itemData) {
-				$identifier = trim((string) ($itemData['product_name'] ?? ''));
-				$product = Product::where('name', $identifier)
-					->orWhere('sku', $identifier)
-					->orWhere('barcode', $identifier)
-					->first();
-
-				if (!$product) {
-					$serial = ProductSerial::where('serial_number', $identifier)
-						->with('product')
-						->first();
-					if ($serial && $serial->product) {
-						$product = $serial->product;
-					}
-				}
-
-				if (!$product) {
-					$product = Product::firstOrCreate(
-						['name' => $identifier],
-						[
-							'sku' => $itemData['sku'] ?? null,
-							'barcode' => $itemData['barcode'] ?? null,
-							'selling_price' => $itemData['price'],
-							'vat_rate' => $itemData['vat_rate'] ?? 22.00,
-							'description' => $itemData['description'] ?? null,
-						]
-					);
-				}
-
-				$itemData['product_id'] = $product->id;
-				$resolvedName = (string) ($product->name ?? $identifier);
+				$product = Product::findOrFail((int) $itemData['product_id']);
+				$resolvedName = (string) ($product->name ?? '');
 				$itemData['nameproduct'] = function_exists('mb_substr')
 					? mb_substr($resolvedName, 0, 100)
 					: substr($resolvedName, 0, 100);

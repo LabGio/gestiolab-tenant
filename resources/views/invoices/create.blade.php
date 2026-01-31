@@ -58,6 +58,7 @@
             <div class="d-flex align-items-center gap-2">
                 <h3 class="mb-0">Elementi Fattura</h3>
                 <button type="button" class="btn btn-secondary" id="addItemBtn">Aggiungi Elemento</button>
+                <button type="button" class="btn btn-outline-secondary" id="newProductBtn" data-bs-toggle="modal" data-bs-target="#invoiceProductModal">Nuovo Prodotto</button>
             </div>
             <div class="d-flex align-items-center gap-2">
                 <a href="{{ route('invoices.index') }}" class="btn btn-secondary">Annulla</a>
@@ -70,25 +71,6 @@
                 <!-- Items will be added here -->
             </tbody>
         </table>
-
-        <datalist id="products">
-            @foreach($products as $product)
-                @if(!empty($product->sku))
-                    <option value="{{ $product->sku }}">
-                @endif
-                <option value="{{ $product->name }}">
-                @if(!empty($product->barcode))
-                    <option value="{{ $product->barcode }}">
-                @endif
-                @if(isset($product->serials))
-                    @foreach($product->serials as $serial)
-                        @if(!empty($serial->serial_number))
-                            <option value="{{ $serial->serial_number }}">
-                        @endif
-                    @endforeach
-                @endif
-            @endforeach
-        </datalist>
         <datalist id="customers">
             @foreach($customers as $customer)
                 <option value="{{ $customer->company_name }}">
@@ -101,6 +83,7 @@
         </div>
     </form>
 </div>
+    @include('quotes._product_modal', ['modalId' => 'invoiceProductModal', 'modalFormId' => 'invoiceProductModalForm', 'modalErrorId' => 'invoiceProductModalError', 'modalSaveBtnId' => 'invoiceProductModalSaveBtn', 'modalTitle' => 'Nuovo Prodotto'])
     @include('invoices._form_scripts')
 
 @endsection

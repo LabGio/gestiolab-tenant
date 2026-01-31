@@ -76,7 +76,23 @@ class ProductController extends Controller
         ]);
         $data['is_active'] = $request->has('is_active') ? (bool) $request->input('is_active') : true;
 
-        Product::create($data);
+        $product = Product::create($data);
+
+        if ($request->expectsJson() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'product' => [
+                    'id' => $product->id,
+                    'sku' => $product->sku,
+                    'name' => $product->name,
+                    'barcode' => $product->barcode,
+                    'description' => $product->description,
+                    'selling_price' => $product->selling_price,
+                    'vat_rate' => $product->vat_rate,
+                    'serials' => [],
+                ],
+            ]);
+        }
 
         return redirect()->route('products.index')->with('success', 'Prodotto creato con successo.');
     }

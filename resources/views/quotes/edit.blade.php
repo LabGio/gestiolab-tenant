@@ -62,10 +62,11 @@
             <div class="d-flex align-items-center gap-2">
                 <h3 class="mb-0">Elementi Preventivo</h3>
                 <button type="button" class="btn btn-secondary" id="addItemBtn">Aggiungi Elemento</button>
+                <button type="button" class="btn btn-outline-secondary" id="newProductBtn" data-bs-toggle="modal" data-bs-target="#quoteProductModal">Nuovo Prodotto</button>
             </div>
             <div class="d-flex align-items-center gap-2">
                 <a href="{{ route('quotes.index') }}" class="btn btn-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary" style="font-weight:700;">Salva</button>
+                <button type="submit" class="btn btn-primary" style="font-weight:700;">Aggiorna</button>
             </div>
         </div>
         <table class="table table-bordered align-middle" id="itemsTable">
@@ -79,8 +80,15 @@
                     <td>
                         <div class="row g-2">
                             <div class="col-md-3">
-                                <label class="form-label mb-1">Nome prodotto</label>
-                                <input type="text" class="form-control" name="items[{{ $i }}][product_name]" list="products" value="{{ old('items.'.$i.'.product_name', $item->nameproduct ?? ($item->product->name ?? '')) }}" placeholder="Cerca Nome, Sku o Barcode" required>
+                                <label class="form-label mb-1">Prodotto</label>
+                                <select class="form-control quote-product-select" name="items[{{ $i }}][product_id]" required>
+                                    <option value="">-- Seleziona un prodotto --</option>
+                                    @foreach($products as $product)
+                                        <option value="{{ $product->id }}" data-name="{{ $product->name }}" {{ (string) old('items.'.$i.'.product_id', $item->product_id ?? ($item->product->id ?? '')) === (string) $product->id ? 'selected' : '' }}>
+                                            {{ $product->name }}@if(!empty($product->sku)) — {{ $product->sku }}@endif @if(!empty($product->barcode)) — {{ $product->barcode }}@endif
+                                        </option>
+                                    @endforeach
+                                </select>
                             </div>
                              <div class="col-md-2">
                                 <label class="form-label mb-1">SKU</label>
@@ -129,24 +137,6 @@
                 @endforeach
             </tbody>
         </table>
-        <datalist id="products">
-            @foreach($products as $product)
-                @if(!empty($product->sku))
-                    <option value="{{ $product->sku }}">
-                @endif
-                <option value="{{ $product->name }}">
-                @if(!empty($product->barcode))
-                    <option value="{{ $product->barcode }}">
-                @endif
-                @if(isset($product->serials))
-                    @foreach($product->serials as $serial)
-                        @if(!empty($serial->serial_number))
-                            <option value="{{ $serial->serial_number }}">
-                        @endif
-                    @endforeach
-                @endif
-            @endforeach
-        </datalist>
         <datalist id="customers">
             @foreach($customers as $customer)
                 <option value="{{ $customer->company_name }}">
@@ -154,5 +144,6 @@
         </datalist>
 </form>
 </div>
+    @include('quotes._product_modal')
     @include('quotes._form_scripts')
 @endsection
