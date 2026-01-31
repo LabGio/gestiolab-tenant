@@ -139,7 +139,7 @@
                 </div>
             </div>
         </td>
-        <td>
+        <td style="width:1%;white-space:nowrap;">
             <button type="button" class="btn btn-danger btn-sm" onclick="window.removeOrderItemRows && window.removeOrderItemRows(this);">Rimuovi</button>
         </td>
     `;

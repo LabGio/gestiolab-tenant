@@ -97,7 +97,9 @@ document.addEventListener('DOMContentLoaded', function(){
         const cities = await res.json();
         cities.forEach(c => {
             const opt = document.createElement('option');
-            opt.value = c.id;
+            // Salviamo nel DB il nome del comune (value), ma teniamo l'ID per il lookup dei CAP.
+            opt.value = c.name;
+            opt.dataset.id = c.id;
             opt.textContent = c.name;
             citySelect.appendChild(opt);
         });
@@ -118,7 +120,10 @@ document.addEventListener('DOMContentLoaded', function(){
 
     countrySelect.addEventListener('change', e => loadProvinces(e.target.value));
     provinceSelect.addEventListener('change', e => loadCities(e.target.value));
-    citySelect.addEventListener('change', e => loadPostalCodes(e.target.value));
+    citySelect.addEventListener('change', () => {
+        const selected = citySelect.options[citySelect.selectedIndex];
+        loadPostalCodes(selected?.dataset?.id || '');
+    });
 
     // inizializza con valore selezionato
     loadProvinces(countrySelect.value || 'IT');

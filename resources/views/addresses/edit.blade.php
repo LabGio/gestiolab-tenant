@@ -7,6 +7,29 @@
         @csrf
         @method('PUT')
         <div class="form-group">
+            <label for="customer_id">Cliente</label>
+            @if(isset($customers))
+                <select name="customer_id" id="customer_id" class="form-select" required>
+                    @foreach($customers as $cust)
+                        <option value="{{ $cust->id }}" {{ (string) old('customer_id', $address->customer_id) === (string) $cust->id ? 'selected' : '' }}>
+                            {{ $cust->company_name }} ({{ $cust->customer_code }})
+                        </option>
+                    @endforeach
+                </select>
+            @else
+                <input type="number" class="form-control" id="customer_id" name="customer_id" value="{{ old('customer_id', $address->customer_id) }}" required>
+            @endif
+        </div>
+        <div class="form-group">
+            <label for="address_type">Tipo</label>
+            <select name="address_type" id="address_type" class="form-select" required>
+                <option value="BILLING" {{ old('address_type', $address->address_type) === 'BILLING' ? 'selected' : '' }}>Fatturazione</option>
+                <option value="SHIPPING" {{ old('address_type', $address->address_type) === 'SHIPPING' ? 'selected' : '' }}>Spedizione</option>
+                <option value="LEGAL" {{ old('address_type', $address->address_type) === 'LEGAL' ? 'selected' : '' }}>Legale</option>
+                <option value="OPERATIVE" {{ old('address_type', $address->address_type) === 'OPERATIVE' ? 'selected' : '' }}>Operativa</option>
+            </select>
+        </div>
+        <div class="form-group">
             <label for="country_code">Stato</label>
             <select name="country_code" id="country_code" class="form-select">
                 @foreach($countries as $country)
@@ -52,6 +75,12 @@ document.addEventListener('DOMContentLoaded', function(){
     const citySelect = document.getElementById('city');
     const zipInput = document.getElementById('zip_code');
 
+    const existingCountryCode = @json(old('country_code', $address->country_code ?? 'IT'));
+    const existingProvince = @json(old('province', $address->province));
+    const existingCity = @json(old('city', $address->city));
+
+    const normalize = (value) => (value ?? '').toString().trim().toLowerCase();
+
     async function loadProvinces(countryCode, selectProvince) {
         provinceSelect.innerHTML = '<option value="">-- Seleziona Provincia --</option>';
         citySelect.innerHTML = '<option value="">-- Seleziona Comune --</option>';
@@ -68,7 +97,7 @@ document.addEventListener('DOMContentLoaded', function(){
         });
         if (selectProvince) {
             provinceSelect.value = selectProvince;
-            await loadCities(selectProvince, '{{ addslashes($address->city) }}');
+            await loadCities(selectProvince, existingCity);
         }
     }
 
@@ -81,16 +110,18 @@ document.addEventListener('DOMContentLoaded', function(){
         const cities = await res.json();
         cities.forEach(c => {
             const opt = document.createElement('option');
-            opt.value = c.id;
+            // Salviamo nel DB il nome del comune (value), ma teniamo l'ID per il lookup dei CAP.
+            opt.value = c.name;
+            opt.dataset.id = c.id;
             opt.textContent = c.name;
             citySelect.appendChild(opt);
         });
         if (selectCityName) {
             // select first option matching the name
             for (const opt of citySelect.options) {
-                if (opt.text === selectCityName) {
+                if (normalize(opt.text) === normalize(selectCityName) || opt.dataset.id === String(selectCityName)) {
                     citySelect.value = opt.value;
-                    await loadPostalCodes(opt.value);
+                    await loadPostalCodes(opt.dataset.id);
                     break;
                 }
             }
@@ -112,10 +143,13 @@ document.addEventListener('DOMContentLoaded', function(){
 
     countrySelect.addEventListener('change', e => loadProvinces(e.target.value));
     provinceSelect.addEventListener('change', e => loadCities(e.target.value));
-    citySelect.addEventListener('change', e => loadPostalCodes(e.target.value));
+    citySelect.addEventListener('change', () => {
+        const selected = citySelect.options[citySelect.selectedIndex];
+        loadPostalCodes(selected?.dataset?.id || '');
+    });
 
     // inizializza con valori esistenti
-    loadProvinces(countrySelect.value || '{{ $address->country_code ?? 'IT' }}', '{{ $address->province }}');
+    loadProvinces(countrySelect.value || existingCountryCode, existingProvince);
 });
 </script>
 @endsection

@@ -66,12 +66,6 @@
         </div>
 
         <table class="table table-bordered align-middle" id="itemsTable">
-            <thead>
-                <tr>
-                    <th>Elemento</th>
-                    <th style="width:1%;white-space:nowrap;">Azioni</th>
-                </tr>
-            </thead>
             <tbody id="itemsBody">
                 <!-- Items will be added here -->
             </tbody>

@@ -92,7 +92,7 @@
                 @foreach($customer->addresses as $addr)
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <div>
-                            <strong>{{ $addr->address_type }}</strong> — {{ $addr->street }} {{ $addr->street_number }} — {{ $addr->city }} ({{ $addr->zip_code }})
+                            <strong>{{ $addr->address_type }}</strong>&nbsp;&nbsp;&nbsp;{{ $addr->street }} {{ $addr->street_number }} — {{ $addr->zip_code }} {{ $addr->city }} ({{ $addr->province  }})
                         </div>
                         <div>
                             <a href="{{ route('addresses.edit', $addr) }}" class="btn btn-sm btn-warning">Modifica</a>

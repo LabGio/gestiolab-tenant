@@ -135,7 +135,7 @@
                 </div>
             </div>
         </td>
-        <td>
+        <td style="width:1%;white-space:nowrap;">
             <button type="button" class="btn btn-danger btn-sm" onclick="window.removeQuoteItemRows && window.removeQuoteItemRows(this);">Rimuovi</button>
         </td>
     `;

@@ -66,12 +66,10 @@
         </div>
 
         <table class="table table-bordered align-middle" id="itemsTable">
-            <thead>
-                <tr>
-                    <th>Elemento</th>
-                    <th style="width:1%;white-space:nowrap;">Azioni</th>
-                </tr>
-            </thead>
+            <colgroup>
+                <col>
+                <col style="width:1%;white-space:nowrap;">
+            </colgroup>
             <tbody id="itemsBody">
                 @if(isset($order) && $order->items->count())
                     @foreach($order->items as $i => $item)
@@ -92,7 +90,7 @@
                                     </div>
                                 </div>
                             </td>
-                            <td>
+                            <td style="width:1%;white-space:nowrap;">
                                 <button type="button" class="btn btn-danger btn-sm" onclick="window.removeOrderItemRows && window.removeOrderItemRows(this);">Rimuovi</button>
                             </td>
                         </tr>

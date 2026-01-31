@@ -22,7 +22,12 @@
                 <td>{{ optional($address->customer)->company_name ?? $address->customer_id }}</td>
                 <td>{{ $address->address_type }}</td>
                 <td>{{ $address->street }} {{ $address->street_number }}</td>
-                <td>{{ $address->city }}</td>
+                <td>
+                    {{ $address->city }}
+                    @if(!empty($address->province))
+                        ({{ $address->province }})
+                    @endif
+                </td>
                 <td>
                     <a href="{{ route('addresses.show', $address) }}" class="btn btn-info btn-sm">Visualizza</a>
                     <a href="{{ route('addresses.edit', $address) }}" class="btn btn-warning btn-sm">Modifica</a>

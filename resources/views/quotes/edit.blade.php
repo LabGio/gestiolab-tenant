@@ -69,6 +69,10 @@
             </div>
         </div>
         <table class="table table-bordered align-middle" id="itemsTable">
+            <colgroup>
+                <col>
+                <col style="width:1%;white-space:nowrap;">
+            </colgroup>
             <tbody id="itemsBody">
                 @foreach($quote->items as $i => $item)
                 <tr class="quote-item-row-top border-bottom-0" data-item-index="{{ $i }}" style="border-top: 4px solid var(--bs-secondary) !important;">
@@ -78,7 +82,7 @@
                                 <label class="form-label mb-1">Nome prodotto</label>
                                 <input type="text" class="form-control" name="items[{{ $i }}][product_name]" list="products" value="{{ old('items.'.$i.'.product_name', $item->nameproduct ?? ($item->product->name ?? '')) }}" placeholder="Cerca Nome, Sku o Barcode" required>
                             </div>
-                            <div class="col-md-2">
+                             <div class="col-md-2">
                                 <label class="form-label mb-1">SKU</label>
                                 <input type="text" class="form-control" name="items[{{ $i }}][sku]" value="{{ old('items.'.$i.'.sku', $item->sku ?? ($item->product->sku ?? '')) }}">
                             </div>
@@ -88,7 +92,7 @@
                             </div>
                         </div>
                     </td>
-                    <td>
+                    <td style="width:1%;white-space:nowrap;">
                         <button type="button" class="btn btn-danger btn-sm" onclick="window.removeQuoteItemRows && window.removeQuoteItemRows(this);">Rimuovi</button>
                     </td>
                 </tr>
