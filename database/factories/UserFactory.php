@@ -54,6 +54,5 @@ class UserFactory extends Factory
             'password' => Hash::make('qwerty'),
         ]);
     }
-
-    }
+}
 

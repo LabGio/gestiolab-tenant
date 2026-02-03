@@ -119,6 +119,14 @@
                         </a>
                     </li>
 
+                    @role('admin')
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">
+                                <i class="bi bi-people"></i> Utenti
+                            </a>
+                        </li>
+                    @endrole
+
                 </ul>
 
                 <ul class="navbar-nav ms-auto mb-2 mb-lg-0 align-items-lg-center">

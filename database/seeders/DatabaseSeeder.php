@@ -33,6 +33,7 @@ class DatabaseSeeder extends Seeder
         $this->truncateDomainTables();
 
         $this->call([
+            RolesAndPermissionsSeeder::class,
             CustomerSeeder::class,
             AddressSeeder::class,
             CustomerContactSeeder::class,

@@ -19,6 +19,8 @@ use App\Http\Controllers\CustomerSubscriptionController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\ProductSerialController;
 use App\Http\Controllers\ReceivedInvoiceSerialController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -203,9 +205,13 @@ Route::middleware('auth')->group(function () {
     Route::post('company/addresses/{address}/default', [CompanySettingController::class, 'setDefaultAddress'])->name('company.addresses.default');
 
     // Profilo utente
-    Route::get('profile', function () {
-        return view('profile');
-    })->name('profile');
+    Route::get('profile', [ProfileController::class, 'show'])->name('profile');
+    Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    // Gestione utenti (solo admin)
+    Route::resource('users', UserController::class)
+        ->except(['show'])
+        ->middleware('role:admin');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
