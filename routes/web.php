@@ -192,9 +192,9 @@ Route::middleware('auth')->group(function () {
     });
 
     // Company Settings (Dati Aziendali)
-    Route::get('company', [CompanySettingController::class, 'index'])->name('company.index');
-    Route::get('company/edit', [CompanySettingController::class, 'edit'])->name('company.edit');
-    Route::put('company', [CompanySettingController::class, 'update'])->name('company.update');
+    Route::get('company', [CompanySettingController::class, 'index'])->name('company.index')->middleware('role:admin');
+    Route::get('company/edit', [CompanySettingController::class, 'edit'])->name('company.edit')->middleware('role:admin');
+    Route::put('company', [CompanySettingController::class, 'update'])->name('company.update')->middleware('role:admin');
 
     // Company Addresses
     Route::get('company/addresses/create', [CompanySettingController::class, 'createAddress'])->name('company.addresses.create');
@@ -215,10 +215,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    Route::get('statistiche', [StatisticsController::class, 'index'])->name('statistics.index');
+    Route::get('statistiche', [StatisticsController::class, 'index'])->name('statistics.index')->middleware('role:admin');
 
-    Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit.index');
-    Route::get('audit-logs/detailed', [AuditLogController::class, 'detailed'])->name('audit.detailed');
-    Route::delete('audit-logs', [AuditLogController::class, 'destroyAll'])->name('audit.destroy_all');
+    Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit.index')->middleware('role:admin');
+    Route::get('audit-logs/detailed', [AuditLogController::class, 'detailed'])->name('audit.detailed')->middleware('role:admin');
+    Route::delete('audit-logs', [AuditLogController::class, 'destroyAll'])->name('audit.destroy_all')->middleware('role:admin');
 });
 

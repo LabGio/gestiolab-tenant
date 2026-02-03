@@ -24,7 +24,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // Convenience for local/dev: ensure at least one admin.
         if (!app()->environment('production')) {
             if (User::role('admin')->count() === 0) {
-                $candidate = User::where('email', 'test@example.com')->first() ?? User::query()->orderBy('id')->first();
+                $candidate = User::where('email', 'admin@example.com')->first() ?? User::query()->orderBy('id')->first();
                 if ($candidate) {
                     $candidate->assignRole($adminRole);
                 }

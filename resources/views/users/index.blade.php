@@ -3,7 +3,7 @@
 @section('content')
 <div class="container">
     <div class="d-flex align-items-center justify-content-between mb-3">
-        <h3 class="mb-0">Utenti</h3>
+        <h1><i class="bi bi-people"></i> Utenti</h1>
         <a href="{{ route('users.create') }}" class="btn btn-primary">Nuovo utente</a>
     </div>
 

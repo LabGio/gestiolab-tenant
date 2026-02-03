@@ -3,7 +3,7 @@
 @section('content')
 <div class="container">
     <div class="d-flex align-items-center justify-content-between mb-4">
-        <h1 class="mb-0">Statistiche</h1>
+        <h1><i class="bi bi-bar-chart"></i> Statistiche</h1>
     </div>
 @php
         $status_it = [

@@ -37,7 +37,7 @@
                         @forelse($logs as $log)
                             <tr>
                                 <td class="text-nowrap">
-                                    {{ optional($log->created_at)->format('Y-m-d H:i:s') ?? $log->created_at }}
+                                    {{ optional($log->created_at)->format('d/m/Y H:i:s') ?? $log->created_at }}
                                 </td>
                                 <td class="text-nowrap">
                                     <span class="badge text-bg-secondary">{{ $log->level }}</span>
