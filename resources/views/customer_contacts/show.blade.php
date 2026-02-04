@@ -6,10 +6,13 @@
     <div class="card">
         <div class="card-body">
             <p><strong>Cliente:</strong> {{ optional($contact->customer)->company_name ?? $contact->customer_id }}</p>
+            <p><strong>Tipo contatto:</strong> {{ $contact->contact_type }}</p>
             <p><strong>Nome:</strong> {{ $contact->first_name }} {{ $contact->last_name }}</p>
             <p><strong>Email:</strong> {{ $contact->email }}</p>
             <p><strong>Telefono:</strong> {{ $contact->phone }}</p>
+            <p><strong>Cellulare:</strong> {{ $contact->mobile }}</p>
             <p><strong>Ruolo:</strong> {{ $contact->position }}</p>
+            <p><strong>Predefinito:</strong> {{ $contact->is_default ? 'Sì' : 'No' }}</p>
             <p><strong>Note:</strong> {{ $contact->notes }}</p>
         </div>
     </div>

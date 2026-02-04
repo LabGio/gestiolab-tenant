@@ -35,7 +35,7 @@ class CustomerContactController extends Controller
             'email' => 'nullable|email|max:100',
             'phone' => 'nullable|string|max:20',
             'mobile' => 'nullable|string|max:20',
-            'position' => 'nullable|string|max:50',
+            'position' => 'nullable|string|max:200',
             'is_default' => 'nullable|boolean',
             'notes' => 'nullable|string',
         ]);
@@ -70,7 +70,7 @@ class CustomerContactController extends Controller
             'email' => 'nullable|email|max:100',
             'phone' => 'nullable|string|max:20',
             'mobile' => 'nullable|string|max:20',
-            'position' => 'nullable|string|max:50',
+            'position' => 'nullable|string|max:200',
             'is_default' => 'nullable|boolean',
             'notes' => 'nullable|string',
         ]);

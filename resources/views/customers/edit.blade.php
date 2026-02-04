@@ -119,7 +119,19 @@
                 @foreach($customer->contacts as $c)
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <div>
-                            <strong>{{ $c->first_name }} {{ $c->last_name }}</strong> — {{ $c->position }} — {{ $c->email }}
+                            <strong>{{ $c->first_name }} {{ $c->last_name }}</strong>
+                            — {{ $c->position }}
+                            — {{ $c->email }}
+                            @if($c->phone)
+                                — Tel: {{ $c->phone }}
+                            @endif
+                            @if($c->mobile)
+                                — Cell: {{ $c->mobile }}
+                            @endif
+                            — {{ $c->contact_type }}
+                            @if($c->is_default)
+                                — <span class="badge bg-success">Predefinito</span>
+                            @endif
                         </div>
                         <div>
                             <a href="{{ route('customer_contacts.edit', $c) }}" class="btn btn-sm btn-warning">Modifica</a>
