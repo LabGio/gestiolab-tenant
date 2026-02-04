@@ -8,7 +8,7 @@
         @page { margin: 135px 25px 125px 25px; }
 
         body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; font-size: 12px; color: #333; }
-        .header { text-align: center; margin-bottom: 10px; }
+        .header { text-align: left; margin-bottom: 8px; }
         .company { font-size: 16px; font-weight: 700; }
         .meta { margin-bottom: 10px; }
         .logo { margin-bottom: 10px; }
@@ -18,6 +18,19 @@
         th { background: #f5f5f5; }
         .right { text-align: right; }
         .total-row td { border-top: 2px solid #333; font-weight: 700; }
+
+        .header-layout { width: 100%; border-collapse: collapse; margin: 0 0 8px 0; table-layout: fixed; }
+        .header-layout td { border: none; padding: 0; vertical-align: top; }
+        .doc-meta { text-align: right; }
+        .doc-meta .title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+        .doc-meta .row { margin-top: 2px; }
+
+        .boxes { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
+        .boxes td { border: none; padding: 0; vertical-align: top; }
+        .box { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
+        .box th, .box td { border: 1px solid #ddd; padding: 6px; vertical-align: top; }
+        .box th { background: #f5f5f5; font-weight: 700; }
+        .muted { font-size: 10px; color: #555; }
 
         .meta-table { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
         .meta-table td { border: none; padding: 0; }
@@ -67,42 +80,125 @@
     @endphp
 
     <div class="page-header">
-        <div class="header">
-            @if($logoSrc)
-                <div class="logo">
-                    <img src="{{ $logoSrc }}" alt="Logo Azienda">
-                </div>
-            @endif
-                <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
-                <div>
-                    @if(!empty($company['address']) || !empty($company['tax_info']))
-                        {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
-                    @else
-                        Via Esempio 1 — CAP Città — P.IVA 0000000000
-                    @endif
-                </div>
-                @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
-                <div>
-                    @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
-                    @if(!empty($company['rea_info']) && (!empty($company['phone']) || !empty($company['email']) || !empty($company['website']))) — @endif
-                    @if(!empty($company['phone']))Tel: {{ $company['phone'] }}@endif
-                    @if(!empty($company['phone']) && (!empty($company['email']) || !empty($company['website']))) — @endif
-                    @if(!empty($company['email'])){{ $company['email'] }}@endif
-                    @if(!empty($company['email']) && !empty($company['website'])) — @endif
-                    @if(!empty($company['website'])){{ $company['website'] }}@endif
-                </div>
-                @endif
-        </div>
+        <table class="header-layout">
+            <tr>
+                <td style="width: 62%;">
+                    <div class="header">
+                        @if($logoSrc)
+                            <div class="logo">
+                                <img src="{{ $logoSrc }}" alt="Logo Azienda">
+                            </div>
+                        @endif
+                        <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
+                        <div>
+                            @if(!empty($company['address']) || !empty($company['tax_info']))
+                                {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
+                            @else
+                                Via Esempio 1 — CAP Città — P.IVA 0000000000
+                            @endif
+                        </div>
+                        @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
+                        <div>
+                            @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
+                            @if(!empty($company['rea_info']) && (!empty($company['phone']) || !empty($company['email']) || !empty($company['website']))) — @endif
+                            @if(!empty($company['phone']))Tel: {{ $company['phone'] }}@endif
+                            @if(!empty($company['phone']) && (!empty($company['email']) || !empty($company['website']))) — @endif
+                            @if(!empty($company['email'])){{ $company['email'] }}@endif
+                            @if(!empty($company['email']) && !empty($company['website'])) — @endif
+                            @if(!empty($company['website'])){{ $company['website'] }}@endif
+                        </div>
+                        @endif
+                    </div>
+                </td>
+                <td style="width: 38%;" class="doc-meta">
+                    <div class="title">Fattura</div>
+                    <div class="row"><strong>Numero:</strong> {{ $invoice->invoice_number ?? $invoice->id }}</div>
+                    <div class="row"><strong>Data:</strong> {{ $invoice->invoice_date ? $invoice->invoice_date->format('d/m/Y') : '' }}</div>
+                </td>
+            </tr>
+        </table>
+    </div>
 
-        <div class="meta">
-            <table class="meta-table">
-                <tr>
-                    <td style="width: 34%;"><strong>Fattura:</strong> {{ $invoice->invoice_number ?? $invoice->id }}</td>
-                    <td style="width: 46%;"><strong>Cliente:</strong> {{ optional($invoice->customer)->company_name }}</td>
-                    <td style="width: 20%;" class="right"><strong>Data:</strong> {{ $invoice->invoice_date ? $invoice->invoice_date->format('d/m/Y') : '' }}</td>
-                </tr>
-            </table>
-        </div>
+    @php
+        $ship = $invoice->shippingAddress ?? null;
+        $shipRecipient = $ship && !empty($ship->recipient_name) ? trim((string) $ship->recipient_name) : null;
+        $shipStreet = $ship ? trim(($ship->street ?? '') . (empty($ship->street_number) ? '' : ' ' . $ship->street_number)) : null;
+        $shipCity = $ship ? trim(($ship->zip_code ?? '') . ' ' . ($ship->city ?? '')) : null;
+        if ($ship && !empty($ship->province)) {
+            $shipCity = trim(($shipCity ?? '') . ' (' . strtoupper((string) $ship->province) . ')');
+        }
+        $shipLine = $ship ? implode(' — ', array_values(array_filter([
+            $shipStreet,
+            $ship->additional_info ? (string) $ship->additional_info : null,
+            $shipCity,
+        ], fn($v) => $v !== null && trim((string)$v) !== ''))) : null;
+
+        $cust = $invoice->customer ?? null;
+        $custAddr = null;
+        if ($cust) {
+            $addrs = $cust->relationLoaded('addresses') ? $cust->addresses : $cust->addresses()->get();
+            $custAddr = $addrs->first(fn($a) => (bool) $a->is_default && $a->address_type === 'BILLING')
+                ?? $addrs->first(fn($a) => (bool) $a->is_default)
+                ?? $addrs->firstWhere('address_type', 'BILLING')
+                ?? $addrs->firstWhere('address_type', 'LEGAL')
+                ?? $addrs->first();
+        }
+
+        $custStreet = $custAddr ? trim(($custAddr->street ?? '') . (empty($custAddr->street_number) ? '' : ' ' . $custAddr->street_number)) : null;
+        $custCity = $custAddr ? trim(($custAddr->zip_code ?? '') . ' ' . ($custAddr->city ?? '')) : null;
+        if ($custAddr && !empty($custAddr->province)) {
+            $custCity = trim(($custCity ?? '') . ' (' . strtoupper((string) $custAddr->province) . ')');
+        }
+        $custLine = $custAddr ? implode(' — ', array_values(array_filter([
+            $custStreet,
+            $custAddr->additional_info ? (string) $custAddr->additional_info : null,
+            $custCity,
+        ], fn($v) => $v !== null && trim((string)$v) !== ''))) : null;
+
+        $custTax = [];
+        if (!empty($cust?->vat_number)) { $custTax[] = 'P.IVA ' . $cust->vat_number; }
+        if (!empty($cust?->tax_code)) { $custTax[] = 'C.F. ' . $cust->tax_code; }
+        $custTaxLine = implode(' — ', $custTax);
+    @endphp
+
+    <div class="meta">
+        <table class="boxes">
+            <tr>
+                <td style="width: 50%; padding-right: 6px;">
+                    <table class="box">
+                        <tr>
+                            <th>Dati cliente</th>
+                        </tr>
+                        <tr>
+                            <td>
+                                <div><strong>{{ $cust?->company_name ?: '-' }}</strong></div>
+                                @if(!empty($custTaxLine))
+                                    <div class="muted">{{ $custTaxLine }}</div>
+                                @endif
+                                <div style="margin-top:4px;">{{ $custLine ?: '-' }}</div>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td style="width: 50%; padding-left: 6px;">
+                    <table class="box">
+                        <tr>
+                            <th>Indirizzo di spedizione</th>
+                        </tr>
+                        <tr>
+                            <td>
+                                @if(!empty($shipRecipient))
+                                    <div><strong>{{ $shipRecipient }}</strong></div>
+                                    <div style="margin-top:4px;">{{ $shipLine ?: '-' }}</div>
+                                @else
+                                    {{ $shipLine ?: '-' }}
+                                @endif
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
     </div>
 
     <div class="page-footer">

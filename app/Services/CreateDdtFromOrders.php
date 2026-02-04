@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Address;
 use App\Models\Ddt;
 use App\Models\Order;
 use Illuminate\Support\Collection;
@@ -57,8 +58,17 @@ class CreateDdtFromOrders
                 ->pluck('shipped', 'order_item_id')
                 ->toArray();
 
+            $customerId = (int) $customerIds->first();
+            $defaultShippingAddressId = Address::query()
+                ->where('customer_id', $customerId)
+                ->where('address_type', 'SHIPPING')
+                ->orderByDesc('is_default')
+                ->orderBy('address_id')
+                ->value('address_id');
+
             $ddt = Ddt::create([
-                'customer_id' => (int) $customerIds->first(),
+                'customer_id' => $customerId,
+                'shipping_address_id' => $defaultShippingAddressId,
                 // Multi-order DDT: keep order_id null
                 'order_id' => null,
                 'ddt_date' => now(),

@@ -10,6 +10,7 @@
                 <th>ID</th>
                 <th>Cliente</th>
                 <th>Tipo</th>
+                <th>Destinatario</th>
                 <th>Via</th>
                 <th>Città</th>
                 <th>Azioni</th>
@@ -21,6 +22,7 @@
                 <td>{{ $address->address_id }}</td>
                 <td>{{ optional($address->customer)->company_name ?? $address->customer_id }}</td>
                 <td>{{ $address->address_type }}</td>
+                <td>{{ $address->recipient_name ?: '-' }}</td>
                 <td>{{ $address->street }} {{ $address->street_number }}</td>
                 <td>
                     {{ $address->city }}

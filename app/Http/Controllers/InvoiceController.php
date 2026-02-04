@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Invoice;
 use App\Models\Customer;
+use App\Models\Address;
 use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\CreateInvoiceFromDdts;
@@ -12,6 +13,7 @@ use App\Models\Ddt;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class InvoiceController extends Controller
 {
@@ -171,10 +173,54 @@ class InvoiceController extends Controller
 		return view('invoices.create2', compact('customers', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
 	}
 
+	public function customerShippingAddresses(Request $request)
+	{
+		$data = $request->validate([
+			'customer_name' => 'required|string|max:255|exists:customers,company_name',
+		]);
+
+		$customer = Customer::where('company_name', $data['customer_name'])->firstOrFail();
+
+		$addresses = Address::query()
+			->where('customer_id', $customer->id)
+			->where('address_type', 'SHIPPING')
+			->orderByDesc('is_default')
+			->orderBy('address_id')
+			->get();
+
+		$formatted = $addresses->map(function (Address $a) {
+			$street = trim(($a->street ?? '') . (empty($a->street_number) ? '' : ' ' . $a->street_number));
+			$cityLine = trim(($a->zip_code ?? '') . ' ' . ($a->city ?? ''));
+			if (!empty($a->province)) {
+				$cityLine = trim($cityLine . ' (' . strtoupper((string) $a->province) . ')');
+			}
+
+			$parts = array_values(array_filter([
+				$a->recipient_name ? (string) $a->recipient_name : null,
+				$street,
+				$a->additional_info ? (string) $a->additional_info : null,
+				$cityLine,
+				(!empty($a->country_code) && strtoupper((string) $a->country_code) !== 'IT') ? strtoupper((string) $a->country_code) : null,
+			], fn ($v) => $v !== null && trim((string) $v) !== ''));
+
+			return [
+				'id' => (int) $a->address_id,
+				'label' => implode(' — ', $parts),
+				'is_default' => (bool) $a->is_default,
+			];
+		})->values();
+
+		return response()->json([
+			'customer_id' => (int) $customer->id,
+			'addresses' => $formatted,
+		]);
+	}
+
 	public function store(Request $request)
 	{
 		$request->validate([
 			'customer_name' => 'required|string|max:255|exists:customers,company_name',
+			'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
 			'invoice_date' => 'required|date',
 			'total' => 'required|numeric|min:0',
 			'status' => 'required|string|max:255',
@@ -191,8 +237,26 @@ class InvoiceController extends Controller
 
 		$customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
+		$shippingAddressId = $request->filled('shipping_address_id')
+			? (int) $request->input('shipping_address_id')
+			: null;
+
+		if (!is_null($shippingAddressId)) {
+			$ok = Address::query()
+				->where('address_id', $shippingAddressId)
+				->where('customer_id', $customer->id)
+				->where('address_type', 'SHIPPING')
+				->exists();
+			if (!$ok) {
+				throw ValidationException::withMessages([
+					'shipping_address_id' => 'Indirizzo di spedizione non valido per il cliente selezionato.',
+				]);
+			}
+		}
+
 		$invoice = Invoice::create([
 			'customer_id' => $customer->id,
+			'shipping_address_id' => $shippingAddressId,
 			'invoice_date' => $request->invoice_date,
 			'total' => $request->total,
 			'status' => $request->status,
@@ -234,7 +298,7 @@ class InvoiceController extends Controller
 
 	public function show(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product', 'order', 'ddts')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'order', 'ddts')->findOrFail($id);
 		return view('invoices.show', compact('invoice'));
 	}
 
@@ -315,6 +379,7 @@ class InvoiceController extends Controller
 	{
 		$request->validate([
 			'customer_name' => 'required|string|max:255|exists:customers,company_name',
+			'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
 			'invoice_date' => 'required|date',
 			'total' => 'required|numeric|min:0',
 			'status' => 'required|string|max:255',
@@ -331,9 +396,27 @@ class InvoiceController extends Controller
 
 		$customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
+		$shippingAddressId = $request->filled('shipping_address_id')
+			? (int) $request->input('shipping_address_id')
+			: null;
+
+		if (!is_null($shippingAddressId)) {
+			$ok = Address::query()
+				->where('address_id', $shippingAddressId)
+				->where('customer_id', $customer->id)
+				->where('address_type', 'SHIPPING')
+				->exists();
+			if (!$ok) {
+				throw ValidationException::withMessages([
+					'shipping_address_id' => 'Indirizzo di spedizione non valido per il cliente selezionato.',
+				]);
+			}
+		}
+
 		$invoice = Invoice::findOrFail($id);
 		$invoice->update([
 			'customer_id' => $customer->id,
+			'shipping_address_id' => $shippingAddressId,
 			'invoice_date' => $request->invoice_date,
 			'total' => $request->total,
 			'status' => $request->status,
@@ -385,7 +468,7 @@ class InvoiceController extends Controller
 
 	public function pdf(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product')->findOrFail($id);
 
 		$companyData = $this->companyService->getCompanyDataForPdf();
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Ddt;
+use App\Models\Address;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
@@ -11,6 +12,7 @@ use App\Services\CreateDdtFromOrders;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class DdtController extends Controller
 {
@@ -123,10 +125,54 @@ class DdtController extends Controller
         return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs'));
     }
 
+    public function customerShippingAddresses(Request $request)
+    {
+        $data = $request->validate([
+            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+        ]);
+
+        $customer = Customer::where('company_name', $data['customer_name'])->firstOrFail();
+
+        $addresses = Address::query()
+            ->where('customer_id', $customer->id)
+            ->where('address_type', 'SHIPPING')
+            ->orderByDesc('is_default')
+            ->orderBy('address_id')
+            ->get();
+
+        $formatted = $addresses->map(function (Address $a) {
+            $street = trim(($a->street ?? '') . (empty($a->street_number) ? '' : ' ' . $a->street_number));
+            $cityLine = trim(($a->zip_code ?? '') . ' ' . ($a->city ?? ''));
+            if (!empty($a->province)) {
+                $cityLine = trim($cityLine . ' (' . strtoupper((string) $a->province) . ')');
+            }
+
+            $parts = array_values(array_filter([
+                $a->recipient_name ? (string) $a->recipient_name : null,
+                $street,
+                $a->additional_info ? (string) $a->additional_info : null,
+                $cityLine,
+                (!empty($a->country_code) && strtoupper((string) $a->country_code) !== 'IT') ? strtoupper((string) $a->country_code) : null,
+            ], fn ($v) => $v !== null && trim((string) $v) !== ''));
+
+            return [
+                'id' => (int) $a->address_id,
+                'label' => implode(' — ', $parts),
+                'is_default' => (bool) $a->is_default,
+            ];
+        })->values();
+
+        return response()->json([
+            'customer_id' => (int) $customer->id,
+            'addresses' => $formatted,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $request->validate([
             'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
@@ -143,8 +189,24 @@ class DdtController extends Controller
 
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
+        $shippingAddressId = $request->filled('shipping_address_id') ? (int) $request->shipping_address_id : null;
+        if ($shippingAddressId) {
+            $valid = Address::query()
+                ->where('address_id', $shippingAddressId)
+                ->where('customer_id', $customer->id)
+                ->where('address_type', 'SHIPPING')
+                ->exists();
+
+            if (!$valid) {
+                throw ValidationException::withMessages([
+                    'shipping_address_id' => 'Indirizzo di spedizione non valido per il cliente selezionato.',
+                ]);
+            }
+        }
+
         $ddt = Ddt::create([
             'customer_id' => $customer->id,
+            'shipping_address_id' => $shippingAddressId,
             'ddt_date' => $request->ddt_date,
             'total' => $request->total,
             'status' => $request->status,
@@ -189,7 +251,7 @@ class DdtController extends Controller
 
     public function show(string $id)
     {
-		$ddt = Ddt::with('customer', 'items.product', 'items.orderItem.order', 'order', 'invoice')->findOrFail($id);
+		$ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.orderItem.order', 'order', 'invoice')->findOrFail($id);
         return view('ddts.show', compact('ddt'));
     }
 
@@ -249,6 +311,7 @@ class DdtController extends Controller
     {
         $request->validate([
             'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
@@ -265,9 +328,25 @@ class DdtController extends Controller
 
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
+        $shippingAddressId = $request->filled('shipping_address_id') ? (int) $request->shipping_address_id : null;
+        if ($shippingAddressId) {
+            $valid = Address::query()
+                ->where('address_id', $shippingAddressId)
+                ->where('customer_id', $customer->id)
+                ->where('address_type', 'SHIPPING')
+                ->exists();
+
+            if (!$valid) {
+                throw ValidationException::withMessages([
+                    'shipping_address_id' => 'Indirizzo di spedizione non valido per il cliente selezionato.',
+                ]);
+            }
+        }
+
         $ddt = Ddt::findOrFail($id);
         $ddt->update([
             'customer_id' => $customer->id,
+            'shipping_address_id' => $shippingAddressId,
             'ddt_date' => $request->ddt_date,
             'total' => $request->total,
             'status' => $request->status,
@@ -310,7 +389,7 @@ class DdtController extends Controller
 
     public function pdf(string $id)
     {
-        $ddt = Ddt::with('customer', 'items')->findOrFail($id);
+        $ddt = Ddt::with('customer', 'shippingAddress', 'items')->findOrFail($id);
 
         $companyData = $this->companyService->getCompanyDataForPdf();
 

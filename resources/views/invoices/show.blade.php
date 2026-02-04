@@ -15,6 +15,20 @@
             <h5 class="card-title">Fattura {{ $invoice->invoice_number ? $invoice->invoice_number : $invoice->id }}</h5>
             <p class="card-text"><strong>Numero Fattura:</strong> {{ $invoice->invoice_number }}</p>
             <p class="card-text"><strong>Cliente:</strong> {{ optional($invoice->customer)->company_name }}</p>
+            @php
+                $ship = $invoice->shippingAddress ?? null;
+                $shipStreet = $ship ? trim(($ship->street ?? '') . (empty($ship->street_number) ? '' : ' ' . $ship->street_number)) : null;
+                $shipCity = $ship ? trim(($ship->zip_code ?? '') . ' ' . ($ship->city ?? '')) : null;
+                if ($ship && !empty($ship->province)) {
+                    $shipCity = trim(($shipCity ?? '') . ' (' . strtoupper((string) $ship->province) . ')');
+                }
+                $shipLine = $ship ? implode(' — ', array_values(array_filter([
+                    $shipStreet,
+                    $ship->additional_info ? (string) $ship->additional_info : null,
+                    $shipCity,
+                ], fn($v) => $v !== null && trim((string)$v) !== ''))) : null;
+            @endphp
+            <p class="card-text"><strong>Indirizzo spedizione:</strong> {{ $shipLine ?: '-' }}</p>
             <p class="card-text"><strong>Data:</strong> {{ $invoice->invoice_date ? $invoice->invoice_date->format('d/m/Y') : '' }}</p>
             <p class="card-text"><strong>Totale:</strong>
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($invoice->total, 2, ',', '.') }}</span>

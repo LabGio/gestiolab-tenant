@@ -30,6 +30,10 @@
             </select>
         </div>
         <div class="form-group">
+            <label for="recipient_name">Destinatario (Nome/Cognome o Azienda)</label>
+            <input type="text" class="form-control" id="recipient_name" name="recipient_name" value="{{ old('recipient_name', $address->recipient_name) }}" maxlength="120">
+        </div>
+        <div class="form-group">
             <label for="country_code">Stato</label>
             <select name="country_code" id="country_code" class="form-select">
                 @foreach($countries as $country)

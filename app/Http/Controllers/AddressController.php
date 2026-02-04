@@ -31,6 +31,7 @@ class AddressController extends Controller
         $data = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
+            'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',
             'street_number' => 'nullable|string|max:10',
             'additional_info' => 'nullable|string|max:100',
@@ -68,6 +69,7 @@ class AddressController extends Controller
         $data = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
+            'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',
             'street_number' => 'nullable|string|max:10',
             'additional_info' => 'nullable|string|max:100',

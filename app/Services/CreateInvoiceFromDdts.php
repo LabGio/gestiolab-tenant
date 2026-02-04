@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Ddt;
 use App\Models\Invoice;
+use App\Models\Address;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +45,22 @@ class CreateInvoiceFromDdts
             $orderIds = $collection->pluck('order_id')->filter()->unique()->values();
             $orderId = $orderIds->count() === 1 ? (int) $orderIds->first() : null;
 
+            $customerId = (int) $customerIds->first();
+
+            $shippingIds = $collection->pluck('shipping_address_id')->filter()->unique()->values();
+            $shippingAddressId = null;
+            if ($shippingIds->count() === 1) {
+                $shippingAddressId = (int) $shippingIds->first();
+            } elseif ($shippingIds->count() === 0) {
+                $shippingAddressId = Address::query()
+                    ->where('customer_id', $customerId)
+                    ->where('address_type', 'SHIPPING')
+                    ->orderByDesc('is_default')
+                    ->orderBy('address_id')
+                    ->value('address_id');
+                $shippingAddressId = $shippingAddressId ? (int) $shippingAddressId : null;
+            }
+
             if ($orderId) {
                 $existing = Invoice::where('order_id', $orderId)->first();
                 if ($existing) {
@@ -54,7 +71,8 @@ class CreateInvoiceFromDdts
             }
 
             $invoice = Invoice::create([
-                'customer_id' => (int) $customerIds->first(),
+                'customer_id' => $customerId,
+                'shipping_address_id' => $shippingAddressId,
                 'order_id' => $orderId,
                 'invoice_date' => now(),
                 'status' => 'draft',

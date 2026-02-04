@@ -15,6 +15,22 @@
             <h5 class="card-title">DDT {{ $ddt->ddt_number ? $ddt->ddt_number : $ddt->id }}</h5>
             <p class="card-text"><strong>Numero DDT:</strong> {{ $ddt->ddt_number }}</p>
             <p class="card-text"><strong>Cliente:</strong> {{ optional($ddt->customer)->company_name }}</p>
+            @php
+                $ship = $ddt->shippingAddress ?? null;
+                $shipRecipient = $ship && !empty($ship->recipient_name) ? trim((string) $ship->recipient_name) : null;
+                $shipStreet = $ship ? trim(($ship->street ?? '') . (empty($ship->street_number) ? '' : ' ' . $ship->street_number)) : null;
+                $shipCity = $ship ? trim(($ship->zip_code ?? '') . ' ' . ($ship->city ?? '')) : null;
+                if ($ship && !empty($ship->province)) {
+                    $shipCity = trim(($shipCity ?? '') . ' (' . strtoupper((string) $ship->province) . ')');
+                }
+                $shipLine = $ship ? implode(' — ', array_values(array_filter([
+                    $shipRecipient,
+                    $shipStreet,
+                    $ship->additional_info ? (string) $ship->additional_info : null,
+                    $shipCity,
+                ], fn($v) => $v !== null && trim((string)$v) !== ''))) : null;
+            @endphp
+            <p class="card-text"><strong>Indirizzo spedizione:</strong> {{ $shipLine ?: '-' }}</p>
             <p class="card-text"><strong>Data:</strong> {{ $ddt->ddt_date ? $ddt->ddt_date->format('d/m/Y') : '' }}</p>
             <p class="card-text"><strong>Totale:</strong>
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($ddt->total, 2, ',', '.') }}</span>

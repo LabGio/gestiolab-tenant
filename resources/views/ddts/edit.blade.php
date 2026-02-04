@@ -54,6 +54,15 @@
             </div>
         </div>
 
+        <div class="row g-3 mt-1">
+            <div class="col-md-6">
+                <label for="shipping_address_id">Indirizzo di spedizione</label>
+                <select id="shipping_address_id" name="shipping_address_id" class="form-control" disabled>
+                    <option value="">Caricamento indirizzi...</option>
+                </select>
+            </div>
+        </div>
+
         <div class="form-group">
             <div>
                 <div class="d-flex justify-content-end align-items-baseline gap-3 flex-wrap" aria-live="polite">

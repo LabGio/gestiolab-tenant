@@ -4,6 +4,11 @@
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
 
+    // Shipping address select (loaded dynamically when customer changes)
+    const customerSelectEl = document.getElementById('customer_name');
+    const shippingSelectEl = document.getElementById('shipping_address_id');
+    let lastShippingFetchToken = 0;
+
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
     // and moving focus there (instead of allowing duplicates).
     const MERGE_DUPLICATE_PRODUCTS = true;
@@ -16,6 +21,117 @@
         const v = value != null ? String(value) : '';
         if (typeof CSS !== 'undefined' && CSS && typeof CSS.escape === 'function') return CSS.escape(v);
         return v.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+    }
+
+    function setShippingSelectState({ disabled, options, value } = {}) {
+        if (!shippingSelectEl) return;
+        if (Array.isArray(options)) {
+            shippingSelectEl.innerHTML = '';
+            options.forEach(o => {
+                const opt = document.createElement('option');
+                opt.value = o.value != null ? String(o.value) : '';
+                opt.textContent = o.label != null ? String(o.label) : '';
+                shippingSelectEl.appendChild(opt);
+            });
+        }
+        if (value !== undefined && value !== null) {
+            shippingSelectEl.value = String(value);
+        }
+        if (disabled !== undefined) {
+            shippingSelectEl.disabled = !!disabled;
+        }
+    }
+
+    async function loadShippingAddressesForCustomerName(customerName) {
+        if (!DATA.customerShippingAddressesUrl) {
+            throw new Error('URL indirizzi di spedizione non configurato.');
+        }
+
+        const url = new URL(DATA.customerShippingAddressesUrl, window.location.origin);
+        url.searchParams.set('customer_name', customerName);
+
+        const res = await fetch(url.toString(), {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) {
+            const msg = (payload && payload.message) ? payload.message : 'Errore durante il caricamento indirizzi.';
+            throw new Error(msg);
+        }
+
+        return payload;
+    }
+
+    async function refreshShippingAddressSelect(customerName, preferredSelectedId) {
+        if (!shippingSelectEl) return;
+
+        const name = (customerName != null ? String(customerName) : '').trim();
+        if (!name) {
+            setShippingSelectState({
+                disabled: true,
+                options: [{ value: '', label: '-- Seleziona prima un cliente --' }],
+                value: ''
+            });
+            return;
+        }
+
+        const token = ++lastShippingFetchToken;
+        setShippingSelectState({
+            disabled: true,
+            options: [{ value: '', label: 'Caricamento indirizzi...' }],
+            value: ''
+        });
+
+        try {
+            const payload = await loadShippingAddressesForCustomerName(name);
+            if (token !== lastShippingFetchToken) return;
+
+            const addresses = (payload && Array.isArray(payload.addresses)) ? payload.addresses : [];
+            if (!addresses.length) {
+                setShippingSelectState({
+                    disabled: true,
+                    options: [{ value: '', label: 'Nessun indirizzo di spedizione per questo cliente.' }],
+                    value: ''
+                });
+                return;
+            }
+
+            const opts = [{ value: '', label: '-- Seleziona un indirizzo di spedizione --' }];
+            addresses.forEach(a => {
+                const label = a && a.label ? String(a.label) : 'Indirizzo';
+                opts.push({ value: a && a.id != null ? String(a.id) : '', label });
+            });
+
+            setShippingSelectState({ disabled: false, options: opts, value: '' });
+
+            const preferred = preferredSelectedId != null && String(preferredSelectedId).trim() !== ''
+                ? String(preferredSelectedId)
+                : (DATA.selectedShippingAddressId != null ? String(DATA.selectedShippingAddressId) : '');
+
+            if (preferred && addresses.some(a => String(a.id) === preferred)) {
+                shippingSelectEl.value = preferred;
+                return;
+            }
+
+            const def = addresses.find(a => a && a.is_default);
+            if (def && def.id != null) {
+                shippingSelectEl.value = String(def.id);
+            }
+        } catch (e) {
+            if (token !== lastShippingFetchToken) return;
+            setShippingSelectState({
+                disabled: true,
+                options: [{ value: '', label: 'Errore caricamento indirizzi.' }],
+                value: ''
+            });
+            // eslint-disable-next-line no-console
+            console.error(e);
+        }
     }
 
     function ensureActionToastEls() {
@@ -643,6 +759,17 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+        if (customerSelectEl && shippingSelectEl) {
+            const initialName = (customerSelectEl.value || DATA.initialCustomerName || '').trim();
+            refreshShippingAddressSelect(initialName, DATA.selectedShippingAddressId || null);
+
+            customerSelectEl.addEventListener('change', function() {
+                DATA.selectedShippingAddressId = '';
+                const selectedName = (customerSelectEl.value || '').trim();
+                refreshShippingAddressSelect(selectedName, null);
+            });
+        }
+
         if (typeof flatpickr === 'function') {
             flatpickr('#invoice_date', {
                 altInput: true,

@@ -137,6 +137,7 @@ Route::middleware('auth')->group(function () {
     Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf');
 
     // DDT (Documenti di Trasporto)
+    Route::get('ddts/customer-shipping-addresses', [DdtController::class, 'customerShippingAddresses'])->name('ddts.customer_shipping_addresses');
     Route::resource('ddts', DdtController::class);
     Route::post('ddts/from-orders', [DdtController::class, 'storeFromOrders'])->name('ddts.from_orders');
     Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
@@ -144,6 +145,7 @@ Route::middleware('auth')->group(function () {
     // Fatture (Invoices)
     // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by invoices.show
     Route::get('invoices/create2', [\App\Http\Controllers\InvoiceController::class, 'create2'])->name('invoices.create2');
+    Route::get('invoices/customer-shipping-addresses', [\App\Http\Controllers\InvoiceController::class, 'customerShippingAddresses'])->name('invoices.customer_shipping_addresses');
     Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
     Route::post('invoices/from-ddts', [\App\Http\Controllers\InvoiceController::class, 'storeFromDdts'])->name('invoices.from_ddts');
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');

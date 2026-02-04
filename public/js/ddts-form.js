@@ -120,6 +120,106 @@
 
     rebuildProductIndex();
 
+    // Customer -> Shipping address select
+    let preferredShippingAddressId = (DATA.selectedShippingAddressId != null ? String(DATA.selectedShippingAddressId) : '').trim();
+
+    function setShippingAddressSelectState(selectEl, { disabled, message } = {}) {
+        if (!selectEl) return;
+        if (typeof disabled === 'boolean') selectEl.disabled = disabled;
+        if (message != null) {
+            selectEl.innerHTML = '';
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = String(message);
+            selectEl.appendChild(opt);
+        }
+    }
+
+    function buildShippingAddressOptions(selectEl, addresses) {
+        if (!selectEl) return;
+        selectEl.innerHTML = '';
+
+        const ph = document.createElement('option');
+        ph.value = '';
+        ph.textContent = '-- Seleziona indirizzo di spedizione --';
+        selectEl.appendChild(ph);
+
+        (addresses || []).forEach(a => {
+            if (!a || a.id == null) return;
+            const opt = document.createElement('option');
+            opt.value = String(a.id);
+            opt.textContent = a.label ? String(a.label) : ('Indirizzo #' + String(a.id));
+            if (a.is_default) opt.textContent += ' (predefinito)';
+            selectEl.appendChild(opt);
+        });
+    }
+
+    async function loadShippingAddressesForCustomerName(customerName) {
+        const url = DATA.customerShippingAddressesUrl;
+        if (!url) return { addresses: [] };
+
+        const u = new URL(String(url), window.location.origin);
+        u.searchParams.set('customer_name', customerName || '');
+
+        const res = await fetch(u.toString(), {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) {
+            const msg = payload && payload.message ? payload.message : 'Errore durante il caricamento degli indirizzi.';
+            throw new Error(msg);
+        }
+        return payload || { addresses: [] };
+    }
+
+    async function refreshShippingAddressSelect() {
+        const customerEl = document.getElementById('customer_name');
+        const shipEl = document.getElementById('shipping_address_id');
+        if (!shipEl) return;
+
+        const customerName = customerEl ? String(customerEl.value || '').trim() : '';
+        if (!customerName) {
+            setShippingAddressSelectState(shipEl, { disabled: true, message: '-- Seleziona prima un cliente --' });
+            return;
+        }
+
+        setShippingAddressSelectState(shipEl, { disabled: true, message: 'Caricamento indirizzi...' });
+
+        try {
+            const payload = await loadShippingAddressesForCustomerName(customerName);
+            const addresses = (payload && Array.isArray(payload.addresses)) ? payload.addresses : [];
+
+            if (!addresses.length) {
+                setShippingAddressSelectState(shipEl, { disabled: true, message: 'Nessun indirizzo di spedizione per questo cliente.' });
+                return;
+            }
+
+            buildShippingAddressOptions(shipEl, addresses);
+            shipEl.disabled = false;
+
+            // Prefer old/edit selection, otherwise default
+            const preferred = (preferredShippingAddressId || '').trim();
+            if (preferred && shipEl.querySelector(`option[value="${cssEscape(preferred)}"]`)) {
+                shipEl.value = preferred;
+                return;
+            }
+
+            const def = addresses.find(a => a && a.is_default);
+            if (def && def.id != null) {
+                shipEl.value = String(def.id);
+            }
+        } catch (err) {
+            setShippingAddressSelectState(shipEl, { disabled: true, message: 'Errore caricamento indirizzi.' });
+            // keep it quiet: DDT form has no global error box, use toast
+            showActionToast(err && err.message ? err.message : 'Errore caricamento indirizzi.');
+        }
+    }
+
     function optionLabelForProduct(p) {
         if (!p) return '';
         const parts = [];
@@ -642,6 +742,17 @@
         }
         const addBtn = document.getElementById('addItemBtn');
         if (addBtn) addBtn.addEventListener('click', () => addItemRow());
+
+        // Shipping addresses: load on initial customer + on change
+        const customerEl = document.getElementById('customer_name');
+        if (customerEl) {
+            customerEl.addEventListener('change', function() {
+                preferredShippingAddressId = '';
+                refreshShippingAddressSelect();
+            });
+        }
+        // Initial load (create/edit with preselected customer)
+        refreshShippingAddressSelect();
 
         // Init existing product selects (edit view)
         document.querySelectorAll('select.ddt-product-select').forEach(sel => {

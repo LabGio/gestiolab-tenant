@@ -18,6 +18,7 @@ class Address extends Model
         'customer_id',
         'address_type',
         'is_default',
+        'recipient_name',
         'street',
         'street_number',
         'additional_info',
