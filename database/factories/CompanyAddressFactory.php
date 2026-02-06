@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\CompanySetting;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -20,6 +21,7 @@ class CompanyAddressFactory extends Factory
         $types = ['legal', 'operational', 'warehouse', 'administrative', 'billing', 'shipping', 'other'];
 
         return [
+            'company_setting_id' => CompanySetting::factory(),
             'type' => fake()->randomElement($types),
             'label' => fake()->optional()->words(3, true),
             'address' => fake()->streetAddress(),

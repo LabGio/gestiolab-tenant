@@ -23,6 +23,26 @@ class RolesAndPermissionsSeeder extends Seeder
 
         // Convenience for local/dev: ensure at least one admin.
         if (!app()->environment('production')) {
+            $adminUser = User::updateOrCreate(
+                ['email' => 'admin@gestiolab.test'],
+                [
+                    'name' => 'Admin',
+                    'password' => 'password',
+                    'email_verified_at' => now(),
+                ]
+            );
+            $adminUser->syncRoles([$adminRole]);
+
+            $standardUser = User::updateOrCreate(
+                ['email' => 'user@gestiolab.test'],
+                [
+                    'name' => 'User',
+                    'password' => 'password',
+                    'email_verified_at' => now(),
+                ]
+            );
+            $standardUser->syncRoles([$userRole]);
+
             if (User::role('admin')->count() === 0) {
                 $candidate = User::where('email', 'admin@example.com')->first() ?? User::query()->orderBy('id')->first();
                 if ($candidate) {

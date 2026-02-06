@@ -23,11 +23,14 @@ class QuoteConversionTest extends TestCase
 
         $itemsPayload = $quote->items->map(function ($item) {
             return [
-                'product_name' => $item->product->name,
-                'quantity' => $item->quantity,
-                'price' => $item->price,
-                'subtotal' => $item->subtotal,
-                'vat_rate' => $item->vat_rate,
+                'product_id' => $item->product_id,
+                'description' => $item->description,
+                'sku' => $item->sku,
+                'barcode' => $item->barcode,
+                'quantity' => (int) $item->quantity,
+                'price' => (float) $item->price,
+                'subtotal' => (float) $item->subtotal,
+                'vat_rate' => $item->vat_rate === null ? null : (float) $item->vat_rate,
             ];
         })->toArray();
 
