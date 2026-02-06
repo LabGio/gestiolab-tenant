@@ -21,6 +21,7 @@ use App\Http\Controllers\ProductSerialController;
 use App\Http\Controllers\ReceivedInvoiceSerialController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\PasswordResetController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,12 @@ Route::get('login', function (Request $request) {
     return view('auth.login');
 })->name('login')->middleware('guest');
 Route::post('login', [AuthController::class, 'login'])->middleware('guest');
+
+// Password reset (guest)
+Route::get('forgot-password', [PasswordResetController::class, 'create'])->name('password.request')->middleware('guest');
+Route::post('forgot-password', [PasswordResetController::class, 'store'])->name('password.email')->middleware('guest');
+Route::get('reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset')->middleware('guest');
+Route::post('reset-password', [PasswordResetController::class, 'update'])->name('password.update')->middleware('guest');
 
 // Raggruppiamo qui tutte le rotte protette usando il middleware di auth standard
 Route::middleware('auth')->group(function () {
@@ -163,6 +170,10 @@ Route::middleware('auth')->group(function () {
     // Gestione utenti (solo admin)
     Route::resource('users', UserController::class)
         ->except(['show'])
+        ->middleware('role:admin');
+
+    Route::post('users/{user}/send-password-reset', [UserController::class, 'sendPasswordReset'])
+        ->name('users.send_password_reset')
         ->middleware('role:admin');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

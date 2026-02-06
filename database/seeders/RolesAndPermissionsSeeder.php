@@ -27,7 +27,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 ['email' => 'admin@gestiolab.test'],
                 [
                     'name' => 'Admin',
-                    'password' => 'password',
+                    'password' => 'Password123!',
                     'email_verified_at' => now(),
                 ]
             );
@@ -37,7 +37,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 ['email' => 'user@gestiolab.test'],
                 [
                     'name' => 'User',
-                    'password' => 'password',
+                    'password' => 'Password123!',
                     'email_verified_at' => now(),
                 ]
             );

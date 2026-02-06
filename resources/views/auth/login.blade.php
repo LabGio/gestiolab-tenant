@@ -61,6 +61,8 @@
                             </div>
 
                             <button type="submit" class="btn btn-primary">Accedi</button>
+
+                            <a class="btn btn-link" href="{{ route('password.request') }}">Password dimenticata?</a>
                         </form>
                     </div>
                 </div>

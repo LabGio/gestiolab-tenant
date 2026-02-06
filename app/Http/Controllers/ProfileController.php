@@ -7,6 +7,14 @@ use Illuminate\Validation\Rules\Password;
 
 class ProfileController extends Controller
 {
+    private function passwordRule(): Password
+    {
+        return Password::min(10)
+            ->mixedCase()
+            ->numbers()
+            ->symbols();
+    }
+
     public function show()
     {
         return view('profile');
@@ -19,7 +27,7 @@ class ProfileController extends Controller
 
             // Password change is optional; if provided, require current password and confirmation.
             'current_password' => ['nullable', 'required_with:password', 'current_password'],
-            'password' => ['nullable', 'confirmed', Password::defaults()],
+            'password' => ['nullable', 'confirmed', $this->passwordRule()],
         ]);
 
         $user = $request->user();

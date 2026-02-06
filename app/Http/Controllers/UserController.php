@@ -4,12 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
+    private function passwordRule(): Password
+    {
+        return Password::min(10)
+            ->mixedCase()
+            ->numbers()
+            ->symbols();
+    }
+
     public function index()
     {
         $users = User::query()
@@ -32,21 +42,34 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'confirmed', Password::defaults()],
             'role' => ['nullable', 'string', Rule::exists('roles', 'name')],
         ]);
+
+        // Generate a random temporary password and immediately send a reset link.
+        // The password cast on the User model will hash it automatically.
+        $temporaryPassword = Str::random(32);
 
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => $validated['password'],
+            'password' => $temporaryPassword,
         ]);
 
         if (!empty($validated['role'])) {
             $user->syncRoles([$validated['role']]);
         }
 
-        return redirect()->route('users.index')->with('success', 'Utente creato correttamente.');
+        $status = PasswordBroker::sendResetLink(['email' => $user->email]);
+
+        if ($status === PasswordBroker::RESET_LINK_SENT) {
+            return redirect()
+                ->route('users.index')
+                ->with('success', 'Utente creato correttamente. Email di reset password inviata.');
+        }
+
+        return redirect()
+            ->route('users.index')
+            ->with('warning', 'Utente creato correttamente, ma non è stato possibile inviare la mail di reset password.');
     }
 
     public function edit(User $user)
@@ -61,7 +84,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'password' => ['nullable', 'confirmed', Password::defaults()],
+            'password' => ['nullable', 'confirmed', $this->passwordRule()],
             'role' => ['nullable', 'string', Rule::exists('roles', 'name')],
         ]);
 
@@ -79,6 +102,17 @@ class UserController extends Controller
         }
 
         return redirect()->route('users.index')->with('success', 'Utente aggiornato correttamente.');
+    }
+
+    public function sendPasswordReset(User $user)
+    {
+        $status = PasswordBroker::sendResetLink(['email' => $user->email]);
+
+        if ($status === PasswordBroker::RESET_LINK_SENT) {
+            return back()->with('success', 'Email di reset password inviata.');
+        }
+
+        return back()->with('error', 'Impossibile inviare la mail di reset password.');
     }
 
     public function destroy(Request $request, User $user)

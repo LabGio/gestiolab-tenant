@@ -28,17 +28,10 @@
                     @enderror
                 </div>
 
-                <div class="col-12 col-md-6">
-                    <label for="password" class="form-label">Password</label>
-                    <input type="password" name="password" id="password" class="form-control @error('password') is-invalid @enderror" required>
-                    @error('password')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                <div class="col-12 col-md-6">
-                    <label for="password_confirmation" class="form-label">Conferma password</label>
-                    <input type="password" name="password_confirmation" id="password_confirmation" class="form-control" required>
+                <div class="col-12">
+                    <div class="alert alert-info mb-0">
+                        La password non viene impostata manualmente: dopo la creazione verrà inviata un'email di reset all'utente.
+                    </div>
                 </div>
 
                 <div class="col-12">
@@ -52,7 +45,7 @@
                     @error('role')
                         <div class="invalid-feedback">{{ $message }}</div>
                     @enderror
-                    <div class="form-text">Per ora è previsto un solo ruolo per utente.</div>
+                    <div class="form-text">Per ora sono previsti Admin e User per utente.</div>
                 </div>
 
                 <div class="col-12">

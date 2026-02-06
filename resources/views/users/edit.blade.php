@@ -35,6 +35,7 @@
                     @error('password')
                         <div class="invalid-feedback">{{ $message }}</div>
                     @enderror
+                    <div class="form-text">Minimo 10 caratteri, almeno 1 maiuscolo, 1 numero e 1 simbolo.</div>
                 </div>
 
                 <div class="col-12 col-md-6">
@@ -59,6 +60,13 @@
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary">Salva</button>
                 </div>
+            </form>
+
+            <hr class="my-4">
+
+            <form method="POST" action="{{ route('users.send_password_reset', $user) }}" onsubmit="return confirm('Inviare una mail di reset password a questo utente?')">
+                @csrf
+                <button type="submit" class="btn btn-outline-primary">Invia reset password</button>
             </form>
         </div>
     </div>

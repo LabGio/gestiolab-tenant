@@ -1,0 +1,122 @@
+@extends('layouts.app')
+
+@section('content')
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1><i class="bi bi-people me-2"></i>Clienti</h1>
+        <a href="{{ route('customers.create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> Aggiungi Cliente
+        </a>
+    </div>
+    @if($trashed)
+        <a href="{{ route('customers.index') }}" class="btn btn-secondary mb-3">
+            <i class="bi bi-eye"></i> Visualizza Attivi
+        </a>
+    @else
+        <a href="{{ route('customers.index', ['trashed' => 1]) }}" class="btn btn-secondary mb-3">
+            <i class="bi bi-trash"></i> Visualizza Eliminati
+        </a>
+    @endif
+    <div class="mb-3">
+        <form method="GET" action="{{ route('customers.index') }}" class="d-flex align-items-center" style="gap: .5rem;">
+            <input type="hidden" name="trashed" value="{{ $trashed ? 1 : 0 }}">
+            <input type="search" name="search" placeholder="Cerca..." value="{{ request('search') }}" class="form-control" style="max-width: 300px;">
+            <label for="per_page" class="mb-0">Elementi per pagina:</label>
+            <select name="per_page" onchange="this.form.submit()" class="form-select" style="width: auto;">
+                <option value="5" {{ request('per_page') == 5 ? 'selected' : '' }}>5</option>
+                <option value="10" {{ request('per_page') == 10 || !request('per_page') ? 'selected' : '' }}>10</option>
+                <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
+                <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>
+            </select>
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="bi bi-search"></i> Cerca
+            </button>
+        </form>
+    </div>
+    <table class="table table-striped mt-3" style="table-layout: fixed;">
+        <thead>
+            <tr>
+                <th style="width: 50px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'id','direction' => (request('sort')=='id' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">ID</a>
+                    @if(request('sort') == 'id')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 120px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'customer_code','direction' => (request('sort')=='customer_code' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Codice</a>
+                    @if(request('sort') == 'customer_code')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 200px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'company_name','direction' => (request('sort')=='company_name' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Ragione Sociale</a>
+                    @if(request('sort') == 'company_name')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 150px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'vat_number','direction' => (request('sort')=='vat_number' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Partita IVA</a>
+                    @if(request('sort') == 'vat_number')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 200px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'email','direction' => (request('sort')=='email' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Email</a>
+                    @if(request('sort') == 'email')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 120px;">
+                    <a href="{{ route('customers.index', array_merge(request()->query(), ['sort' => 'phone','direction' => (request('sort')=='phone' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Telefono</a>
+                    @if(request('sort') == 'phone')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 120px;">Tipo</th>
+                <th style="width: 180px;text-align: right;">Azioni</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($customers as $customer)
+            <tr>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->id }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->customer_code }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->company_name }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->vat_number }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->email }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->phone }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->customer_type }}</td>
+                <td style="text-align: right;">
+                    <div class="d-inline-flex align-items-center" style="gap: .35rem;">
+                        @if($trashed)
+                            <form action="{{ route('customers.restore', $customer) }}" method="POST" class="m-0 p-0">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn btn-sm btn-outline-success" title="Ripristina cliente (esempio)" aria-label="Ripristina">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                            </form>
+                        @else
+                            <a class="btn btn-sm btn-outline-primary" href="{{ route('customers.show', $customer) }}" title="Apri scheda cliente" aria-label="Visualizza">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                            <a class="btn btn-sm btn-outline-warning" href="{{ route('customers.edit', $customer) }}" title="Modifica anagrafica cliente" aria-label="Modifica">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <form action="{{ route('customers.destroy', $customer) }}" method="POST" class="m-0 p-0" onsubmit="return confirm('Sei sicuro di voler eliminare questo cliente?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Elimina cliente" aria-label="Elimina">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                </td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    <div class="d-flex justify-content-center mt-3">{{ $customers->appends(request()->query())->links('pagination::bootstrap-5') }}</div>
+</div>
+@endsection
