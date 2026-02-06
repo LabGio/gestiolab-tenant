@@ -31,6 +31,9 @@
             <button type="submit" class="btn btn-outline-primary">
                 <i class="bi bi-search"></i> Cerca
             </button>
+            <a href="{{ route('products.index', ['trashed' => $trashed ? 1 : 0]) }}" class="btn btn-outline-secondary">
+                <i class="bi bi-x-circle"></i> Reset
+            </a>
         </form>
     </div>
     <table class="table table-striped mt-3" style="table-layout: fixed;">

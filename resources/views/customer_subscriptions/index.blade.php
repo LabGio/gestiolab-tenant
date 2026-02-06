@@ -17,27 +17,66 @@
 
     <form class="row g-2 align-items-end mb-3" method="GET" action="{{ route('customer-subscriptions.index') }}">
         <div class="col-md-6">
-            <label class="form-label">Cliente</label>
-            <select name="customer_id" class="form-select">
-                <option value="">Tutti</option>
-                @foreach($customers as $c)
-                    <option value="{{ $c->id }}" {{ (string)$customerId === (string)$c->id ? 'selected' : '' }}>{{ $c->company_name }}</option>
+            @php
+                $selectedCustomerName = '';
+                if (!empty($customerId)) {
+                    $selectedCustomerName = $customers->firstWhere('id', (int) $customerId)?->company_name ?? '';
+                }
+            @endphp
+            <label for="customer_search">Cliente</label>
+            <input
+                type="text"
+                class="form-control"
+                id="customer_search"
+                name="customer_search"
+                list="customers_datalist"
+                value="{{ $selectedCustomerName }}"
+                placeholder="-- Seleziona un cliente --"
+                autocomplete="off"
+            >
+            <input type="hidden" id="customer_id" name="customer_id" value="{{ $customerId }}">
+            <datalist id="customers_datalist">
+                @foreach($customers as $customer)
+                    <option value="{{ $customer->company_name }}" data-id="{{ $customer->id }}"></option>
                 @endforeach
-            </select>
+            </datalist>
         </div>
-        <div class="col-md-3">
-            <label class="form-label">Per pagina</label>
-            <select name="per_page" class="form-select">
-                @foreach([5,10,25,50] as $n)
-                    <option value="{{ $n }}" {{ (string)request('per_page', 10) === (string)$n ? 'selected' : '' }}>{{ $n }}</option>
-                @endforeach
+        <div class="col-md-3 d-flex align-items-center" style="gap: .5rem;">
+            <label for="per_page" class="mb-0">Elementi per pagina:</label>
+            <select id="per_page" name="per_page" onchange="this.form.submit()" class="form-select" style="width: auto;">
+                <option value="5" {{ request('per_page') == 5 ? 'selected' : '' }}>5</option>
+                <option value="10" {{ request('per_page') == 10 || !request('per_page') ? 'selected' : '' }}>10</option>
+                <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
+                <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>
             </select>
         </div>
         <div class="col-md-3 d-flex" style="gap: .5rem;">
-            <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search"></i> Filtra</button>
-            <a class="btn btn-outline-secondary" href="{{ route('customer-subscriptions.index') }}">Reset</a>
+            <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search"></i> Cerca</button>
+            <a class="btn btn-outline-secondary" href="{{ route('customer-subscriptions.index') }}"><i class="bi bi-x-circle"></i> Reset</a>
         </div>
     </form>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const customerInput = document.getElementById('customer_search');
+            const customerIdInput = document.getElementById('customer_id');
+            const datalist = document.getElementById('customers_datalist');
+
+            if (!customerInput || !customerIdInput || !datalist) return;
+
+            const syncCustomerId = function () {
+                const value = (customerInput.value || '').trim();
+                const option = Array.from(datalist.options).find(o => (o.value || '').trim() === value);
+                customerIdInput.value = option ? (option.dataset.id || '') : '';
+            };
+
+            customerInput.addEventListener('input', syncCustomerId);
+            customerInput.addEventListener('change', syncCustomerId);
+            if (customerInput.form) {
+                customerInput.form.addEventListener('submit', syncCustomerId);
+            }
+        });
+    </script>
 
     <table class="table table-striped">
         <thead>
