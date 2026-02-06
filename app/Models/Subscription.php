@@ -10,6 +10,7 @@ class Subscription extends Model
         'name',
         'monthly_hours',
         'price',
+        'hourly_rate',
         'duration_months',
         'is_active',
     ];

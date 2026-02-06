@@ -2,6 +2,12 @@
 
 @section('content')
 <div class="container">
+    @php
+        $today = \Carbon\Carbon::today();
+        $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
+        $expiringUntil = $today->copy()->addDays($expiringDays);
+        $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-people me-2"></i>Abbonamenti Clienti</h1>
         <a href="{{ route('customer-subscriptions.create') }}" class="btn btn-primary">
@@ -40,8 +46,9 @@
                 <th>Cliente</th>
                 <th>Piano</th>
                 <th>Periodo</th>
-                <th class="text-end">Ore/mese</th>
+                <th class="text-end">Ore</th>
                 <th class="text-end">Residuo (min)</th>
+                <th class="text-end">Differiti (min)</th>
                 <th>Stato</th>
                 <th class="text-end">Azioni</th>
             </tr>
@@ -55,10 +62,29 @@
                     <td>{{ $cs->start_date?->format('d/m/Y') }} - {{ $cs->end_date?->format('d/m/Y') }}</td>
                     <td class="text-end">{{ $cs->monthly_hours }}</td>
                     <td class="text-end">{{ $cs->remaining_minutes }}</td>
+                    <td class="text-end">{{ $cs->deferred_minutes ?? 0 }}</td>
                     @php
                         $statusLabel = ['active' => 'Attivo', 'suspended' => 'Sospeso', 'expired' => 'Scaduto'][$cs->status] ?? $cs->status;
+
+                        $remaining = (int) ($cs->remaining_minutes ?? 0);
+                        $isExpiredByDate = $cs->end_date ? $cs->end_date->lt($today) : false;
+                        $isDepleted = $remaining <= 0;
+                        $isLow = !$isDepleted && $lowThreshold > 0 && $remaining <= $lowThreshold;
+                        $isExpiring = !$isExpiredByDate && $cs->end_date ? $cs->end_date->between($today, $expiringUntil, true) : false;
                     @endphp
-                    <td><span class="badge bg-{{ $cs->status === 'active' ? 'success' : ($cs->status === 'suspended' ? 'warning' : 'secondary') }}">{{ $statusLabel }}</span></td>
+                    <td>
+                        <span class="badge bg-{{ $cs->status === 'active' ? 'success' : ($cs->status === 'suspended' ? 'warning' : 'secondary') }}">{{ $statusLabel }}</span>
+                        @if($cs->status === 'active')
+                            @if($isDepleted)
+                                <span class="badge bg-danger ms-1">Ore finite</span>
+                            @elseif($isLow)
+                                <span class="badge bg-warning text-dark ms-1">Minuti bassi</span>
+                            @endif
+                            @if($isExpiring)
+                                <span class="badge bg-info text-dark ms-1">In scadenza</span>
+                            @endif
+                        @endif
+                    </td>
                     <td class="text-end">
                         <div class="dropdown">
                             <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">

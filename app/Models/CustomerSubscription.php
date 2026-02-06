@@ -13,13 +13,22 @@ class CustomerSubscription extends Model
         'end_date',
         'monthly_hours',
         'remaining_minutes',
+        'deferred_minutes',
         'negative_minutes_limit',
+        'extra_billing_mode',
+        'expiration_policy',
         'status',
+        'notified_expiring_at',
+        'notified_depleted_at',
+        'notified_low_remaining_at',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date'   => 'date',
+        'notified_expiring_at' => 'datetime',
+        'notified_depleted_at' => 'datetime',
+        'notified_low_remaining_at' => 'datetime',
     ];
 
     public function customer()

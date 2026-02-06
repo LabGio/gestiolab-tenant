@@ -32,8 +32,8 @@
                     </div>
                     <div class="col-md-6 mb-3">
                         <label class="form-label">Abbonamento cliente</label>
-                        <select name="customer_subscription_id" class="form-select" required>
-                            <option value="">Seleziona...</option>
+                        <select name="customer_subscription_id" class="form-select">
+                            <option value="">Nessun abbonamento</option>
                             @foreach($customerSubscriptions as $cs)
                                 <option value="{{ $cs->id }}" {{ (string)old('customer_subscription_id') === (string)$cs->id ? 'selected' : '' }}>
                                     #{{ $cs->id }} - {{ $cs->customer?->company_name }} - {{ $cs->subscription?->name }} (residuo: {{ $cs->remaining_minutes }} min)

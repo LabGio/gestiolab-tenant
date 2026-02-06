@@ -68,7 +68,26 @@
                 <tr>
                     <td>{{ $t->id }}</td>
                     <td>{{ $t->customer?->company_name }}</td>
-                    <td>{{ $t->title }}</td>
+                    <td>
+                        <div>{{ $t->title }}</div>
+                        <div class="mt-1">
+                            @if($t->customer_subscription_id)
+                                <span class="badge bg-primary">In abbonamento</span>
+                                @if($t->subscription?->subscription?->name)
+                                    <span class="badge bg-light text-dark">{{ $t->subscription->subscription->name }}</span>
+                                @endif
+                            @else
+                                <span class="badge bg-dark">A consumo</span>
+                            @endif
+
+                            @if((int)($t->extra_minutes ?? 0) > 0)
+                                <span class="badge bg-danger">Extra</span>
+                            @endif
+                            @if((int)($t->deferred_minutes_sum ?? 0) > 0)
+                                <span class="badge bg-warning text-dark">Differiti</span>
+                            @endif
+                        </div>
+                    </td>
                     <td>
                         <span class="badge bg-{{ $t->status === 'closed' ? 'secondary' : ($t->status === 'in_progress' ? 'warning' : 'success') }}">{{ $ticketStatusLabels[$t->status] ?? $t->status }}</span>
                     </td>

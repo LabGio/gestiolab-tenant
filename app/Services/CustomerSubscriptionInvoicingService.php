@@ -27,15 +27,11 @@ class CustomerSubscriptionInvoicingService
             throw new \RuntimeException('Puoi fatturare solo abbonamenti in stato attivo.');
         }
 
-        $now = now();
-
         $connection = DB::connection();
         $connectionName = $connection->getName();
 
         $existing = Invoice::on($connectionName)
             ->where('customer_subscription_id', $customerSubscription->id)
-            ->whereYear('invoice_date', $now->year)
-            ->whereMonth('invoice_date', $now->month)
             ->orderByDesc('id')
             ->first();
 
@@ -50,21 +46,21 @@ class CustomerSubscriptionInvoicingService
             $price = 0;
         }
 
-        return $connection->transaction(function () use ($customerSubscription, $plan, $price, $vatRate, $now, $connectionName) {
+        return $connection->transaction(function () use ($customerSubscription, $plan, $price, $vatRate, $connectionName) {
             $invoice = new Invoice();
             $invoice->setConnection($connectionName);
             $invoice->fill([
                 'customer_id' => $customerSubscription->customer_id,
                 'customer_subscription_id' => $customerSubscription->id,
-                'invoice_date' => $now->toDateString(),
+                'invoice_date' => ($customerSubscription->start_date?->toDateString()) ?: now()->toDateString(),
                 'status' => 'draft',
                 'total' => 0,
                 'notes' => trim(sprintf(
-                    'Quota abbonamento CS#%d (%s) - %s/%s',
+                    'Quota abbonamento CS#%d (%s) - periodo %s → %s',
                     $customerSubscription->id,
                     $plan->name,
-                    str_pad((string) $now->month, 2, '0', STR_PAD_LEFT),
-                    (string) $now->year
+                    $customerSubscription->start_date?->toDateString() ?? '—',
+                    $customerSubscription->end_date?->toDateString() ?? '—'
                 )),
             ]);
             $invoice->save();

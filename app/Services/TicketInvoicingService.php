@@ -19,24 +19,22 @@ class TicketInvoicingService
             throw new \InvalidArgumentException('Ticket senza cliente associato.');
         }
 
-        if (!$ticket->subscription || !$ticket->subscription->subscription) {
-            throw new \InvalidArgumentException('Ticket senza abbonamento associato.');
-        }
-
         if ($ticket->invoice_id) {
             throw new \RuntimeException('Ticket già collegato a una fattura.');
         }
 
-        $plan = $ticket->subscription->subscription;
+        $customerSubscription = $ticket->subscription;
+        $plan = $customerSubscription?->subscription;
 
         $connection = DB::connection();
         $connectionName = $connection->getName();
 
-        return $connection->transaction(function () use ($ticket, $plan, $connectionName) {
+        return $connection->transaction(function () use ($ticket, $customerSubscription, $plan, $connectionName) {
             $invoice = new Invoice();
             $invoice->setConnection($connectionName);
             $invoice->fill([
                 'customer_id' => $ticket->customer_id,
+                'customer_subscription_id' => $customerSubscription?->id,
                 'invoice_date' => now()->toDateString(),
                 'status' => 'draft',
                 'total' => 0,
@@ -46,70 +44,104 @@ class TicketInvoicingService
 
             $vatRate = 22.00;
 
-            // 1) Riga abbonamento (quota)
-            $subscriptionPrice = (float) $plan->price;
-            if ($subscriptionPrice < 0) {
-                $subscriptionPrice = 0;
-            }
-
-            $subscriptionProductName = 'Abbonamento assistenza: ' . $plan->name;
-            $subscriptionProduct = $this->ensureServiceProduct(
-                name: $subscriptionProductName,
-                sellingPrice: $subscriptionPrice,
-                vatRate: $vatRate,
-                connectionName: $connectionName
-            );
-
-            $item = new InvoiceItem();
-            $item->setConnection($connectionName);
-            $item->fill([
-                'invoice_id' => $invoice->id,
-                'product_id' => $subscriptionProduct->id,
-                'quantity' => 1,
-                'price' => round($subscriptionPrice, 2),
-                'vat_rate' => (float) ($subscriptionProduct->vat_rate ?? $vatRate),
-                'subtotal' => round($subscriptionPrice, 2),
-            ]);
-            $item->save();
-
-            // 2) Riga ore extra (se presenti)
-            $extraMinutes = (int) ($ticket->extra_minutes ?? 0);
-            if ($extraMinutes > 0) {
-                $monthlyHours = (int) ($ticket->subscription->monthly_hours ?? 0);
-                if ($monthlyHours <= 0) {
-                    throw new \RuntimeException('Impossibile calcolare tariffa ore extra: monthly_hours non valido.');
+            if ($customerSubscription && $plan) {
+                // Ticket con abbonamento: nessun diritto di chiamata; fatturiamo solo le ore extra (se policy=invoice_immediate)
+                $extraMinutes = (int) ($ticket->extra_minutes ?? 0);
+                if ($extraMinutes <= 0) {
+                    throw new \RuntimeException('Nessuna ora extra da fatturare per questo ticket.');
                 }
 
-                $hourlyRate = round(((float) $plan->price) / $monthlyHours, 2);
+                $hourlyRate = $this->resolveHourlyRateForSubscription($plan, $customerSubscription);
                 if ($hourlyRate <= 0) {
-                    throw new \RuntimeException('Impossibile calcolare tariffa ore extra: tariffa oraria non valida.');
+                    throw new \RuntimeException('Impossibile determinare la tariffa oraria per le ore extra.');
                 }
 
-                $extraHours = $extraMinutes / 60;
-                $extraAmount = round($extraHours * $hourlyRate, 2);
+                $qtyHours = round($extraMinutes / 60, 2);
+                $subtotal = round($qtyHours * $hourlyRate, 2);
 
-                if ($extraAmount > 0) {
-                    $extraProductName = 'Assistenza - Ore extra';
-                    $extraProduct = $this->ensureServiceProduct(
-                        name: $extraProductName,
+                $extraProductName = 'Assistenza - Ore extra';
+                $extraProduct = $this->ensureServiceProduct(
+                    name: $extraProductName,
+                    sellingPrice: $hourlyRate,
+                    vatRate: $vatRate,
+                    connectionName: $connectionName
+                );
+
+                $extraItem = new InvoiceItem();
+                $extraItem->setConnection($connectionName);
+                $extraItem->fill([
+                    'invoice_id' => $invoice->id,
+                    'product_id' => $extraProduct->id,
+                    'quantity' => $qtyHours,
+                    'price' => round($hourlyRate, 2),
+                    'vat_rate' => (float) ($extraProduct->vat_rate ?? $vatRate),
+                    'subtotal' => $subtotal,
+                ]);
+                $extraItem->save();
+
+                $invoice->notes = trim(($invoice->notes ? ($invoice->notes . "\n") : '') . "Ore extra: {$extraMinutes} min (tariffa €" . number_format($hourlyRate, 2, '.', '') . "/h)");
+                $invoice->saveQuietly();
+            } else {
+                // Ticket senza abbonamento: diritto di chiamata + ore oltre soglia inclusa
+                $totalMinutes = (int) ($ticket->worked_minutes ?? 0);
+                if ($totalMinutes <= 0) {
+                    throw new \RuntimeException('Nessun minuto registrato: impossibile creare fattura.');
+                }
+
+                $calloutFee = (float) config('assistance.callout_fee', 40.00);
+                $includedMinutes = (int) config('assistance.callout_included_minutes', 30);
+                $hourlyRate = (float) config('assistance.hourly_rate', 40.00);
+
+                $calloutProductName = 'Diritto di chiamata (include ' . $includedMinutes . ' min)';
+                $calloutProduct = $this->ensureServiceProduct(
+                    name: $calloutProductName,
+                    sellingPrice: $calloutFee,
+                    vatRate: $vatRate,
+                    connectionName: $connectionName
+                );
+
+                $calloutItem = new InvoiceItem();
+                $calloutItem->setConnection($connectionName);
+                $calloutItem->fill([
+                    'invoice_id' => $invoice->id,
+                    'product_id' => $calloutProduct->id,
+                    'quantity' => 1,
+                    'price' => round($calloutFee, 2),
+                    'vat_rate' => (float) ($calloutProduct->vat_rate ?? $vatRate),
+                    'subtotal' => round($calloutFee, 2),
+                ]);
+                $calloutItem->save();
+
+                $billableMinutes = max($totalMinutes - $includedMinutes, 0);
+                if ($billableMinutes > 0) {
+                    if ($hourlyRate <= 0) {
+                        throw new \RuntimeException('Tariffa oraria non valida per ticket senza abbonamento.');
+                    }
+
+                    $qtyHours = round($billableMinutes / 60, 2);
+                    $subtotal = round($qtyHours * $hourlyRate, 2);
+
+                    $serviceProductName = 'Assistenza - Ore';
+                    $serviceProduct = $this->ensureServiceProduct(
+                        name: $serviceProductName,
                         sellingPrice: $hourlyRate,
                         vatRate: $vatRate,
                         connectionName: $connectionName
                     );
 
-                    $extraItem = new InvoiceItem();
-                    $extraItem->setConnection($connectionName);
-                    $extraItem->fill([
+                    $serviceItem = new InvoiceItem();
+                    $serviceItem->setConnection($connectionName);
+                    $serviceItem->fill([
                         'invoice_id' => $invoice->id,
-                        'product_id' => $extraProduct->id,
-                        'quantity' => 1,
-                        'price' => $extraAmount,
-                        'vat_rate' => (float) ($extraProduct->vat_rate ?? $vatRate),
-                        'subtotal' => $extraAmount,
+                        'product_id' => $serviceProduct->id,
+                        'quantity' => $qtyHours,
+                        'price' => round($hourlyRate, 2),
+                        'vat_rate' => (float) ($serviceProduct->vat_rate ?? $vatRate),
+                        'subtotal' => $subtotal,
                     ]);
-                    $extraItem->save();
+                    $serviceItem->save();
 
-                    $invoice->notes = trim(($invoice->notes ? ($invoice->notes . "\n") : '') . "Ore extra: {$extraMinutes} min (tariffa ~€{$hourlyRate}/h)");
+                    $invoice->notes = trim(($invoice->notes ? ($invoice->notes . "\n") : '') . "Minuti totali: {$totalMinutes}; inclusi: {$includedMinutes}; fatturati: {$billableMinutes} (tariffa €" . number_format($hourlyRate, 2, '.', '') . "/h)");
                     $invoice->saveQuietly();
                 }
             }
@@ -123,6 +155,22 @@ class TicketInvoicingService
 
             return $invoice;
         });
+    }
+
+    private function resolveHourlyRateForSubscription($plan, $customerSubscription): float
+    {
+        $rate = (float) ($plan->hourly_rate ?? 0);
+        if ($rate > 0) {
+            return round($rate, 2);
+        }
+
+        $hours = (int) ($customerSubscription->monthly_hours ?? $plan->monthly_hours ?? 0);
+        $price = (float) ($plan->price ?? 0);
+        if ($hours <= 0 || $price <= 0) {
+            return 0;
+        }
+
+        return round($price / $hours, 2);
     }
 
     private function ensureServiceProduct(string $name, float $sellingPrice, float $vatRate, string $connectionName): Product

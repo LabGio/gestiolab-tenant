@@ -1,0 +1,218 @@
+<?php
+
+namespace App\Services;
+
+use App\Mail\SubscriptionDepletedMail;
+use App\Mail\SubscriptionExpiringMail;
+use App\Mail\SubscriptionLowRemainingMail;
+use App\Mail\TicketClosedSummaryMail;
+use App\Models\CustomerSubscription;
+use App\Models\Invoice;
+use App\Models\Ticket;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+
+class AssistanceNotificationService
+{
+    /**
+     * Invia al cliente una mail di riepilogo chiusura ticket.
+     */
+    public function sendTicketClosedSummary(Ticket $ticket, ?Invoice $invoice = null): void
+    {
+        $ticket->loadMissing(['customer', 'subscription.subscription', 'workLogs']);
+
+        $email = (string) ($ticket->customer?->email ?? '');
+        if (trim($email) === '') {
+            return;
+        }
+
+        $summary = $this->buildTicketSummary($ticket, $invoice);
+
+        try {
+            Mail::to($email)->send(new TicketClosedSummaryMail($ticket, $summary, $invoice));
+        } catch (\Throwable $e) {
+            Log::warning('Impossibile inviare mail chiusura ticket', [
+                'ticket_id' => $ticket->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function buildTicketSummary(Ticket $ticket, ?Invoice $invoice = null): array
+    {
+        $totalMinutes = (int) $ticket->workLogs->sum('minutes');
+        $includedMinutes = (int) $ticket->workLogs->sum('included_minutes');
+        $extraMinutes = (int) $ticket->workLogs->sum('extra_minutes');
+        $deferredMinutes = (int) $ticket->workLogs->sum('deferred_minutes');
+
+        $hasSubscription = (bool) $ticket->subscription;
+
+        $calloutFee = (float) config('assistance.callout_fee', 40.0);
+        $calloutIncludedMinutes = (int) config('assistance.callout_included_minutes', 30);
+        $hourlyRate = (float) config('assistance.hourly_rate', 40.0);
+
+        $billedMinutes = 0;
+        if ($hasSubscription) {
+            $billedMinutes = $extraMinutes;
+        } else {
+            $billedMinutes = max(0, $totalMinutes - $calloutIncludedMinutes);
+        }
+
+        return [
+            'total_minutes' => $totalMinutes,
+            'included_minutes' => $includedMinutes,
+            'extra_minutes' => $extraMinutes,
+            'deferred_minutes' => $deferredMinutes,
+            'billed_minutes' => $billedMinutes,
+            'has_subscription' => $hasSubscription,
+            'callout_fee' => $calloutFee,
+            'callout_included_minutes' => $calloutIncludedMinutes,
+            'hourly_rate' => $hourlyRate,
+            'invoice_id' => $invoice?->id,
+            'invoice_total' => $invoice ? (float) $invoice->total : null,
+            'remaining_minutes' => $ticket->subscription ? (int) $ticket->subscription->remaining_minutes : null,
+            'subscription_deferred_minutes' => $ticket->subscription ? (int) ($ticket->subscription->deferred_minutes ?? 0) : null,
+        ];
+    }
+
+    /**
+     * Notifica abbonamenti in scadenza e/o con minuti bassi/esauriti.
+     *
+     * @return array{expired:int,expiring:int,low:int,depleted:int}
+     */
+    public function notifySubscriptions(bool $dryRun = false): array
+    {
+        $today = Carbon::today();
+        $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
+        $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
+        $expiringUntil = $today->copy()->addDays($expiringDays);
+
+        $counts = [
+            'expired' => 0,
+            'expiring' => 0,
+            'low' => 0,
+            'depleted' => 0,
+        ];
+
+        // Expired-by-date (safety maintenance): mark as expired
+        $expired = CustomerSubscription::query()
+            ->where('status', 'active')
+            ->whereDate('end_date', '<', $today->toDateString())
+            ->get();
+
+        foreach ($expired as $sub) {
+            $counts['expired']++;
+            if (!$dryRun) {
+                $sub->status = 'expired';
+                $sub->save();
+            }
+        }
+
+        // Depleted (<= 0)
+        $depleted = CustomerSubscription::query()
+            ->with('customer', 'subscription')
+            ->where('status', 'active')
+            ->where('remaining_minutes', '<=', 0)
+            ->whereNull('notified_depleted_at')
+            ->get();
+
+        foreach ($depleted as $sub) {
+            $email = (string) ($sub->customer?->email ?? '');
+            if (trim($email) === '') {
+                continue;
+            }
+
+            $counts['depleted']++;
+            if ($dryRun) {
+                continue;
+            }
+
+            try {
+                Mail::to($email)->send(new SubscriptionDepletedMail($sub));
+                $sub->notified_depleted_at = now();
+                $sub->save();
+            } catch (\Throwable $e) {
+                Log::warning('Impossibile inviare mail abbonamento esaurito', [
+                    'customer_subscription_id' => $sub->id,
+                    'email' => $email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        // Low remaining (<= threshold and > 0)
+        if ($lowThreshold > 0) {
+            $low = CustomerSubscription::query()
+                ->with('customer', 'subscription')
+                ->where('status', 'active')
+                ->where('remaining_minutes', '>', 0)
+                ->where('remaining_minutes', '<=', $lowThreshold)
+                ->whereNull('notified_low_remaining_at')
+                ->get();
+
+            foreach ($low as $sub) {
+                $email = (string) ($sub->customer?->email ?? '');
+                if (trim($email) === '') {
+                    continue;
+                }
+
+                $counts['low']++;
+                if ($dryRun) {
+                    continue;
+                }
+
+                try {
+                    Mail::to($email)->send(new SubscriptionLowRemainingMail($sub));
+                    $sub->notified_low_remaining_at = now();
+                    $sub->save();
+                } catch (\Throwable $e) {
+                    Log::warning('Impossibile inviare mail abbonamento minuti bassi', [
+                        'customer_subscription_id' => $sub->id,
+                        'email' => $email,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        // Expiring (end_date within threshold)
+        $expiring = CustomerSubscription::query()
+            ->with('customer', 'subscription')
+            ->where('status', 'active')
+            ->whereDate('end_date', '>=', $today->toDateString())
+            ->whereDate('end_date', '<=', $expiringUntil->toDateString())
+            ->whereNull('notified_expiring_at')
+            ->get();
+
+        foreach ($expiring as $sub) {
+            $email = (string) ($sub->customer?->email ?? '');
+            if (trim($email) === '') {
+                continue;
+            }
+
+            $counts['expiring']++;
+            if ($dryRun) {
+                continue;
+            }
+
+            try {
+                Mail::to($email)->send(new SubscriptionExpiringMail($sub, $expiringDays));
+                $sub->notified_expiring_at = now();
+                $sub->save();
+            } catch (\Throwable $e) {
+                Log::warning('Impossibile inviare mail abbonamento in scadenza', [
+                    'customer_subscription_id' => $sub->id,
+                    'email' => $email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $counts;
+    }
+}

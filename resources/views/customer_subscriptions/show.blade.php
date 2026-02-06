@@ -2,6 +2,18 @@
 
 @section('content')
 <div class="container">
+    @php
+        $today = \Carbon\Carbon::today();
+        $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
+        $expiringUntil = $today->copy()->addDays($expiringDays);
+        $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
+
+        $remaining = (int) ($customerSubscription->remaining_minutes ?? 0);
+        $isExpiredByDate = $customerSubscription->end_date ? $customerSubscription->end_date->lt($today) : false;
+        $isDepleted = $remaining <= 0;
+        $isLow = !$isDepleted && $lowThreshold > 0 && $remaining <= $lowThreshold;
+        $isExpiring = !$isExpiredByDate && $customerSubscription->end_date ? $customerSubscription->end_date->between($today, $expiringUntil, true) : false;
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1>Dettaglio Abbonamento Cliente</h1>
         <div class="d-flex" style="gap: .5rem;">
@@ -17,13 +29,44 @@
                     <h5 class="card-title">{{ $customerSubscription->customer?->company_name }}</h5>
                     <p class="mb-1"><strong>Piano:</strong> {{ $customerSubscription->subscription?->name }}</p>
                     <p class="mb-1"><strong>Periodo:</strong> {{ $customerSubscription->start_date?->format('d/m/Y') }} - {{ $customerSubscription->end_date?->format('d/m/Y') }}</p>
-                    <p class="mb-1"><strong>Ore/mese:</strong> {{ $customerSubscription->monthly_hours }}</p>
+                    <p class="mb-1"><strong>Ore (totali):</strong> {{ $customerSubscription->monthly_hours }}</p>
                     <p class="mb-1"><strong>Residuo:</strong> {{ $customerSubscription->remaining_minutes }} min</p>
+                    <p class="mb-1"><strong>Differiti:</strong> {{ $customerSubscription->deferred_minutes ?? 0 }} min</p>
                     <p class="mb-1"><strong>Limite negativo:</strong> {{ $customerSubscription->negative_minutes_limit }} min</p>
+                    @php
+                        $extraBillingLabel = [
+                            'invoice_immediate' => 'Fattura immediata',
+                            'defer_to_next_subscription' => 'Rimanda al rinnovo',
+                        ][$customerSubscription->extra_billing_mode ?? 'invoice_immediate'] ?? ($customerSubscription->extra_billing_mode ?? '—');
+
+                        $expirationLabel = [
+                            'expire' => 'Decadono',
+                            'rollover' => 'Si trasferiscono',
+                        ][$customerSubscription->expiration_policy ?? 'expire'] ?? ($customerSubscription->expiration_policy ?? '—');
+                    @endphp
+                    <p class="mb-1"><strong>Extra:</strong> {{ $extraBillingLabel }}</p>
+                    <p class="mb-1"><strong>Policy scadenza:</strong> {{ $expirationLabel }}</p>
                     @php
                         $statusLabel = ['active' => 'Attivo', 'suspended' => 'Sospeso', 'expired' => 'Scaduto'][$customerSubscription->status] ?? $customerSubscription->status;
                     @endphp
                     <p class="mb-0"><strong>Stato:</strong> {{ $statusLabel }}</p>
+
+                    @if($customerSubscription->status === 'active')
+                        <div class="mt-2">
+                            <strong>Avvisi:</strong>
+                            @if($isDepleted)
+                                <span class="badge bg-danger ms-1">Ore finite</span>
+                            @elseif($isLow)
+                                <span class="badge bg-warning text-dark ms-1">Minuti bassi</span>
+                            @endif
+                            @if($isExpiring)
+                                <span class="badge bg-info text-dark ms-1">In scadenza</span>
+                            @endif
+                            @if(!$isDepleted && !$isLow && !$isExpiring)
+                                <span class="text-muted ms-1">Nessuno</span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>

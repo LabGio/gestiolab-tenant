@@ -13,6 +13,7 @@ class TicketWorkLog extends Model
         'description',
         'included_minutes',
         'extra_minutes',
+        'deferred_minutes',
     ];
 
     public function ticket()

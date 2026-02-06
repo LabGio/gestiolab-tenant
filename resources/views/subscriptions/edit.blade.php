@@ -20,13 +20,21 @@
 
                 <div class="row">
                     <div class="col-md-4 mb-3">
-                        <label class="form-label">Ore mensili</label>
+                        <label class="form-label">Ore (totali)</label>
                         <input type="number" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', $subscription->monthly_hours) }}" required>
                     </div>
                     <div class="col-md-4 mb-3">
-                        <label class="form-label">Prezzo</label>
-                        <input type="number" name="price" class="form-control" min="0" step="0.01" value="{{ old('price', $subscription->price) }}" required>
+                        <label class="form-label">Costo orario</label>
+                        <input type="number" name="hourly_rate" class="form-control" min="0" step="0.01" value="{{ old('hourly_rate', $subscription->hourly_rate ?? 40) }}" required>
                     </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Prezzo totale (opzionale)</label>
+                        <input type="number" name="price" class="form-control" min="0" step="0.01" value="{{ old('price', $subscription->price) }}">
+                        <div class="form-text">Se vuoto: ore × costo orario.</div>
+                    </div>
+                </div>
+
+                <div class="row">
                     <div class="col-md-4 mb-3">
                         <label class="form-label">Durata (mesi)</label>
                         <input type="number" name="duration_months" class="form-control" min="1" value="{{ old('duration_months', $subscription->duration_months) }}" required>

@@ -109,6 +109,12 @@
       </div>
 
       <div class="tab-pane fade" id="subscriptions" role="tabpanel" aria-labelledby="subscriptions-tab">
+                @php
+                        $today = \Carbon\Carbon::today();
+                        $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
+                        $expiringUntil = $today->copy()->addDays($expiringDays);
+                        $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
+                @endphp
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5>Abbonamenti</h5>
             <a href="{{ route('customer-subscriptions.create', ['customer_id' => $customer->id]) }}" class="btn btn-sm btn-primary">Nuovo Abbonamento</a>
@@ -122,8 +128,9 @@
                         <th>ID</th>
                         <th>Piano</th>
                         <th>Periodo</th>
-                        <th class="text-end">Ore/mese</th>
+                        <th class="text-end">Ore</th>
                         <th class="text-end">Residuo (min)</th>
+                        <th class="text-end">Differiti (min)</th>
                         <th>Stato</th>
                         <th class="text-end">Azioni</th>
                     </tr>
@@ -136,7 +143,29 @@
                             <td>{{ $cs->start_date?->format('d/m/Y') }} - {{ $cs->end_date?->format('d/m/Y') }}</td>
                             <td class="text-end">{{ $cs->monthly_hours }}</td>
                             <td class="text-end">{{ $cs->remaining_minutes }}</td>
-                            <td>{{ $cs->status }}</td>
+                            <td class="text-end">{{ $cs->deferred_minutes ?? 0 }}</td>
+                            @php
+                                $statusLabel = ['active' => 'Attivo', 'suspended' => 'Sospeso', 'expired' => 'Scaduto'][$cs->status] ?? $cs->status;
+
+                                $remaining = (int) ($cs->remaining_minutes ?? 0);
+                                $isExpiredByDate = $cs->end_date ? $cs->end_date->lt($today) : false;
+                                $isDepleted = $remaining <= 0;
+                                $isLow = !$isDepleted && $lowThreshold > 0 && $remaining <= $lowThreshold;
+                                $isExpiring = !$isExpiredByDate && $cs->end_date ? $cs->end_date->between($today, $expiringUntil, true) : false;
+                            @endphp
+                            <td>
+                                <span class="badge bg-{{ $cs->status === 'active' ? 'success' : ($cs->status === 'suspended' ? 'warning' : 'secondary') }}">{{ $statusLabel }}</span>
+                                @if($cs->status === 'active')
+                                    @if($isDepleted)
+                                        <span class="badge bg-danger ms-1">Ore finite</span>
+                                    @elseif($isLow)
+                                        <span class="badge bg-warning text-dark ms-1">Minuti bassi</span>
+                                    @endif
+                                    @if($isExpiring)
+                                        <span class="badge bg-info text-dark ms-1">In scadenza</span>
+                                    @endif
+                                @endif
+                            </td>
                             <td class="text-end">
                                 <a class="btn btn-sm btn-outline-secondary" href="{{ route('customer-subscriptions.show', $cs) }}">Apri</a>
                             </td>
@@ -170,7 +199,26 @@
                     @foreach($tickets as $t)
                         <tr>
                             <td>{{ $t->id }}</td>
-                            <td>{{ $t->title }}</td>
+                            <td>
+                                <div>{{ $t->title }}</div>
+                                <div class="mt-1">
+                                    @if($t->customer_subscription_id)
+                                        <span class="badge bg-primary">In abbonamento</span>
+                                        @if($t->subscription?->subscription?->name)
+                                            <span class="badge bg-light text-dark">{{ $t->subscription->subscription->name }}</span>
+                                        @endif
+                                    @else
+                                        <span class="badge bg-dark">A consumo</span>
+                                    @endif
+
+                                    @if((int)($t->extra_minutes ?? 0) > 0)
+                                        <span class="badge bg-danger">Extra</span>
+                                    @endif
+                                    @if((int)($t->deferred_minutes_sum ?? 0) > 0)
+                                        <span class="badge bg-warning text-dark">Differiti</span>
+                                    @endif
+                                </div>
+                            </td>
                             <td>{{ $t->status }}</td>
                             <td class="text-end">{{ $t->worked_minutes }}</td>
                             <td class="text-end">{{ $t->extra_minutes }}</td>

@@ -34,12 +34,17 @@ class SubscriptionController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'monthly_hours' => 'required|integer|min:0',
-            'price' => 'required|numeric|min:0',
+            'hourly_rate' => 'required|numeric|min:0',
+            'price' => 'nullable|numeric|min:0',
             'duration_months' => 'required|integer|min:1',
             'is_active' => 'nullable|boolean',
         ]);
 
         $validated['is_active'] = (bool) ($validated['is_active'] ?? false);
+
+        if (!array_key_exists('price', $validated) || $validated['price'] === null || $validated['price'] === '') {
+            $validated['price'] = (float) $validated['monthly_hours'] * (float) $validated['hourly_rate'];
+        }
 
         Subscription::create($validated);
 
@@ -61,12 +66,17 @@ class SubscriptionController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'monthly_hours' => 'required|integer|min:0',
-            'price' => 'required|numeric|min:0',
+            'hourly_rate' => 'required|numeric|min:0',
+            'price' => 'nullable|numeric|min:0',
             'duration_months' => 'required|integer|min:1',
             'is_active' => 'nullable|boolean',
         ]);
 
         $validated['is_active'] = (bool) ($validated['is_active'] ?? false);
+
+        if (!array_key_exists('price', $validated) || $validated['price'] === null || $validated['price'] === '') {
+            $validated['price'] = (float) $validated['monthly_hours'] * (float) $validated['hourly_rate'];
+        }
 
         $subscription->update($validated);
 

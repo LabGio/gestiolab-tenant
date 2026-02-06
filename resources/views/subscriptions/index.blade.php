@@ -14,8 +14,9 @@
             <tr>
                 <th>ID</th>
                 <th>Nome</th>
-                <th class="text-end">Ore/mese</th>
-                <th class="text-end">Prezzo</th>
+                <th class="text-end">Ore</th>
+                <th class="text-end">€/h</th>
+                <th class="text-end">Totale</th>
                 <th class="text-end">Durata (mesi)</th>
                 <th>Attivo</th>
                 <th class="text-end">Azioni</th>
@@ -27,6 +28,7 @@
                     <td>{{ $subscription->id }}</td>
                     <td>{{ $subscription->name }}</td>
                     <td class="text-end">{{ $subscription->monthly_hours }}</td>
+                    <td class="text-end">{{ number_format((float) ($subscription->hourly_rate ?? 0), 2, ',', '.') }}</td>
                     <td class="text-end">{{ number_format((float) $subscription->price, 2, ',', '.') }}</td>
                     <td class="text-end">{{ $subscription->duration_months }}</td>
                     <td>

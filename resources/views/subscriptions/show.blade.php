@@ -14,9 +14,13 @@
         <div class="card-body">
             <h5 class="card-title">{{ $subscription->name }}</h5>
             <div class="row">
-                <div class="col-md-3"><strong>Ore/mese:</strong> {{ $subscription->monthly_hours }}</div>
-                <div class="col-md-3"><strong>Prezzo:</strong> {{ number_format((float) $subscription->price, 2, ',', '.') }}</div>
+                <div class="col-md-3"><strong>Ore (totali):</strong> {{ $subscription->monthly_hours }}</div>
+                <div class="col-md-3"><strong>Costo orario:</strong> {{ number_format((float) ($subscription->hourly_rate ?? 0), 2, ',', '.') }}</div>
+                <div class="col-md-3"><strong>Prezzo totale:</strong> {{ number_format((float) $subscription->price, 2, ',', '.') }}</div>
                 <div class="col-md-3"><strong>Durata:</strong> {{ $subscription->duration_months }} mesi</div>
+            </div>
+
+            <div class="row mt-2">
                 <div class="col-md-3"><strong>Attivo:</strong> {{ $subscription->is_active ? 'Sì' : 'No' }}</div>
             </div>
         </div>

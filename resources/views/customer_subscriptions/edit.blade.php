@@ -56,7 +56,7 @@
 
                 <div class="row">
                     <div class="col-md-4 mb-3">
-                        <label class="form-label">Ore mensili</label>
+                        <label class="form-label">Ore (totali)</label>
                         <input type="number" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', $customerSubscription->monthly_hours) }}" required>
                     </div>
                     <div class="col-md-4 mb-3">
@@ -66,6 +66,42 @@
                     <div class="col-md-4 mb-3">
                         <label class="form-label">Limite negativo (min)</label>
                         <input type="number" name="negative_minutes_limit" class="form-control" value="{{ old('negative_minutes_limit', $customerSubscription->negative_minutes_limit) }}" required>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Minuti differiti</label>
+                        <input type="number" class="form-control" value="{{ $customerSubscription->deferred_minutes ?? 0 }}" readonly>
+                        <div class="form-text">Extra non fatturati che verranno scalati al rinnovo.</div>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Ore fuori abbonamento</label>
+                        <select name="extra_billing_mode" class="form-select" required>
+                            @php
+                                $extraModes = [
+                                    'invoice_immediate' => 'Fattura immediata (ore extra fatturate)',
+                                    'defer_to_next_subscription' => 'Rimanda al rinnovo (scalate dal prossimo abbonamento)',
+                                ];
+                            @endphp
+                            @foreach($extraModes as $k => $v)
+                                <option value="{{ $k }}" {{ old('extra_billing_mode', $customerSubscription->extra_billing_mode ?? 'invoice_immediate') === $k ? 'selected' : '' }}>{{ $v }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Minuti residui a scadenza</label>
+                        <select name="expiration_policy" class="form-select" required>
+                            @php
+                                $expPolicies = [
+                                    'expire' => 'Decadono (expire)',
+                                    'rollover' => 'Si trasferiscono (rollover)',
+                                ];
+                            @endphp
+                            @foreach($expPolicies as $k => $v)
+                                <option value="{{ $k }}" {{ old('expiration_policy', $customerSubscription->expiration_policy ?? 'expire') === $k ? 'selected' : '' }}>{{ $v }}</option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
 

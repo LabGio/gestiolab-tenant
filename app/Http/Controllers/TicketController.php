@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerSubscription;
 use App\Models\Ticket;
 use App\Services\SubscriptionHourService;
+use App\Services\AssistanceNotificationService;
 use App\Services\TicketInvoicingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -24,7 +25,9 @@ class TicketController extends Controller
         $customerId = request('customer_id');
         $status = request('status');
 
-        $query = Ticket::query()->with(['customer', 'subscription.subscription', 'invoice']);
+        $query = Ticket::query()
+            ->with(['customer', 'subscription.subscription', 'invoice'])
+            ->withSum('workLogs as deferred_minutes_sum', 'deferred_minutes');
 
         if ($customerId) {
             $query->where('customer_id', $customerId);
@@ -63,7 +66,7 @@ class TicketController extends Controller
         $validated = $request->validate([
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'customer_subscription_id' => [
-                'required',
+                'nullable',
                 'integer',
                 Rule::exists('customer_subscriptions', 'id')->where(function ($q) use ($request) {
                     return $q->where('customer_id', $request->input('customer_id'));
@@ -76,7 +79,7 @@ class TicketController extends Controller
 
         $ticket = Ticket::create([
             'customer_id' => $validated['customer_id'],
-            'customer_subscription_id' => $validated['customer_subscription_id'],
+            'customer_subscription_id' => $validated['customer_subscription_id'] ?? null,
             'title' => $validated['title'],
             'description' => $validated['description'] ?? null,
             'status' => $validated['status'] ?? 'open',
@@ -119,12 +122,14 @@ class TicketController extends Controller
         return view('tickets.edit', compact('ticket', 'customers', 'customerSubscriptions'));
     }
 
-    public function update(Request $request, Ticket $ticket)
+    public function update(Request $request, Ticket $ticket, AssistanceNotificationService $notificationService)
     {
+        $previousStatus = (string) ($ticket->status ?? 'open');
+
         $validated = $request->validate([
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'customer_subscription_id' => [
-                'required',
+                'nullable',
                 'integer',
                 Rule::exists('customer_subscriptions', 'id')->where(function ($q) use ($request) {
                     return $q->where('customer_id', $request->input('customer_id'));
@@ -136,6 +141,10 @@ class TicketController extends Controller
         ]);
 
         $ticket->update($validated);
+
+        if ($previousStatus !== 'closed' && $ticket->status === 'closed') {
+            $notificationService->sendTicketClosedSummary($ticket, null);
+        }
 
         return redirect()->route('tickets.index', ['customer_id' => $ticket->customer_id])
             ->with('success', 'Ticket aggiornato con successo.');
@@ -155,25 +164,45 @@ class TicketController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
         ]);
 
+        $userId = auth()->id();
+        if (!$userId) {
+            return redirect()->back()->with('error', 'Utente non autenticato.');
+        }
+
         $ticket->load('subscription');
 
-        if (!$ticket->subscription) {
-            return redirect()->back()->with('error', 'Nessun abbonamento associato al ticket.');
-        }
+        if ($ticket->subscription) {
+            if ($ticket->subscription->status !== 'active') {
+                return redirect()->back()->with('error', 'L’abbonamento associato non è attivo.');
+            }
 
-        if ($ticket->subscription->status !== 'active') {
-            return redirect()->back()->with('error', 'L’abbonamento associato non è attivo.');
-        }
+            if ($ticket->subscription->end_date && now()->toDateString() > $ticket->subscription->end_date->toDateString()) {
+                return redirect()->back()->with('error', 'L’abbonamento associato è scaduto.');
+            }
 
-        $subscriptionHourService->allocateMinutes(
-            $ticket->subscription,
-            $ticket,
-            (int) $validated['minutes'],
-            $validated['description'] ?? null
-        );
+            $subscriptionHourService->allocateMinutes(
+                $ticket->subscription,
+                $ticket,
+                (int) $validated['minutes'],
+                $validated['description'] ?? null,
+                $userId,
+            );
+        } else {
+            // Ticket senza abbonamento: tutti i minuti sono potenzialmente fatturabili
+            $ticket->workLogs()->create([
+                'user_id' => $userId,
+                'minutes' => (int) $validated['minutes'],
+                'included_minutes' => 0,
+                'extra_minutes' => (int) $validated['minutes'],
+                'deferred_minutes' => 0,
+                'description' => $validated['description'] ?? 'Lavoro registrato',
+            ]);
+
+            $ticket->recalculateWorkedMinutes();
+        }
 
         return redirect()->route('tickets.index', ['customer_id' => $ticket->customer_id])
-            ->with('success', 'Work log registrato e ore scalate.');
+            ->with('success', 'Work log registrato.');
     }
 
     public function createInvoice(Ticket $ticket, TicketInvoicingService $service)
@@ -206,7 +235,7 @@ class TicketController extends Controller
             ->with('success', 'Fattura (bozza) creata dal ticket.');
     }
 
-    public function closeAndCreateInvoice(Ticket $ticket, TicketInvoicingService $service)
+    public function closeAndCreateInvoice(Ticket $ticket, TicketInvoicingService $service, AssistanceNotificationService $notificationService)
     {
         $ticket->load(['invoice']);
 
@@ -215,6 +244,8 @@ class TicketController extends Controller
                 $ticket->status = 'closed';
                 $ticket->save();
             }
+
+            $notificationService->sendTicketClosedSummary($ticket, $ticket->invoice);
 
             return redirect()->route('invoices.show', $ticket->invoice)
                 ->with('success', 'Ticket chiuso e fattura già presente.');
@@ -226,6 +257,15 @@ class TicketController extends Controller
         try {
             $invoice = $service->createDraftInvoiceFromTicket($ticket);
         } catch (\Throwable $e) {
+            // Se ticket con abbonamento e nessuna ora extra, la chiusura resta valida: non serve fattura.
+            $msg = (string) $e->getMessage();
+            if ($ticket->subscription && str_contains($msg, 'Nessuna ora extra')) {
+                $notificationService->sendTicketClosedSummary($ticket, null);
+
+                return redirect()->route('tickets.show', $ticket)
+                    ->with('success', 'Ticket chiuso. Nessuna fattura necessaria (nessuna ora extra).');
+            }
+
             if (app()->environment('local')) {
                 Log::error('Errore chiusura+fattura da ticket', [
                     'ticket_id' => $ticket->id,
@@ -233,9 +273,13 @@ class TicketController extends Controller
                 ]);
             }
 
+            $notificationService->sendTicketClosedSummary($ticket, null);
+
             return redirect()->route('tickets.show', $ticket)
                 ->with('error', 'Ticket chiuso ma errore creazione fattura: ' . $e->getMessage());
         }
+
+        $notificationService->sendTicketClosedSummary($ticket, $invoice);
 
         return redirect()->route('invoices.show', $invoice)
             ->with('success', 'Ticket chiuso e fattura (bozza) creata.');

@@ -6,8 +6,10 @@ use App\Models\Customer;
 use App\Models\CustomerSubscription;
 use App\Models\Subscription;
 use App\Services\CustomerSubscriptionInvoicingService;
+use App\Services\CustomerSubscriptionRenewalService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
@@ -49,7 +51,7 @@ class CustomerSubscriptionController extends Controller
         return view('customer_subscriptions.create', compact('customers', 'subscriptions', 'prefillCustomerId'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, CustomerSubscriptionRenewalService $renewalService)
     {
         $validated = $request->validate([
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
@@ -58,28 +60,43 @@ class CustomerSubscriptionController extends Controller
             'monthly_hours' => ['nullable', 'integer', 'min:0'],
             'remaining_minutes' => ['nullable', 'integer'],
             'negative_minutes_limit' => ['nullable', 'integer'],
+            'extra_billing_mode' => ['nullable', Rule::in(['invoice_immediate', 'defer_to_next_subscription'])],
+            'expiration_policy' => ['nullable', Rule::in(['expire', 'rollover'])],
             'status' => ['nullable', Rule::in(['active', 'expired', 'suspended'])],
         ]);
 
         $plan = Subscription::findOrFail($validated['subscription_id']);
 
         $startDate = Carbon::parse($validated['start_date'])->startOfDay();
-        $endDate = (clone $startDate)->addMonths($plan->duration_months)->subDay();
 
-        $monthlyHours = (int) ($validated['monthly_hours'] ?? $plan->monthly_hours);
+        $previous = CustomerSubscription::query()
+            ->where('customer_id', (int) $validated['customer_id'])
+            ->orderByDesc('end_date')
+            ->first();
 
-        $remainingMinutes = $validated['remaining_minutes'] ?? ($monthlyHours * 60);
+        $customerSubscription = DB::transaction(function () use ($renewalService, $validated, $plan, $startDate, $previous) {
+            $next = $renewalService->buildNewAssignment([
+                'customer_id' => (int) $validated['customer_id'],
+                'subscription_id' => (int) $validated['subscription_id'],
+                'start_date' => $startDate,
+                'monthly_hours' => (int) ($validated['monthly_hours'] ?? $plan->monthly_hours),
+                'remaining_minutes' => isset($validated['remaining_minutes']) ? (int) $validated['remaining_minutes'] : null,
+                'negative_minutes_limit' => (int) ($validated['negative_minutes_limit'] ?? -120),
+                'extra_billing_mode' => (string) ($validated['extra_billing_mode'] ?? 'invoice_immediate'),
+                'expiration_policy' => (string) ($validated['expiration_policy'] ?? 'expire'),
+                'status' => (string) ($validated['status'] ?? 'active'),
+            ], $plan);
 
-        $customerSubscription = CustomerSubscription::create([
-            'customer_id' => $validated['customer_id'],
-            'subscription_id' => $validated['subscription_id'],
-            'start_date' => $startDate,
-            'end_date' => $endDate,
-            'monthly_hours' => $monthlyHours,
-            'remaining_minutes' => (int) $remainingMinutes,
-            'negative_minutes_limit' => (int) ($validated['negative_minutes_limit'] ?? -120),
-            'status' => $validated['status'] ?? 'active',
-        ]);
+            $next->save();
+
+            if ($previous && $previous->id !== $next->id) {
+                if ($previous->end_date && $startDate->greaterThan(Carbon::parse($previous->end_date))) {
+                    $renewalService->applyRenewal($previous, $next);
+                }
+            }
+
+            return $next;
+        });
 
         $redirectTo = route('customer-subscriptions.index', ['customer_id' => $customerSubscription->customer_id]);
 
@@ -142,6 +159,8 @@ class CustomerSubscriptionController extends Controller
             'monthly_hours' => ['required', 'integer', 'min:0'],
             'remaining_minutes' => ['required', 'integer'],
             'negative_minutes_limit' => ['required', 'integer'],
+            'extra_billing_mode' => ['required', Rule::in(['invoice_immediate', 'defer_to_next_subscription'])],
+            'expiration_policy' => ['required', Rule::in(['expire', 'rollover'])],
             'status' => ['required', Rule::in(['active', 'expired', 'suspended'])],
         ]);
 

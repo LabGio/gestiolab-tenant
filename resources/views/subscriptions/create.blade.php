@@ -19,16 +19,26 @@
 
                 <div class="row">
                     <div class="col-md-4 mb-3">
-                        <label class="form-label">Ore mensili</label>
+                        <label class="form-label">Ore (totali)</label>
                         <input type="number" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', 0) }}" required>
                     </div>
                     <div class="col-md-4 mb-3">
-                        <label class="form-label">Prezzo</label>
-                        <input type="number" name="price" class="form-control" min="0" step="0.01" value="{{ old('price', 0) }}" required>
+                        <label class="form-label">Costo orario</label>
+                        <input type="number" name="hourly_rate" class="form-control" min="0" step="0.01" value="{{ old('hourly_rate', 40) }}" required>
+                        <div class="form-text">Default consigliato: 40.00</div>
                     </div>
                     <div class="col-md-4 mb-3">
+                        <label class="form-label">Prezzo totale (opzionale)</label>
+                        <input type="number" name="price" class="form-control" min="0" step="0.01" value="{{ old('price') }}">
+                        <div class="form-text">Se vuoto: ore × costo orario.</div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4 mb-3">
                         <label class="form-label">Durata (mesi)</label>
-                        <input type="number" name="duration_months" class="form-control" min="1" value="{{ old('duration_months', 1) }}" required>
+                        <input type="number" name="duration_months" class="form-control" min="1" value="{{ old('duration_months', 12) }}" required>
+                        <div class="form-text">Tipico: 12 mesi (validità annuale).</div>
                     </div>
                 </div>
 
