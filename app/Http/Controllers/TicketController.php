@@ -9,6 +9,7 @@ use App\Services\SubscriptionHourService;
 use App\Services\AssistanceNotificationService;
 use App\Services\TicketInvoicingService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
@@ -85,8 +86,8 @@ class TicketController extends Controller
             'status' => $validated['status'] ?? 'open',
         ]);
 
-        //$redirectTo = route('tickets.index', ['customer_id' => $ticket->customer_id]);
- $redirectTo = route('tickets.show', ['ticket' => $ticket->id], false);
+        $redirectTo = route('tickets.index', ['customer_id' => $ticket->customer_id]);
+ //7feb2026 $redirectTo = route('tickets.show', ['ticket' => $ticket->id], false);
 
         if (app()->environment('local')) {
             Log::info('Ticket created', [
@@ -164,7 +165,7 @@ class TicketController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        $userId = auth()->id();
+             $userId = Auth::id();
         if (!$userId) {
             return redirect()->back()->with('error', 'Utente non autenticato.');
         }
