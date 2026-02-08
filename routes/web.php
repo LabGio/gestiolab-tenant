@@ -92,6 +92,7 @@ Route::middleware('auth')->group(function () {
     // Quotes (Preventivi)
     Route::resource('quotes', QuoteController::class);
     Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf');
+    Route::post('quotes/{quote}/send-pdf-email', [QuoteController::class, 'sendPdfEmail'])->name('quotes.send_pdf_email');
 
     // DDT (Documenti di Trasporto)
     Route::get('ddts/customer-shipping-addresses', [DdtController::class, 'customerShippingAddresses'])->name('ddts.customer_shipping_addresses');

@@ -86,7 +86,8 @@ class TicketController extends Controller
             'status' => $validated['status'] ?? 'open',
         ]);
 
-        $redirectTo = route('tickets.index', ['customer_id' => $ticket->customer_id]);
+        // Use non-absolute URL generation to support subdirectory deployments.
+        $redirectTo = route('tickets.index', ['customer_id' => $ticket->customer_id], false);
  //7feb2026 $redirectTo = route('tickets.show', ['ticket' => $ticket->id], false);
 
         if (app()->environment('local')) {

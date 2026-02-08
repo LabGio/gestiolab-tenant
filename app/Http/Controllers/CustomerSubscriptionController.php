@@ -98,7 +98,8 @@ class CustomerSubscriptionController extends Controller
             return $next;
         });
 
-        $redirectTo = route('customer-subscriptions.index', ['customer_id' => $customerSubscription->customer_id]);
+        // Use non-absolute URL generation to support subdirectory deployments.
+        $redirectTo = route('customer-subscriptions.index', ['customer_id' => $customerSubscription->customer_id], false);
 
         if (app()->environment('local')) {
             Log::info('CustomerSubscription created', [
@@ -166,7 +167,9 @@ class CustomerSubscriptionController extends Controller
 
         $customerSubscription->update($validated);
 
-        return redirect()->route('customer-subscriptions.index', ['customer_id' => $customerSubscription->customer_id])
+        $redirectTo = route('customer-subscriptions.index', ['customer_id' => $customerSubscription->customer_id], false);
+
+        return redirect()->to($redirectTo)
             ->with('success', 'Abbonamento cliente aggiornato con successo.');
     }
 
@@ -174,6 +177,8 @@ class CustomerSubscriptionController extends Controller
     {
         $customerSubscription->delete();
 
-        return redirect()->route('customer-subscriptions.index')->with('success', 'Abbonamento cliente dichiarato eliminato.');
+        $redirectTo = route('customer-subscriptions.index', [], false);
+
+        return redirect()->to($redirectTo)->with('success', 'Abbonamento cliente dichiarato eliminato.');
     }
 }

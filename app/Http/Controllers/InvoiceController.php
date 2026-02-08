@@ -313,7 +313,7 @@ class InvoiceController extends Controller
 		$invoice = $service->execute($ddts);
 		$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
 
-		$redirect = redirect()->route('invoices.show', $invoice)
+		$redirect = redirect()->route('invoices.edit', $invoice)
 			->with('success', 'Fattura creata correttamente dai DDT selezionati.');
 
 		if (!empty($warnings)) {

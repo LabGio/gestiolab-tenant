@@ -50,5 +50,9 @@
     <a href="{{ route('quotes.edit', $quote) }}" class="btn btn-warning mt-3">Modifica Preventivo</a>
     <a href="{{ route('quotes.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
     <a href="{{ route('quotes.pdf', $quote) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3">Stampa PDF</a>
+    <form action="{{ route('quotes.send_pdf_email', $quote) }}" method="POST" class="d-inline" onsubmit="return confirm('Inviare il PDF del preventivo al cliente via email?')">
+        @csrf
+        <button type="submit" class="btn btn-outline-primary mt-3">Invia PDF via email</button>
+    </form>
 </div>
 @endsection

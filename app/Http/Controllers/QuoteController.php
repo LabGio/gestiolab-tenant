@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\QuotePdfMail;
 use App\Models\Quote;
 use App\Models\Customer;
 use App\Models\Product;
@@ -10,6 +11,9 @@ use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use App\Services\ConvertQuoteToOrder;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 class QuoteController extends Controller
@@ -294,7 +298,8 @@ class QuoteController extends Controller
                 return redirect()->route('orders.show', $order)->with('success', $message);
             } catch (ValidationException $e) {
                 Log::warning('Conversione preventivo->ordine non eseguita: ' . $e->getMessage());
-                $message = 'Preventivo aggiornato, ma non è stato possibile creare l\'ordine: ' . implode(' ', $e->errors());
+                $errors = Arr::flatten($e->errors());
+                $message = 'Preventivo aggiornato, ma non è stato possibile creare l\'ordine: ' . implode(' ', $errors);
             } catch (\Throwable $e) {
                 Log::error('Errore durante conversione preventivo->ordine: ' . $e->getMessage());
                 $message = 'Preventivo aggiornato, ma si è verificato un errore durante la creazione dell\'ordine.';
@@ -324,5 +329,83 @@ class QuoteController extends Controller
 
         $filename = 'preventivo_' . ($quote->quote_number ?: $quote->id) . '.pdf';
         return $pdf->stream($filename);
+    }
+
+    public function sendPdfEmail(string $id)
+    {
+        $quote = Quote::with('customer', 'items.product')->findOrFail($id);
+
+        $email = trim((string) ($quote->customer?->email ?? ''));
+        if ($email === '') {
+            return redirect()->back()->with('error', 'Impossibile inviare: il cliente non ha un indirizzo email.');
+        }
+
+        $companyData = $this->companyService->getCompanyDataForPdf();
+
+        $pdf = PDF::loadView('quotes.pdf', compact('quote', 'companyData'))
+            ->setOption('enable_php', true)
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'preventivo_' . ($quote->quote_number ?: $quote->id) . '.pdf';
+
+        try {
+            $pdfContent = $pdf->output();
+
+            Mail::to($email)->send(new QuotePdfMail(
+                quote: $quote,
+                pdfContent: $pdfContent,
+                filename: $filename,
+            ));
+
+            if (config('audit.enabled', true)) {
+                $user = Auth::user();
+                $actor = $user ? [
+                    'type' => class_basename($user),
+                    'id' => $user->id,
+                    'email' => $user->email ?? null,
+                ] : [
+                    'type' => 'guest',
+                ];
+
+                $request = request();
+                $reqContext = $request ? [
+                    'ip' => $request->ip(),
+                    'method' => $request->method(),
+                    'url' => $request->fullUrl(),
+                    'user_agent' => $request->userAgent(),
+                    'request_id' => $request->headers->get('X-Request-Id'),
+                ] : [
+                    'type' => 'none',
+                ];
+
+                Log::channel(config('audit.channel', 'audit'))->info('Quote PDF email sent', [
+                    'actor' => $actor,
+                    'model' => [
+                        'type' => Quote::class,
+                        'id' => (string) $quote->id,
+                    ],
+                    'request' => $reqContext,
+                    'data' => [
+                        'quote_number' => $quote->quote_number,
+                        'quote_display_number' => $quote->quote_number ?: (string) $quote->id,
+                        'customer_id' => $quote->customer_id,
+                        'customer_name' => $quote->customer?->company_name,
+                        'customer_email' => $quote->customer?->email,
+                        'to' => $email,
+                        'filename' => $filename,
+                    ],
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Impossibile inviare preventivo via email', [
+                'quote_id' => $quote->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'Invio email non riuscito. Controlla la configurazione mail e riprova.');
+        }
+
+        return redirect()->back()->with('success', 'Preventivo inviato via email a ' . $email . '.');
     }
 }

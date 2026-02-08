@@ -99,6 +99,14 @@
                                     <i class="bi bi-file-pdf"></i> Scarica PDF
                                 </a>
                             </li>
+                            <li>
+                                <form action="{{ route('quotes.send_pdf_email', $quote) }}" method="POST" onsubmit="return confirm('Inviare il PDF del preventivo al cliente via email?')">
+                                    @csrf
+                                    <button type="submit" class="dropdown-item action-item action-email">
+                                        <i class="bi bi-envelope"></i> Invia PDF via email
+                                    </button>
+                                </form>
+                            </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form action="{{ route('quotes.destroy', $quote) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo preventivo?')">
