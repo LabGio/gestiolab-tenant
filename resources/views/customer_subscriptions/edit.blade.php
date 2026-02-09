@@ -9,7 +9,7 @@
 
     <div class="card">
         <div class="card-body">
-            <form method="POST" action="{{ route('customer-subscriptions.update', $customerSubscription, false) }}">
+            <form method="POST" action="{{ route('customer-subscriptions.update', $customerSubscription, true) }}">
                 @csrf
                 @method('PUT')
 

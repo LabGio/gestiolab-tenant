@@ -9,7 +9,7 @@
 
     <div class="card">
         <div class="card-body">
-            <form method="POST" action="{{ route('customer-subscriptions.store', [], false) }}">
+            <form method="POST" action="{{ route('customer-subscriptions.store', [], true) }}">
                 @csrf
 
                 <div class="row">

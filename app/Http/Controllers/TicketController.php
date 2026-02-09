@@ -87,7 +87,7 @@ class TicketController extends Controller
         ]);
 
         // Use non-absolute URL generation to support subdirectory deployments.
-        $redirectTo = route('tickets.index', ['customer_id' => $ticket->customer_id], false);
+        $redirectTo = route('tickets.index', ['customer_id' => $ticket->customer_id], true);
  //7feb2026 $redirectTo = route('tickets.show', ['ticket' => $ticket->id], false);
 
         if (app()->environment('local')) {

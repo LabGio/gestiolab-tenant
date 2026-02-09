@@ -17,7 +17,7 @@
 
     <div class="card">
         <div class="card-body">
-            <form id="ticket-update-form" method="POST" action="{{ route('tickets.update', $ticket, false) }}">
+            <form id="ticket-update-form" method="POST" action="{{ route('tickets.update', $ticket, true) }}">
                 @csrf
                 @method('PUT')
 
