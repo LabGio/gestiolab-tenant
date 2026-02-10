@@ -69,6 +69,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('subscriptions', SubscriptionController::class);
     Route::resource('customer-subscriptions', CustomerSubscriptionController::class);
     Route::post('customer-subscriptions/{customerSubscription}/invoice', [CustomerSubscriptionController::class, 'createInvoice'])->name('customer-subscriptions.invoice.store');
+    // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by tickets.show
+    Route::get('tickets/active-subscriptions', [TicketController::class, 'activeSubscriptions'])->name('tickets.active_subscriptions');
     Route::resource('tickets', TicketController::class);
     Route::post('tickets/{ticket}/work-logs', [TicketController::class, 'storeWorkLog'])->name('tickets.work-logs.store');
     Route::post('tickets/{ticket}/invoice', [TicketController::class, 'createInvoice'])->name('tickets.invoice.store');

@@ -8,6 +8,7 @@ use App\Models\Ticket;
 use App\Services\SubscriptionHourService;
 use App\Services\AssistanceNotificationService;
 use App\Services\TicketInvoicingService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -53,13 +54,57 @@ class TicketController extends Controller
         $customers = Customer::query()->orderBy('company_name')->get();
         $prefillCustomerId = $request->query('customer_id');
 
+        $selectedCustomerId = $prefillCustomerId ? (int) $prefillCustomerId : null;
+        $today = Carbon::today()->toDateString();
+
         $customerSubscriptions = CustomerSubscription::query()
             ->with(['customer', 'subscription'])
+            ->when($selectedCustomerId, function ($q) use ($selectedCustomerId) {
+                return $q->where('customer_id', $selectedCustomerId);
+            }, function ($q) {
+                // Default: non caricare tutte le subscriptions in create, verranno caricate via endpoint.
+                return $q->whereRaw('1 = 0');
+            })
             ->where('status', 'active')
+            ->whereDate('start_date', '<=', $today)
+            ->whereDate('end_date', '>=', $today)
             ->orderByDesc('id')
             ->get();
 
         return view('tickets.create', compact('customers', 'customerSubscriptions', 'prefillCustomerId'));
+    }
+
+    public function activeSubscriptions(Request $request)
+    {
+        $validated = $request->validate([
+            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+        ]);
+
+        $customerId = (int) $validated['customer_id'];
+        $today = Carbon::today()->toDateString();
+
+        $subs = CustomerSubscription::query()
+            ->with(['subscription'])
+            ->where('customer_id', $customerId)
+            ->where('status', 'active')
+            ->whereDate('start_date', '<=', $today)
+            ->whereDate('end_date', '>=', $today)
+            ->orderByDesc('id')
+            ->get();
+
+        $payload = $subs->map(function (CustomerSubscription $cs) {
+            $name = $cs->subscription?->name ?? 'Abbonamento';
+            $remaining = (int) ($cs->remaining_minutes ?? 0);
+
+            return [
+                'id' => $cs->id,
+                'label' => sprintf('#%d - %s (residuo: %d min)', $cs->id, $name, $remaining),
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $payload,
+        ]);
     }
 
     public function store(Request $request)
@@ -116,10 +161,28 @@ class TicketController extends Controller
         $ticket->load(['customer', 'subscription.subscription']);
 
         $customers = Customer::query()->orderBy('company_name')->get();
+
+        $today = Carbon::today()->toDateString();
+
         $customerSubscriptions = CustomerSubscription::query()
             ->with(['customer', 'subscription'])
+            ->where('customer_id', (int) $ticket->customer_id)
+            ->where('status', 'active')
+            ->whereDate('start_date', '<=', $today)
+            ->whereDate('end_date', '>=', $today)
             ->orderByDesc('id')
             ->get();
+
+        // Mantieni visibile l’abbonamento attualmente selezionato anche se non è più attivo.
+        if ($ticket->customer_subscription_id) {
+            $current = CustomerSubscription::query()
+                ->with(['customer', 'subscription'])
+                ->find($ticket->customer_subscription_id);
+
+            if ($current && !$customerSubscriptions->contains('id', $current->id)) {
+                $customerSubscriptions->prepend($current);
+            }
+        }
 
         return view('tickets.edit', compact('ticket', 'customers', 'customerSubscriptions'));
     }

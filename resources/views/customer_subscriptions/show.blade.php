@@ -98,7 +98,7 @@
                     <thead>
                         <tr>
                             <th>ID</th>
-                            <th>Titolo</th>
+                            <th>Richiesta</th>
                             <th>Stato</th>
                             <th class="text-end">Min lavorati</th>
                             <th class="text-end">Min extra</th>

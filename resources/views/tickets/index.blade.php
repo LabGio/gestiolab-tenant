@@ -55,7 +55,7 @@
             <tr>
                 <th>ID</th>
                 <th>Cliente</th>
-                <th>Titolo</th>
+                <th>Richiesta</th>
                 <th>Stato</th>
                 <th>Fattura</th>
                 <th class="text-end">Lavorati (min)</th>
