@@ -251,7 +251,18 @@ class DdtController extends Controller
 
     public function show(string $id)
     {
-		$ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.orderItem.order', 'order', 'invoice')->findOrFail($id);
+		$ddt = Ddt::with(
+            'customer',
+            'shippingAddress',
+            'items.product',
+            'items.orderItem.order',
+            'order',
+            'invoice',
+            'workOrder.team',
+            'workOrder.workers',
+            'workOrder.timeEntries.worker',
+            'workOrder.signature'
+        )->findOrFail($id);
         return view('ddts.show', compact('ddt'));
     }
 
@@ -389,7 +400,7 @@ class DdtController extends Controller
 
     public function pdf(string $id)
     {
-        $ddt = Ddt::with('customer', 'shippingAddress', 'items')->findOrFail($id);
+		$ddt = Ddt::with('customer', 'shippingAddress', 'items', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
 
         $companyData = $this->companyService->getCompanyDataForPdf();
 

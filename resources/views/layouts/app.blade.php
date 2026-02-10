@@ -109,6 +109,27 @@
                         </a>
                     </li>
 
+                    <li class="nav-item dropdown">
+                        @php
+                            $workforceActive = request()->routeIs('workers.*') || request()->routeIs('work-teams.*');
+                        @endphp
+                        <a class="nav-link dropdown-toggle {{ $workforceActive ? 'active' : '' }}" href="#" id="workforceDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-badge"></i> WorkOrder
+                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="workforceDropdown">
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('workers.*') ? 'active' : '' }}" href="{{ route('workers.index') }}">
+                                    <i class="bi bi-people me-2"></i> Operai
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('work-teams.*') ? 'active' : '' }}" href="{{ route('work-teams.index') }}">
+                                    <i class="bi bi-diagram-3 me-2"></i> Team
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('company.*') ? 'active' : '' }}" href="{{ route('company.index') }}">
                             <i class="bi bi-building"></i> Azienda

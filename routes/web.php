@@ -22,6 +22,11 @@ use App\Http\Controllers\ReceivedInvoiceSerialController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\DdtWorkOrderController;
+use App\Http\Controllers\WorkerAuthController;
+use App\Http\Controllers\WorkerPortalWorkOrderController;
+use App\Http\Controllers\WorkerController;
+use App\Http\Controllers\WorkTeamController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +53,27 @@ Route::get('forgot-password', [PasswordResetController::class, 'create'])->name(
 Route::post('forgot-password', [PasswordResetController::class, 'store'])->name('password.email')->middleware('guest');
 Route::get('reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset')->middleware('guest');
 Route::post('reset-password', [PasswordResetController::class, 'update'])->name('password.update')->middleware('guest');
+
+// Worker portal (operai): login, ore, firma (mobile)
+Route::prefix('wo')->name('wo.')->group(function () {
+    Route::get('login', [WorkerAuthController::class, 'showLogin'])->name('login')->middleware('guest:worker');
+    Route::post('login', [WorkerAuthController::class, 'login'])->name('login.submit')->middleware('guest:worker');
+
+    Route::post('logout', [WorkerAuthController::class, 'logout'])->name('logout')->middleware('auth:worker');
+
+    Route::middleware('auth:worker')->group(function () {
+        Route::get('/', function () {
+            return redirect()->route('wo.work-orders.index');
+        })->name('home');
+
+        Route::get('work-orders', [WorkerPortalWorkOrderController::class, 'index'])->name('work-orders.index');
+        Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');
+        Route::post('work-orders/{workOrder}/time/start', [WorkerPortalWorkOrderController::class, 'startTime'])->name('work-orders.time.start');
+        Route::post('work-orders/{workOrder}/time/stop', [WorkerPortalWorkOrderController::class, 'stopTime'])->name('work-orders.time.stop');
+        Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
+        Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
+    });
+});
 
 // Raggruppiamo qui tutte le rotte protette usando il middleware di auth standard
 Route::middleware('auth')->group(function () {
@@ -101,6 +127,10 @@ Route::middleware('auth')->group(function () {
     Route::resource('ddts', DdtController::class);
     Route::post('ddts/from-orders', [DdtController::class, 'storeFromOrders'])->name('ddts.from_orders');
     Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
+
+    // WorkOrder: unico aggancio dal DDT
+    Route::get('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'edit'])->name('ddts.work-order.edit');
+    Route::put('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'update'])->name('ddts.work-order.update');
 
     // Fatture (Invoices)
     // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by invoices.show
@@ -174,6 +204,15 @@ Route::middleware('auth')->group(function () {
     // Gestione utenti (solo admin)
     Route::resource('users', UserController::class)
         ->except(['show'])
+        ->middleware('role:admin');
+
+    // Gestione operai e team (solo admin)
+    Route::resource('workers', WorkerController::class)
+        ->except(['show'])
+        ->middleware('role:admin');
+    Route::resource('work-teams', WorkTeamController::class)
+        ->except(['show'])
+        ->parameters(['work-teams' => 'workTeam'])
         ->middleware('role:admin');
 
     Route::post('users/{user}/send-password-reset', [UserController::class, 'sendPasswordReset'])

@@ -18,6 +18,11 @@ class EnsureAuthenticated
             return $next($request);
         }
 
+        // Worker portal has its own auth flow and guard
+        if ($request->is('wo') || $request->is('wo/*')) {
+            return $next($request);
+        }
+
         if (Auth::check()) {
             return $next($request);
         }

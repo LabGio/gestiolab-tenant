@@ -224,6 +224,31 @@
         <div style="margin-top:6px;">{{ $ddt->notes ?? '-' }}</div>
     </div>
 
+    @php
+        $woSig = optional($ddt->workOrder)->signature;
+        $sigSrc = null;
+        if ($woSig && !empty($woSig->signature_path)) {
+            $sigSrc = public_path('storage/' . ltrim((string) $woSig->signature_path, '/'));
+        }
+    @endphp
+    @if($woSig && $sigSrc && file_exists($sigSrc))
+        <div style="margin-top:16px;">
+            <table class="box" style="width:100%;">
+                <tr>
+                    <th>Firma cliente</th>
+                </tr>
+                <tr>
+                    <td>
+                        <div><strong>Firmato da:</strong> {{ $woSig->signed_by_name }} — <strong>Data:</strong> {{ $woSig->signed_at ? \Carbon\Carbon::parse($woSig->signed_at)->format('d/m/Y H:i') : '' }}</div>
+                        <div style="margin-top:8px;">
+                            <img src="{{ $sigSrc }}" alt="Firma" style="max-width: 320px; max-height: 140px;">
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    @endif
+
   <script type="text/php">
     if (isset($pdf)) {
         $generatedAt = "{{ now()->format('d/m/Y H:i') }}";

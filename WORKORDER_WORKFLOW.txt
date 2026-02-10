@@ -1,0 +1,135 @@
+WORKORDER / WORKFLOW OPERATIVO (GESTIOLAB)
+Data: 2026-02-10
+
+Obiettivo
+- Gestire WorkOrder (WO) per lavori eseguiti da operai, con login dedicata, team, registrazione ore e firma cliente su smartphone.
+- Unico collegamento con il gestionale: la WorkOrder è collegata 1:1 ad un DDT.
+
+Concetti chiave
+- DDT: Documento di Trasporto (entità già esistente nel gestionale).
+- WorkOrder: entità 1:1 con DDT (una WO per ogni DDT, e viceversa).
+- Operaio (Worker): account dedicato con login al portale /wo.
+- Team: gruppo di operai; può essere assegnato alla WO.
+- Ore (Time Entries): registrazioni start/stop per operaio.
+- Firma: immagine PNG salvata su storage pubblico con metadata (nome firmatario, ip, user-agent, timestamp).
+
+Regola di accesso operai
+Un operaio vede una WorkOrder se:
+1) è assegnato direttamente alla WO, OPPURE
+2) la WO ha un Team assegnato e l’operaio appartiene a quel Team.
+
+Stati WorkOrder (campo status)
+- open
+- in_progress
+- completed
+- signed
+Nota: lo stato può essere gestito in backoffice; il portale operaio può portare automaticamente da open -> in_progress quando si avvia il primo timer, e a signed quando viene salvata la firma.
+
+Prerequisiti tecnici (una tantum)
+1) Migrazioni DB eseguite (tabelle workers/work_teams/work_orders/...)
+2) Link storage pubblico per vedere la firma in browser:
+   php artisan storage:link
+
+
+============================================================
+FLOW 1 — Setup iniziale (Admin)
+============================================================
+1) Creare Operai
+- Menu Admin: WorkOrder -> Operai
+- Creare operaio con: nome, email, password, Attivo = Sì
+- Nota: solo operai attivi possono fare login al portale.
+
+2) Creare Team (opzionale ma consigliato)
+- Menu Admin: WorkOrder -> Team
+- Creare team, assegnare operai
+
+
+============================================================
+FLOW 2 — Creazione/Aggancio WorkOrder dal DDT (Backoffice)
+============================================================
+1) Entrare nel DDT
+- Documenti -> DDT -> apri un DDT (dettaglio)
+
+2) Gestire WorkOrder
+- Nel dettaglio DDT, sezione “WorkOrder”
+- Click “Gestisci WorkOrder”
+
+3) Configurare la WorkOrder
+- Impostare Team (opzionale)
+- Se necessario, assegnare operai specifici (override rispetto al team)
+- Compilare:
+  - Descrizione lavoro
+  - Note cliente
+  - Note interne
+  - Pianificata / Inizio / Fine (calendar con data+ora)
+- Salvare
+
+Nota importante
+- La WO viene creata automaticamente alla prima apertura della pagina “Gestisci WorkOrder” se non esiste.
+
+
+============================================================
+FLOW 3 — Operai: login, ore e firma (Portale /wo)
+============================================================
+1) Login
+- URL portale: /wo/login
+- Inserire email/password dell’operaio.
+
+2) Lista WorkOrder assegnate
+- Dopo login: “Le mie WorkOrder”
+- Se non appare nulla, verificare:
+  - operaio attivo
+  - operaio assegnato alla WO o al team della WO
+
+3) Dettaglio WorkOrder
+- Si vede DDT collegato, cliente, descrizione, note cliente, stato, firma.
+
+4) Registrazione ore (timer)
+- Avvia timer: crea una riga time entry con started_at=now()
+- Ferma timer: imposta ended_at=now() e calcola minutes
+- Vincolo: un solo timer aperto per operaio per quella WO.
+
+5) Firma cliente (smartphone)
+- Nel dettaglio WO, click “Firma cliente”
+- Inserire “Nome firmatario”
+- Firmare sul canvas con dito/pennino
+- “Salva firma”: salva immagine PNG e imposta lo stato a signed
+
+
+============================================================
+FLOW 4 — Verifica firma e stampa DDT PDF
+============================================================
+1) Backoffice
+- Dettaglio DDT mostra:
+  - Stato WO
+  - Ore totali WO
+  - Firma presente/non presente
+
+2) DDT PDF
+- Se la firma è presente, viene mostrata nel PDF del DDT.
+
+
+============================================================
+Casi tipici e checklist rapida
+============================================================
+- L’operaio non riesce a fare login:
+  - controlla Attivo = Sì
+  - email corretta
+  - password corretta
+
+- L’operaio entra ma non vede workorder:
+  - assegnare l’operaio direttamente alla WO oppure inserirlo nel Team assegnato
+
+- Firma non visibile:
+  - eseguire php artisan storage:link
+  - verificare che il file sia in storage/app/public/workorder-signatures
+
+- Ore totali non aggiornate:
+  - assicurarsi che i timer siano fermati (ended_at valorizzato)
+
+
+============================================================
+Note su “unico collegamento con il DDT”
+============================================================
+- La WorkOrder non nasce da ordini/ticket/fatture.
+- Entry-point sempre e solo dal DDT: la WO ha foreign key ddt_id e un vincolo unique su ddt_id.
