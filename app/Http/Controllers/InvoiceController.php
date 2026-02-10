@@ -7,12 +7,14 @@ use App\Models\Customer;
 use App\Models\Address;
 use App\Models\Product;
 use App\Services\CompanyService;
+use App\Services\CreateDdtFromInvoice;
 use App\Services\CreateInvoiceFromDdts;
 use App\Services\ProductSerialInvoiceLinker;
 use App\Models\Ddt;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class InvoiceController extends Controller
@@ -299,7 +301,89 @@ class InvoiceController extends Controller
 	public function show(string $id)
 	{
 		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'order', 'ddts')->findOrFail($id);
-		return view('invoices.show', compact('invoice'));
+
+		$featureDdtFromInvoiceEnabled = (bool) config('features.ddt_from_invoice');
+		$shippingAddresses = collect();
+		$shippedByInvoiceItemId = [];
+		$hasRemaining = false;
+
+		if ($featureDdtFromInvoiceEnabled) {
+			$shippingAddresses = Address::query()
+				->where('customer_id', $invoice->customer_id)
+				->where('address_type', 'SHIPPING')
+				->orderByDesc('is_default')
+				->orderBy('address_id')
+				->get();
+
+			$itemIds = $invoice->items->pluck('id')->filter()->values();
+			if ($itemIds->isNotEmpty()) {
+				$shippedByInvoiceItemId = DB::table('ddt_items')
+					->select('invoice_item_id', DB::raw('SUM(quantity) as shipped'))
+					->whereIn('invoice_item_id', $itemIds->all())
+					->whereNotNull('invoice_item_id')
+					->groupBy('invoice_item_id')
+					->pluck('shipped', 'invoice_item_id')
+					->toArray();
+			}
+
+			$hasRemaining = $invoice->items->sum(function ($it) use ($shippedByInvoiceItemId) {
+				$shipped = (int) ($shippedByInvoiceItemId[$it->id] ?? 0);
+				return max(0, (int) $it->quantity - $shipped);
+			}) > 0;
+		}
+
+		return view('invoices.show', compact('invoice', 'featureDdtFromInvoiceEnabled', 'shippingAddresses', 'shippedByInvoiceItemId', 'hasRemaining'));
+	}
+
+	public function storeDdt(Request $request, Invoice $invoice, CreateDdtFromInvoice $service)
+	{
+		if (!(bool) config('features.ddt_from_invoice')) {
+			abort(404);
+		}
+
+		$request->validate([
+			'ddt_date' => 'nullable|date',
+			'notes' => 'nullable|string',
+			'shipping_address_id' => 'required|integer|exists:addresses,address_id',
+			'ship' => 'array',
+		]);
+
+		$invoice->loadMissing('items.product', 'customer');
+
+		$shippingAddressId = (int) $request->input('shipping_address_id');
+		$ok = Address::query()
+			->where('address_id', $shippingAddressId)
+			->where('customer_id', $invoice->customer_id)
+			->where('address_type', 'SHIPPING')
+			->exists();
+		if (!$ok) {
+			throw ValidationException::withMessages([
+				'shipping_address_id' => 'Indirizzo di consegna non valido per il cliente selezionato.',
+			]);
+		}
+
+		$ship = $request->input('ship', []);
+
+		// Basic numeric validation per field (allow 0 to skip)
+		foreach ($ship as $invoiceItemId => $qty) {
+			if ($qty === null || $qty === '') {
+				continue;
+			}
+			if (!is_numeric($qty) || (int) $qty < 0) {
+				throw ValidationException::withMessages([
+					'ship' => 'Le quantità da spedire devono essere numeriche e >= 0.'
+				]);
+			}
+		}
+
+		$ddt = $service->execute($invoice, is_array($ship) ? $ship : [], [
+			'ddt_date' => $request->input('ddt_date', now()),
+			'notes' => $request->input('notes'),
+			'status' => 'draft',
+			'shipping_address_id' => $shippingAddressId,
+		]);
+
+		return redirect()->route('ddts.show', $ddt)->with('success', 'DDT creato correttamente dalla fattura.');
 	}
 
 	public function storeFromDdts(Request $request, CreateInvoiceFromDdts $service)

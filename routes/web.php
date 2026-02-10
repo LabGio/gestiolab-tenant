@@ -106,6 +106,7 @@ Route::middleware('auth')->group(function () {
     // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by invoices.show
     Route::get('invoices/create2', [\App\Http\Controllers\InvoiceController::class, 'create2'])->name('invoices.create2');
     Route::get('invoices/customer-shipping-addresses', [\App\Http\Controllers\InvoiceController::class, 'customerShippingAddresses'])->name('invoices.customer_shipping_addresses');
+    Route::post('invoices/{invoice}/ddts', [\App\Http\Controllers\InvoiceController::class, 'storeDdt'])->name('invoices.ddts.store');
     Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
     Route::post('invoices/from-ddts', [\App\Http\Controllers\InvoiceController::class, 'storeFromDdts'])->name('invoices.from_ddts');
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');

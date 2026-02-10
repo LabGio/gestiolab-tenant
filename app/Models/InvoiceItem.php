@@ -38,4 +38,20 @@ class InvoiceItem extends Model
     {
         return $this->hasMany(ProductSerial::class);
     }
+
+    public function ddtItems(): HasMany
+    {
+        return $this->hasMany(DdtItem::class);
+    }
+
+    public function getShippedQuantityAttribute(): int
+    {
+        return (int) ($this->ddtItems()->sum('quantity') ?? 0);
+    }
+
+    public function getRemainingQuantityAttribute(): int
+    {
+        $remaining = (int) $this->quantity - (int) $this->shipped_quantity;
+        return max(0, $remaining);
+    }
 }

@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Address;
+use App\Models\Ddt;
+use App\Models\Invoice;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CreateDdtFromInvoice
+{
+    /**
+     * @param array<int,int>|array<string,mixed> $quantitiesByInvoiceItemId  [invoice_item_id => quantity]
+     * @param array<string,mixed> $attributes
+     */
+    public function execute(Invoice $invoice, array $quantitiesByInvoiceItemId = [], array $attributes = []): Ddt
+    {
+        return DB::transaction(function () use ($invoice, $quantitiesByInvoiceItemId, $attributes) {
+            $invoice->loadMissing('items.product', 'customer');
+
+            if ($invoice->items->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'Impossibile creare un DDT: la fattura non ha righe.'
+                ]);
+            }
+
+            $ddtDate = Arr::get($attributes, 'ddt_date', now());
+            $status = Arr::get($attributes, 'status', 'draft');
+            $notes = Arr::get($attributes, 'notes');
+
+            $shippingAddressId = Arr::get($attributes, 'shipping_address_id');
+            $shippingAddressId = ($shippingAddressId === null || $shippingAddressId === '') ? null : (int) $shippingAddressId;
+
+            // Normalize input: remove zero/empty quantities
+            $requested = [];
+            foreach ($quantitiesByInvoiceItemId as $invoiceItemId => $qty) {
+                if ($qty === null || $qty === '') {
+                    continue;
+                }
+                $qtyInt = (int) $qty;
+                if ($qtyInt <= 0) {
+                    continue;
+                }
+                $requested[(int) $invoiceItemId] = $qtyInt;
+            }
+
+            $invoiceItemIds = $invoice->items->pluck('id')->filter()->values();
+            $shippedByInvoiceItemId = [];
+            if ($invoiceItemIds->isNotEmpty()) {
+                $shippedByInvoiceItemId = DB::table('ddt_items')
+                    ->select('invoice_item_id', DB::raw('SUM(quantity) as shipped'))
+                    ->whereIn('invoice_item_id', $invoiceItemIds->all())
+                    ->whereNotNull('invoice_item_id')
+                    ->groupBy('invoice_item_id')
+                    ->pluck('shipped', 'invoice_item_id')
+                    ->toArray();
+            }
+
+            // Default: ship all remaining quantities
+            if (empty($requested)) {
+                foreach ($invoice->items as $item) {
+                    $shipped = (int) ($shippedByInvoiceItemId[$item->id] ?? 0);
+                    $remaining = max(0, (int) $item->quantity - $shipped);
+                    if ($remaining > 0) {
+                        $requested[$item->id] = $remaining;
+                    }
+                }
+            }
+
+            if (empty($requested)) {
+                throw ValidationException::withMessages([
+                    'items' => 'Impossibile creare un DDT: non ci sono quantità residue da spedire.'
+                ]);
+            }
+
+            // If not provided, fallback to invoice shipping address or customer default
+            if (!$shippingAddressId) {
+                $shippingAddressId = $invoice->shipping_address_id ? (int) $invoice->shipping_address_id : null;
+            }
+            if (!$shippingAddressId) {
+                $default = Address::query()
+                    ->where('customer_id', $invoice->customer_id)
+                    ->where('address_type', 'SHIPPING')
+                    ->orderByDesc('is_default')
+                    ->orderBy('address_id')
+                    ->value('address_id');
+                $shippingAddressId = $default ? (int) $default : null;
+            }
+
+            $ddt = Ddt::create([
+                'customer_id' => $invoice->customer_id,
+                'shipping_address_id' => $shippingAddressId,
+                'order_id' => $invoice->order_id,
+                'invoice_id' => $invoice->id,
+                'ddt_date' => $ddtDate,
+                'status' => $status,
+                'total' => 0,
+                'notes' => $notes,
+            ]);
+
+            $total = 0;
+            foreach ($requested as $invoiceItemId => $qty) {
+                $invoiceItem = $invoice->items->firstWhere('id', $invoiceItemId);
+                if (!$invoiceItem) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Riga fattura non valida (id: ' . $invoiceItemId . ').'
+                    ]);
+                }
+
+                $alreadyShipped = (int) ($shippedByInvoiceItemId[$invoiceItemId] ?? 0);
+                $remaining = max(0, (int) $invoiceItem->quantity - $alreadyShipped);
+
+                if ($qty > $remaining) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Quantità richiesta superiore al residuo per ' . ($invoiceItem->product->name ?? 'prodotto') . '.'
+                    ]);
+                }
+
+                $subtotal = $qty * (float) $invoiceItem->price;
+
+                $ddt->items()->create([
+                    'invoice_item_id' => $invoiceItem->id,
+                    'product_id' => $invoiceItem->product_id,
+                    'nameproduct' => $invoiceItem->nameproduct ?? null,
+                    'description' => $invoiceItem->description ?? ($invoiceItem->product->description ?? null),
+                    'sku' => $invoiceItem->sku ?? ($invoiceItem->product->sku ?? null),
+                    'barcode' => $invoiceItem->barcode ?? ($invoiceItem->product->barcode ?? null),
+                    'quantity' => $qty,
+                    'price' => $invoiceItem->price,
+                    'vat_rate' => $invoiceItem->vat_rate ?? ($invoiceItem->product->vat_rate ?? 22.00),
+                    'subtotal' => $subtotal,
+                ]);
+
+                $total += $subtotal;
+            }
+
+            $ddt->update(['total' => $total]);
+
+            return $ddt;
+        });
+    }
+}

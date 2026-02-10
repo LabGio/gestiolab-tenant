@@ -13,6 +13,7 @@ class DdtItem extends Model
     protected $fillable = [
         'ddt_id',
         'order_item_id',
+        'invoice_item_id',
         'product_id',
         'nameproduct',
         'description',
@@ -32,6 +33,11 @@ class DdtItem extends Model
     public function orderItem(): BelongsTo
     {
         return $this->belongsTo(OrderItem::class);
+    }
+
+    public function invoiceItem(): BelongsTo
+    {
+        return $this->belongsTo(InvoiceItem::class);
     }
 
     public function product(): BelongsTo
