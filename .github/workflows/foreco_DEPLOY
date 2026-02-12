@@ -1,4 +1,4 @@
-name: Deploy completo GESTIOLAB lab TESTING
+name: Deploy completo GESTIOLABforeco
 
 on:
     workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./
-          server-dir: www.labsoftware.it/project/gestiolab/
+          server-dir: www.labsoftware.it/project/gestiolabforeco/
           protocol: ftp
           passive: true
           disable_epsv: true
