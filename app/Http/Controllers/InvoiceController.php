@@ -577,33 +577,67 @@ class InvoiceController extends Controller
 			return $digits ?: null;
 		};
 
-		// Try to read company settings first, fall back to config/env
+		// Company data MUST come from CompanySetting (no env fallbacks)
 		$company = \App\Models\CompanySetting::active() ?? \App\Models\CompanySetting::first();
-		$idTrasmittente = $company->sdi_code ?? config('services.fatturazione.id_trasmittente');
-		$idTrasmittente = $idTrasmittente ? preg_replace('/[^A-Za-z0-9]/', '', $idTrasmittente) : null;
-		$sellerVatRaw = $company->vat_number ?? config('services.fatturazione.seller_vat');
-		$sellerVat = $sanitizeVat($sellerVatRaw);
+		if (!$company) {
+			$companyEditUrl = route('company.edit');
+			$message = '<div class="fw-bold mb-1">Impossibile generare l\'XML: configurazione Azienda mancante.</div>'
+				. '<div class="mb-2">Per procedere devi prima inserire i dati aziendali.</div>'
+				. '<div>Vai su <a href="' . htmlspecialchars($companyEditUrl, ENT_QUOTES, 'UTF-8') . '">Azienda → Modifica</a>.</div>';
+			return redirect()->back()->with('error_html', $message);
+		}
 
-		$sellerAddress = $company ? ($company->legalAddress() ?? $company->defaultAddress()) : null;
-		$sellerAddressLine = $sellerAddress ? trim(($sellerAddress->street ?? $sellerAddress->address ?? '') . ' ' . ($sellerAddress->street_number ?? '')) : config('services.fatturazione.seller_address');
-		$sellerCap = $sellerAddress ? ($sellerAddress->zip_code ?? $sellerAddress->postal_code ?? config('services.fatturazione.seller_cap')) : config('services.fatturazione.seller_cap');
-		$sellerCity = $sellerAddress ? ($sellerAddress->city ?? config('services.fatturazione.seller_city')) : config('services.fatturazione.seller_city');
-		$sellerProvince = $sellerAddress ? ($sellerAddress->province ?? config('services.fatturazione.seller_province')) : config('services.fatturazione.seller_province');
-		$sellerCountry = $sellerAddress ? ($sellerAddress->country ?? config('services.fatturazione.seller_country', 'IT')) : config('services.fatturazione.seller_country', 'IT');
+		$idTrasmittente = $company->sdi_code ? preg_replace('/[^A-Za-z0-9]/', '', (string) $company->sdi_code) : null;
+		$sellerVat = $sanitizeVat($company->vat_number);
+		$sellerAddress = $company->legalAddress() ?? $company->defaultAddress();
+		$sellerAddressLine = $sellerAddress ? trim((string) ($sellerAddress->address ?? '')) : null;
+		$sellerCap = $sellerAddress ? ($sellerAddress->postal_code ?? null) : null;
+		$sellerCity = $sellerAddress ? ($sellerAddress->city ?? null) : null;
+		$sellerProvince = $sellerAddress ? ($sellerAddress->province ?? null) : null;
+		$sellerCountry = $sellerAddress ? ($sellerAddress->country ?? 'IT') : null;
+
+		$companyMissing = [];
+		if (empty($company->company_name)) $companyMissing[] = 'Ragione sociale';
+		if (empty($company->vat_number) || empty($sellerVat)) $companyMissing[] = 'Partita IVA';
+		if (empty($idTrasmittente)) $companyMissing[] = 'Codice SDI (IdTrasmittente)';
+		if (!$sellerAddress) $companyMissing[] = 'Sede legale/indirizzo azienda';
+		if ($sellerAddress) {
+			if (empty($sellerAddressLine)) $companyMissing[] = 'Indirizzo azienda';
+			if (empty($sellerCap)) $companyMissing[] = 'CAP azienda';
+			if (empty($sellerCity)) $companyMissing[] = 'Comune azienda';
+			if (empty($sellerProvince)) $companyMissing[] = 'Provincia azienda';
+			if (empty($sellerCountry)) $companyMissing[] = 'Nazione azienda';
+		}
+		if (!empty($companyMissing)) {
+			$companyEditUrl = route('company.edit');
+			$items = '';
+			foreach ($companyMissing as $fieldLabel) {
+				$items .= '<li>' . htmlspecialchars((string) $fieldLabel, ENT_QUOTES, 'UTF-8') . '</li>';
+			}
+			$message = '<div class="fw-bold mb-1">Impossibile generare l\'XML: configurazione Azienda incompleta.</div>'
+				. '<div class="mb-2">Campi mancanti:</div>'
+				. '<ul class="mb-2">' . $items . '</ul>'
+				. '<div>Apri <a href="' . htmlspecialchars($companyEditUrl, ENT_QUOTES, 'UTF-8') . '">Azienda → Modifica</a> e completa i dati.</div>';
+			return redirect()->back()->with('error_html', $message);
+		}
 
 		// Run stricter validations
+		$codiceDestinatario = optional($invoice->customer)->sdi_code
+			?? config('fatturapa.xml.default_codice_destinatario', '0000000');
+
 		$validationErrors = $this->validateFatturaData($invoice, $company, [
-			'id_trasmittente' => $idTrasmittente,
-			'seller_vat' => $sellerVat,
-			'codice_destinatario' => optional($invoice->customer)->sdi_code ?? config('services.fatturazione.default_codice_destinatario'),
+			'codice_destinatario' => $codiceDestinatario,
 		]);
 		if (!empty($validationErrors)) {
 			return redirect()->back()->withErrors($validationErrors)->withInput();
 		}
 
 		// Build root with optional SistemaEmittente
-		$sistema = config('services.fatturazione.sistema_emittente', config('app.name'));
-		$rootAttrs = $sistema ? ' versione="FPR12" SistemaEmittente="'.$sistema.'"' : ' versione="FPR12"';
+		$xmlVersione = config('fatturapa.xml.versione', 'FPR12');
+		$sistema = (string) config('fatturapa.xml.sistema_emittente', '');
+		$rootAttrs = $sistema
+			? ' versione="'.$xmlVersione.'" SistemaEmittente="'.$sistema.'"'
+			: ' versione="'.$xmlVersione.'"';
 		$rootXml = '<?xml version="1.0" encoding="UTF-8"?>'
 			. '<FatturaElettronica'. $rootAttrs .' xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#"></FatturaElettronica>';
 		$xml = new \SimpleXMLElement($rootXml);
@@ -616,11 +650,10 @@ class InvoiceController extends Controller
 		$idTrasm = $datiTrasmissione->addChild('IdTrasmittente');
 		$idTrasm->addChild('IdPaese', 'IT');
 		$idTrasm->addChild('IdCodice', $idTrasmittente);
-		$datiTrasmissione->addChild('ProgressivoInvio', '00001');
-		$datiTrasmissione->addChild('FormatoTrasmissione', 'FPR12');
+		$datiTrasmissione->addChild('ProgressivoInvio', (string) config('fatturapa.xml.progressivo_invio', '00001'));
+		$datiTrasmissione->addChild('FormatoTrasmissione', $xmlVersione);
 		// CodiceDestinatario: use customer's sdi if provided or default config
-		$codDest = optional($invoice->customer)->sdi_code ?? config('services.fatturazione.default_codice_destinatario', '0000000');
-		$datiTrasmissione->addChild('CodiceDestinatario', $codDest);
+		$datiTrasmissione->addChild('CodiceDestinatario', $codiceDestinatario);
 		// ContattiTrasmittente (email) if available
 		if ($company && $company->email) {
 			$ct = $datiTrasmissione->addChild('ContattiTrasmittente');
@@ -637,7 +670,7 @@ class InvoiceController extends Controller
 			$idFisc->addChild('IdCodice', $sellerVat);
 		}
 		$anagrafica = $datiAnagrafici->addChild('Anagrafica');
-		$anagrafica->addChild('Denominazione', config('app.name', ''));
+		$anagrafica->addChild('Denominazione', $company->company_name ?? '');
 		// Cedente contatti
 		if ($company && $company->email) {
 			$cont = $cedente->addChild('Contatti');
@@ -711,7 +744,7 @@ class InvoiceController extends Controller
 			$line->addChild('AliquotaIVA', $aliquotaFmt);
 			if (floatval($aliquota) == 0.0) {
 				// if IVA is zero, include Natura (configurable default)
-				$line->addChild('Natura', config('services.fatturazione.natura_when_zero', 'N2'));
+				$line->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
 			}
 
 			$taxKey = $aliquotaFmt;
@@ -731,7 +764,7 @@ class InvoiceController extends Controller
 			$ri = $datiBeni->addChild('DatiRiepilogo');
 			$ri->addChild('AliquotaIVA', $aliquota);
 			if (floatval($aliquota) == 0.0) {
-				$ri->addChild('Natura', config('services.fatturazione.natura_when_zero', 'N2'));
+				$ri->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
 			}
 			$ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
 			$ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));
@@ -742,32 +775,6 @@ class InvoiceController extends Controller
 		$datiDoc->addChild('ImportoTotaleDocumento', number_format($calculatedTotal, 2, '.', ''));
 
 		$xmlString = $xml->asXML();
-
-		$mode = config('services.fatturazione.mode', env('FATTURAZIONE_MODE', 'download'));
-		if ($mode === 'api') {
-			$apiUrl = config('services.fatturazione.api_url');
-			$apiKey = config('services.fatturazione.api_key');
-			if (!$apiUrl) {
-				return redirect()->back()->with('error', 'API di fatturazione non configurata.');
-			}
-			try {
-				$client = new \GuzzleHttp\Client();
-				$response = $client->post($apiUrl, [
-					'headers' => [
-						'Accept' => 'application/json',
-						'Authorization' => $apiKey ? 'Bearer '.$apiKey : null,
-					],
-					'body' => $xmlString,
-				]);
-				if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
-					return redirect()->back()->with('success', 'Fattura inviata all\'API di fatturazione.');
-				}
-				return redirect()->back()->with('error', 'Invio fallito: '.$response->getStatusCode());
-			} catch (\Exception $e) {
-				Log::error('Fatturazione API error: '.$e->getMessage());
-				return redirect()->back()->with('error', 'Errore durante l\'invio alla API di fatturazione.');
-			}
-		}
 
 		$filename = 'fattura_' . ($invoice->invoice_number ?: $invoice->id) . '.xml';
 		return response($xmlString, 200, [
@@ -783,22 +790,6 @@ class InvoiceController extends Controller
 	private function validateFatturaData(Invoice $invoice, $company = null, array $context = []): array
 	{
 		$errors = [];
-		// IdTrasmittente: alfanumerico, 1-16
-		$idTr = $context['id_trasmittente'] ?? null;
-		if (empty($idTr)) {
-			$errors[] = 'IdTrasmittente mancante.';
-		} else {
-			if (!preg_match('/^[A-Za-z0-9]{1,16}$/', $idTr)) {
-				$errors[] = 'IdTrasmittente non valido: solo caratteri alfanumerici (max 16).';
-			}
-		}
-
-		// Seller VAT: must be 11 digits
-		$sellerVat = $context['seller_vat'] ?? null;
-		if (empty($sellerVat) || !preg_match('/^[0-9]{11}$/', $sellerVat)) {
-			$errors[] = 'Partita IVA cedente non valida: deve contenere 11 cifre numeriche.';
-		}
-
 		// CodiceDestinatario: must be 7 chars (or PEC handled separately)
 		$codDest = $context['codice_destinatario'] ?? null;
 		if (empty($codDest)) {

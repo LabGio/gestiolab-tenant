@@ -92,4 +92,21 @@ return [
         'unit_of_measure' => 'PZ',
         'document_type' => 'TD01', // Fattura
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | XML Generation (manual review)
+    |--------------------------------------------------------------------------
+    |
+    | Impostazioni per la generazione del file XML (prima dell'invio automatico).
+    | I dati aziendali NON vengono presi da env: devono essere presenti in CompanySetting.
+    |
+    */
+    'xml' => [
+        'versione' => env('FATTURAPA_XML_VERSIONE', 'FPR12'),
+        'progressivo_invio' => env('FATTURAPA_XML_PROGRESSIVO_INVIO', '00001'),
+        'default_codice_destinatario' => env('FATTURAPA_XML_CODICE_DESTINATARIO', '0000000'),
+        'natura_when_zero' => env('FATTURAPA_XML_NATURA_ZERO', 'N2'),
+        'sistema_emittente' => env('FATTURAPA_XML_SISTEMA_EMITTENTE', ''),
+    ],
 ];

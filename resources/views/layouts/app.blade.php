@@ -197,7 +197,14 @@
             </div>
         @endif
 
-        @if(session('error'))
+        @if(session('error_html'))
+            <div class="container mt-3">
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    {!! session('error_html') !!}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            </div>
+        @elseif(session('error'))
             <div class="container mt-3">
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                     {{ session('error') }}
