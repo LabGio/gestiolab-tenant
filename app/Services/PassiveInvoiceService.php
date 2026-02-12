@@ -89,6 +89,8 @@ class PassiveInvoiceService
         $report = [
             'started_at' => $startedAt->toIso8601String(),
             'ended_at' => null,
+            'paal_source' => null,
+            'paal_cache_stored_at' => null,
             'documents_total' => 0,
             'documents_ricezione' => 0,
             'downloaded_count' => 0,
@@ -102,13 +104,24 @@ class PassiveInvoiceService
         ];
 
         try {
-            $paalData = $this->service()->getPaal();
+            $paalResult = $this->service()->getPaalDetailed();
+            $paalData = $paalResult['data'] ?? null;
+
+            $report['paal_source'] = $paalResult['source'] ?? null;
+            $report['paal_cache_stored_at'] = $paalResult['cache_stored_at'] ?? null;
 
             if (!$paalData) {
-                $report['errors'][] = [
+                $error = [
                     'type' => 'no_paal_data',
                     'message' => 'Nessun dato PAAL ricevuto da FatturaPA',
+                    'source' => $paalResult['source'] ?? null,
                 ];
+
+                if (!empty($paalResult['error']) && is_array($paalResult['error'])) {
+                    $error = array_merge($error, $paalResult['error']);
+                }
+
+                $report['errors'][] = $error;
             } else {
                 $documents = $paalData['documenti'] ?? $paalData['documents'] ?? [];
                 $report['documents_total'] = is_countable($documents) ? count($documents) : 0;

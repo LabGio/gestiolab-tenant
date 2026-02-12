@@ -16,6 +16,8 @@ Request:
 - user_agent: {{ data_get($context, 'request.user_agent') }}
 
 Summary:
+- paal_source: {{ data_get($context, 'report.paal_source') }}
+- paal_cache_stored_at: {{ data_get($context, 'report.paal_cache_stored_at') }}
 - documents_total: {{ data_get($context, 'report.documents_total') }}
 - documents_ricezione: {{ data_get($context, 'report.documents_ricezione') }}
 - downloaded_count: {{ data_get($context, 'report.downloaded_count') }}
@@ -42,5 +44,20 @@ Errors (first 20):
 @else
 @foreach($errors as $err)
 - type={{ data_get($err, 'type') }} message={{ data_get($err, 'message') }}
+@if(data_get($err, 'source'))
+	source={{ data_get($err, 'source') }}
+@endif
+@if(data_get($err, 'status'))
+	status={{ data_get($err, 'status') }}
+@endif
+@if(data_get($err, 'exception'))
+	exception={{ data_get($err, 'exception') }}
+@endif
+@if(data_get($err, 'url'))
+	url={{ data_get($err, 'url') }}
+@endif
+@if(data_get($err, 'body_snippet'))
+	body_snippet={{ data_get($err, 'body_snippet') }}
+@endif
 @endforeach
 @endif

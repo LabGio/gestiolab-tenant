@@ -209,6 +209,24 @@ class FatturapaService
      */
     public function getPaal(): ?array
     {
+        $result = $this->getPaalDetailed();
+
+        if (($result['source'] ?? null) === 'cache') {
+            Log::warning('FatturaPA getPaal using cached data', [
+                'stored_at' => $result['cache_stored_at'] ?? null,
+            ]);
+        }
+
+        return $result['data'] ?? null;
+    }
+
+    /**
+     * Variante di getPaal() che restituisce anche metadati utili per report/diagnosi.
+     *
+     * @return array{data:?array,source:string,cache_stored_at:?string,error:?array}
+     */
+    public function getPaalDetailed(): array
+    {
         $cacheEnabled = (bool) config('fatturapa.paal_cache.enabled', true);
         $cacheMaxStaleSeconds = (int) config('fatturapa.paal_cache.max_stale_seconds', 3600);
         $cacheKey = 'fatturapa.paal.last_success';
@@ -219,6 +237,7 @@ class FatturapaService
 
             if ($response->successful()) {
                 $data = $response->json();
+
                 // Il campo 'Complete' contiene l'URL della struttura dati
                 if (isset($data['Complete'])) {
                     $completeData = $this->fetchPaalData($data['Complete']);
@@ -230,7 +249,15 @@ class FatturapaService
                         ], now()->addSeconds($cacheMaxStaleSeconds));
                     }
 
-                    return $completeData;
+                    return [
+                        'data' => $completeData,
+                        'source' => 'upstream',
+                        'cache_stored_at' => null,
+                        'error' => $completeData ? null : [
+                            'message' => 'PAAL Complete fetch returned no data',
+                            'url' => $this->safeUrlForLogs((string) $data['Complete']),
+                        ],
+                    ];
                 }
 
                 if (is_array($data) && $cacheEnabled) {
@@ -240,44 +267,71 @@ class FatturapaService
                     ], now()->addSeconds($cacheMaxStaleSeconds));
                 }
 
-                return $data;
+                return [
+                    'data' => is_array($data) ? $data : null,
+                    'source' => 'upstream',
+                    'cache_stored_at' => null,
+                    'error' => is_array($data) ? null : [
+                        'message' => 'PAAL response is not an array',
+                    ],
+                ];
             }
 
-            Log::warning('FatturaPA getPaal failed', [
+            $error = [
+                'message' => 'HTTP ' . $response->status(),
                 'status' => $response->status(),
                 'url' => $this->safeUrlForLogs($url),
                 'body_snippet' => $this->bodySnippet($response),
-            ]);
+            ];
+
+            Log::warning('FatturaPA getPaal failed', $error);
 
             if ($cacheEnabled) {
                 $cached = Cache::get($cacheKey);
-                if (is_array($cached) && isset($cached['data'])) {
-                    Log::warning('FatturaPA getPaal using cached data (upstream failure)', [
-                        'stored_at' => $cached['stored_at'] ?? null,
-                        'max_stale_seconds' => $cacheMaxStaleSeconds,
-                    ]);
-                    return is_array($cached['data']) ? $cached['data'] : null;
+                if (is_array($cached) && isset($cached['data']) && is_array($cached['data'])) {
+                    return [
+                        'data' => $cached['data'],
+                        'source' => 'cache',
+                        'cache_stored_at' => $cached['stored_at'] ?? null,
+                        'error' => $error,
+                    ];
                 }
             }
 
-            return null;
+            return [
+                'data' => null,
+                'source' => 'none',
+                'cache_stored_at' => null,
+                'error' => $error,
+            ];
         } catch (Exception $e) {
+            $error = [
+                'message' => $e->getMessage(),
+                'exception' => class_basename($e),
+            ];
+
             Log::error('FatturaPA getPaal error: ' . $e->getMessage(), [
                 'exception' => class_basename($e),
             ]);
 
             if ($cacheEnabled) {
                 $cached = Cache::get($cacheKey);
-                if (is_array($cached) && isset($cached['data'])) {
-                    Log::warning('FatturaPA getPaal using cached data (exception)', [
-                        'stored_at' => $cached['stored_at'] ?? null,
-                        'max_stale_seconds' => $cacheMaxStaleSeconds,
-                    ]);
-                    return is_array($cached['data']) ? $cached['data'] : null;
+                if (is_array($cached) && isset($cached['data']) && is_array($cached['data'])) {
+                    return [
+                        'data' => $cached['data'],
+                        'source' => 'cache',
+                        'cache_stored_at' => $cached['stored_at'] ?? null,
+                        'error' => $error,
+                    ];
                 }
             }
 
-            return null;
+            return [
+                'data' => null,
+                'source' => 'none',
+                'cache_stored_at' => null,
+                'error' => $error,
+            ];
         }
     }
 
