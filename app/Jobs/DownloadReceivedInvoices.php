@@ -6,6 +6,7 @@ use App\Services\PassiveInvoiceService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Exception;
 
 /**
@@ -34,6 +35,12 @@ class DownloadReceivedInvoices implements ShouldQueue
     public function handle(): void
     {
         try {
+            $correlationId = (string) Str::uuid();
+            Log::withContext([
+                'correlation_id' => $correlationId,
+                'action' => 'passive-invoices.download-all.job',
+            ]);
+
             Log::info('Inizio download fatture ricevute');
 
             $downloaded = $this->service->downloadAllReceivedInvoices();

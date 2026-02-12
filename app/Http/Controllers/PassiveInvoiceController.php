@@ -130,6 +130,11 @@ class PassiveInvoiceController extends Controller
         $correlationId = (string) Str::uuid();
         $startedAt = microtime(true);
 
+        Log::withContext([
+            'correlation_id' => $correlationId,
+            'action' => 'passive-invoices.download-all',
+        ]);
+
         $report = $this->service->downloadAllReceivedInvoicesReport();
         $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
         $report['duration_ms'] = $durationMs;

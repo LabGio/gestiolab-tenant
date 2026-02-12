@@ -184,7 +184,7 @@ class FatturapaController extends Controller
         $poolData = null;
         if ($invoice->isSentToFatturapa()) {
             try {
-                $poolData = $this->service()->getPaal();
+                $poolData = $this->service()->getPool();
             } catch (\Exception $e) {
                 Log::warning('Impossibile recuperare i dati Pool FatturaPA', [
                     'invoice_id' => $invoice->id,
@@ -212,7 +212,7 @@ class FatturapaController extends Controller
             $service = $this->service();
 
             // Recupera i dati dal Pool
-            $poolData = $service->getPaal();
+            $poolData = $service->getPool();
 
             if (!$poolData) {
                 return redirect()

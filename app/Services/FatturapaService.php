@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -18,10 +20,16 @@ class FatturapaService
     private string $apiKey;
     private int $timeout = 30;
 
+    private int $httpRetries = 2;
+    private int $httpRetrySleepMs = 250;
+
     public function __construct(string $apiKey = '')
     {
         $this->apiBase = (string) config('fatturapa.api_base_url', self::API_BASE);
         $this->timeout = (int) config('fatturapa.timeout', 30);
+
+        $this->httpRetries = (int) config('fatturapa.http.retries', 2);
+        $this->httpRetrySleepMs = (int) config('fatturapa.http.retry_sleep_ms', 250);
 
         $this->apiKey = $apiKey ?: (string) config('fatturapa.api_key', config('services.fatturapa.api_key', ''));
 
@@ -201,24 +209,74 @@ class FatturapaService
      */
     public function getPaal(): ?array
     {
+        $cacheEnabled = (bool) config('fatturapa.paal_cache.enabled', true);
+        $cacheMaxStaleSeconds = (int) config('fatturapa.paal_cache.max_stale_seconds', 3600);
+        $cacheKey = 'fatturapa.paal.last_success';
+
         try {
-            $response = Http::timeout($this->timeout)->get(
-                $this->url('Paal/{apiKey}')
-            );
+            $url = $this->url('Paal/{apiKey}');
+            $response = $this->getWithRetry($url, 'getPaal');
 
             if ($response->successful()) {
                 $data = $response->json();
                 // Il campo 'Complete' contiene l'URL della struttura dati
                 if (isset($data['Complete'])) {
-                    return $this->fetchPaalData($data['Complete']);
+                    $completeData = $this->fetchPaalData($data['Complete']);
+
+                    if ($completeData && $cacheEnabled) {
+                        Cache::put($cacheKey, [
+                            'stored_at' => now()->toIso8601String(),
+                            'data' => $completeData,
+                        ], now()->addSeconds($cacheMaxStaleSeconds));
+                    }
+
+                    return $completeData;
                 }
+
+                if (is_array($data) && $cacheEnabled) {
+                    Cache::put($cacheKey, [
+                        'stored_at' => now()->toIso8601String(),
+                        'data' => $data,
+                    ], now()->addSeconds($cacheMaxStaleSeconds));
+                }
+
                 return $data;
             }
 
-            Log::warning('FatturaPA getPaal failed: ' . $response->status());
+            Log::warning('FatturaPA getPaal failed', [
+                'status' => $response->status(),
+                'url' => $this->safeUrlForLogs($url),
+                'body_snippet' => $this->bodySnippet($response),
+            ]);
+
+            if ($cacheEnabled) {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached) && isset($cached['data'])) {
+                    Log::warning('FatturaPA getPaal using cached data (upstream failure)', [
+                        'stored_at' => $cached['stored_at'] ?? null,
+                        'max_stale_seconds' => $cacheMaxStaleSeconds,
+                    ]);
+                    return is_array($cached['data']) ? $cached['data'] : null;
+                }
+            }
+
             return null;
         } catch (Exception $e) {
-            Log::error('FatturaPA getPaal error: ' . $e->getMessage());
+            Log::error('FatturaPA getPaal error: ' . $e->getMessage(), [
+                'exception' => class_basename($e),
+            ]);
+
+            if ($cacheEnabled) {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached) && isset($cached['data'])) {
+                    Log::warning('FatturaPA getPaal using cached data (exception)', [
+                        'stored_at' => $cached['stored_at'] ?? null,
+                        'max_stale_seconds' => $cacheMaxStaleSeconds,
+                    ]);
+                    return is_array($cached['data']) ? $cached['data'] : null;
+                }
+            }
+
             return null;
         }
     }
@@ -396,12 +454,122 @@ class FatturapaService
     private function fetchPaalData(string $paalUrl): ?array
     {
         try {
-            $response = Http::timeout($this->timeout)->get($paalUrl);
-            return $response->successful() ? $response->json() : null;
+            $response = $this->getWithRetry($paalUrl, 'fetchPaalData');
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('FatturaPA fetchPaalData failed', [
+                'status' => $response->status(),
+                'url' => $this->safeUrlForLogs($paalUrl),
+                'body_snippet' => $this->bodySnippet($response),
+            ]);
+
+            return null;
         } catch (Exception $e) {
-            Log::error('FatturaPA fetchPaalData error: ' . $e->getMessage());
+            Log::error('FatturaPA fetchPaalData error: ' . $e->getMessage(), [
+                'exception' => class_basename($e),
+            ]);
             return null;
         }
+    }
+
+    private function getWithRetry(string $url, string $operation): Response
+    {
+        $attempts = max(1, $this->httpRetries + 1);
+        $lastResponse = null;
+        $lastException = null;
+
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            try {
+                $response = Http::timeout($this->timeout)->get($url);
+                $lastResponse = $response;
+
+                if ($response->successful()) {
+                    return $response;
+                }
+
+                if ($response->status() < 500) {
+                    return $response;
+                }
+
+                // server error (>=500): retry if there are attempts left
+                if ($attempt < $attempts) {
+                    usleep($this->retryDelayUs($attempt));
+                    continue;
+                }
+
+                return $response;
+            } catch (Exception $e) {
+                $lastException = $e;
+
+                if ($attempt < $attempts) {
+                    usleep($this->retryDelayUs($attempt));
+                    continue;
+                }
+
+                Log::error('FatturaPA HTTP request failed (exception)', [
+                    'operation' => $operation,
+                    'url' => $this->safeUrlForLogs($url),
+                    'exception' => class_basename($e),
+                    'message' => $e->getMessage(),
+                ]);
+
+                throw $e;
+            }
+        }
+
+        if ($lastResponse instanceof Response) {
+            return $lastResponse;
+        }
+
+        // Should never happen, but keeps static analyzers happy
+        if ($lastException) {
+            throw $lastException;
+        }
+
+        throw new Exception('FatturaPA HTTP request failed without response');
+    }
+
+    private function retryDelayUs(int $attempt): int
+    {
+        // exponential-ish backoff: base, base*3, base*9 ...
+        $multiplier = 1;
+        for ($i = 1; $i < $attempt; $i++) {
+            $multiplier *= 3;
+        }
+
+        return (int) ($this->httpRetrySleepMs * $multiplier * 1000);
+    }
+
+    private function safeUrlForLogs(string $url): string
+    {
+        if (!empty($this->apiKey)) {
+            $url = str_replace($this->apiKey, '***', $url);
+        }
+
+        return $url;
+    }
+
+    private function bodySnippet(Response $response, int $maxLen = 700): ?string
+    {
+        try {
+            $body = (string) $response->body();
+        } catch (Exception) {
+            return null;
+        }
+
+        $body = trim($body);
+        if ($body === '') {
+            return null;
+        }
+
+        if (mb_strlen($body) > $maxLen) {
+            return mb_substr($body, 0, $maxLen) . '…';
+        }
+
+        return $body;
     }
 
     /**

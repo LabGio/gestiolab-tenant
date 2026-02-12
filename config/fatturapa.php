@@ -22,6 +22,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | HTTP Retry Configuration
+    |--------------------------------------------------------------------------
+    |
+    | Alcune chiamate (es. PAAL) possono fallire con 5xx temporanei.
+    | Queste impostazioni permettono retry con backoff.
+    |
+    */
+    'http' => [
+        'retries' => env('FATTURAPA_HTTP_RETRIES', 2),
+        'retry_sleep_ms' => env('FATTURAPA_HTTP_RETRY_SLEEP_MS', 250),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | PAAL Cache Fallback
+    |--------------------------------------------------------------------------
+    |
+    | Se l'endpoint PAAL fallisce, possiamo usare l'ultimo PAAL valido
+    | per continuare download/process senza bloccare l'operatività.
+    |
+    */
+    'paal_cache' => [
+        'enabled' => env('FATTURAPA_PAAL_CACHE_ENABLED', true),
+        'max_stale_seconds' => env('FATTURAPA_PAAL_CACHE_MAX_STALE', 3600),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Storage Configuration
     |--------------------------------------------------------------------------
     |
