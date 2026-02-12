@@ -55,7 +55,7 @@
                 <div class="card-body">
                     <h5 class="card-title">Work log</h5>
 
-                    <form class="row g-2 align-items-end" method="POST" action="{{ route('tickets.work-logs.store', $ticket, false) }}">
+                    <form class="row g-2 align-items-end" method="POST" action="{{ route('tickets.work-logs.store', $ticket) }}">
                         @csrf
                         <div class="col-md-3">
                             <label class="form-label">Minuti</label>
