@@ -31,10 +31,33 @@ class InvoiceController extends Controller
 	{
 		$perPage = request('per_page', 10);
 		$search = request('search', null);
+		$fatturapaFilter = request('fatturapa', null);
 		$sort = request('sort', 'id');
 		$direction = request('direction', 'asc') === 'desc' ? 'desc' : 'asc';
 
 		$query = Invoice::query();
+
+		if ($fatturapaFilter) {
+			if ($fatturapaFilter === 'to_send') {
+				$query->whereNull('fatturapa_key');
+			} elseif ($fatturapaFilter === 'sent_any') {
+				$query->whereNotNull('fatturapa_key');
+			} elseif ($fatturapaFilter === 'pending_notifications') {
+				$query->whereHas('fatturapaNotifications', function ($q) {
+					$q->where('status', 'pending');
+				});
+			} elseif ($fatturapaFilter === 'receipt_available') {
+				$query->whereNotNull('fatturapa_key')
+					->whereNotNull('fatturapa_receipt_path');
+			} elseif ($fatturapaFilter === 'error') {
+				$query->where(function ($q) {
+					$q->where('fatturapa_status', 'error')
+					  ->orWhereNotNull('fatturapa_error_message');
+				});
+			} elseif (in_array($fatturapaFilter, ['sent', 'accepted', 'rejected', 'notified', 'draft'], true)) {
+				$query->where('fatturapa_status', $fatturapaFilter);
+			}
+		}
 
 		if ($search) {
 			$statusIt = [
@@ -302,6 +325,11 @@ class InvoiceController extends Controller
 	{
 		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'order', 'ddts')->findOrFail($id);
 
+		$fatturapaNotifications = $invoice->fatturapaNotifications()
+			->latest('received_at')
+			->limit(10)
+			->get();
+
 		$featureDdtFromInvoiceEnabled = (bool) config('features.ddt_from_invoice');
 		$shippingAddresses = collect();
 		$shippedByInvoiceItemId = [];
@@ -332,7 +360,7 @@ class InvoiceController extends Controller
 			}) > 0;
 		}
 
-		return view('invoices.show', compact('invoice', 'featureDdtFromInvoiceEnabled', 'shippingAddresses', 'shippedByInvoiceItemId', 'hasRemaining'));
+		return view('invoices.show', compact('invoice', 'fatturapaNotifications', 'featureDdtFromInvoiceEnabled', 'shippingAddresses', 'shippedByInvoiceItemId', 'hasRemaining'));
 	}
 
 	public function storeDdt(Request $request, Invoice $invoice, CreateDdtFromInvoice $service)

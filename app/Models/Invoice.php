@@ -21,6 +21,16 @@ class Invoice extends Model
         'total',
         'status',
         'notes',
+
+        // FatturaPA (attivo)
+        'fatturapa_key',
+        'fatturapa_status',
+        'fatturapa_sent_at',
+        'fatturapa_accepted_at',
+        'fatturapa_error_message',
+        'fatturapa_error_details',
+        'fatturapa_xml_path',
+        'fatturapa_receipt_path',
     ];
 
     protected $guarded = ['id', 'invoice_number'];
@@ -28,6 +38,10 @@ class Invoice extends Model
     protected $casts = [
         'invoice_date' => 'date',
         'total' => 'decimal:2',
+
+        'fatturapa_sent_at' => 'datetime',
+        'fatturapa_accepted_at' => 'datetime',
+        'fatturapa_error_details' => 'array',
     ];
 
     public function customer(): BelongsTo

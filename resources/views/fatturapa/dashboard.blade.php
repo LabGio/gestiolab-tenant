@@ -3,161 +3,157 @@
 @section('title', 'FatturaPA - Dashboard')
 
 @section('content')
-<div class="container mx-auto px-4 py-8">
-    <div class="mb-8">
-        <h1 class="text-3xl font-bold text-gray-900 mb-2">FatturaPA</h1>
-        <p class="text-gray-600">Gestione della fatturazione elettronica</p>
-    </div>
+@php
+    $badgeClass = function (?string $status): string {
+        return match ($status) {
+            'sent' => 'bg-primary',
+            'accepted' => 'bg-success',
+            'rejected' => 'bg-danger',
+            'notified' => 'bg-info text-dark',
+            'error' => 'bg-danger',
+            default => 'bg-secondary',
+        };
+    };
+@endphp
 
-    <!-- Statistiche -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <div class="bg-white rounded-lg shadow p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-600 text-sm font-medium">Bozze</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $stats['draft'] }}</p>
-                </div>
-                <div class="text-3xl text-yellow-400">📝</div>
-            </div>
+<div class="container">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+            <h1 class="mb-0"><i class="bi bi-cloud-arrow-up me-2"></i>FatturaPA</h1>
+            <div class="text-muted">Gestione della fatturazione elettronica (ciclo attivo)</div>
         </div>
-
-        <div class="bg-white rounded-lg shadow p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-600 text-sm font-medium">Inviate</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $stats['sent'] }}</p>
-                </div>
-                <div class="text-3xl text-blue-400">📤</div>
-            </div>
-        </div>
-
-        <div class="bg-white rounded-lg shadow p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-600 text-sm font-medium">Accettate</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $stats['accepted'] }}</p>
-                </div>
-                <div class="text-3xl text-green-400">✅</div>
-            </div>
-        </div>
-
-        <div class="bg-white rounded-lg shadow p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-600 text-sm font-medium">Rifiutate</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $stats['rejected'] }}</p>
-                </div>
-                <div class="text-3xl text-red-400">❌</div>
-            </div>
-        </div>
-
-        <div class="bg-white rounded-lg shadow p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-600 text-sm font-medium">Notifiche in Sospeso</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $stats['pending_notifications'] }}</p>
-                </div>
-                <div class="text-3xl text-orange-400">⏳</div>
-            </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if((bool) config('features.fatturapa_send'))
+                <a href="{{ route('fatturapa.to-send') }}" class="btn btn-primary">
+                    <i class="bi bi-send me-1"></i> Da inviare
+                </a>
+            @endif
+            <a href="{{ route('fatturapa.list') }}" class="btn btn-outline-primary">
+                <i class="bi bi-list-check me-1"></i> Inviate
+            </a>
+            <a href="{{ route('fatturapa.notifications') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-bell me-1"></i> Notifiche
+            </a>
         </div>
     </div>
 
-    <!-- Fatture recenti -->
-    <div class="bg-white rounded-lg shadow p-6 mb-8">
-        <h2 class="text-xl font-bold text-gray-900 mb-4">Fatture Recenti Inviate</h2>
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Bozze</div>
+                    <div class="fs-2 fw-bold">{{ $stats['draft'] }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Inviate</div>
+                    <div class="fs-2 fw-bold">{{ $stats['sent'] }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Accettate</div>
+                    <div class="fs-2 fw-bold">{{ $stats['accepted'] }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Rifiutate</div>
+                    <div class="fs-2 fw-bold">{{ $stats['rejected'] }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Notifiche in sospeso</div>
+                    <div class="fs-2 fw-bold">{{ $stats['pending_notifications'] }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
 
-        @if($recentInvoices->count())
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200">
-                    <thead class="bg-gray-50">
-                        <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Numero</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Cliente</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Data</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Azioni</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-200">
-                        @foreach($recentInvoices as $invoice)
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <h5 class="mb-0">Fatture inviate di recente</h5>
+                <a href="{{ route('fatturapa.list') }}" class="btn btn-sm btn-outline-secondary">Vedi tutte</a>
+            </div>
+
+            @if($recentInvoices->count())
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm table-striped align-middle mb-0">
+                        <thead>
                             <tr>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                    {{ $invoice->invoice_number }}
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                    {{ $invoice->customer->company_name ?? 'N/A' }}
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                    {{ $invoice->fatturapa_sent_at?->format('d/m/Y H:i') }}
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <span class="inline-flex rounded-full px-2 py-1 text-xs font-semibold @switch($invoice->fatturapa_status)
-                                        @case('sent') bg-blue-100 text-blue-800 @break
-                                        @case('accepted') bg-green-100 text-green-800 @break
-                                        @case('rejected') bg-red-100 text-red-800 @break
-                                        @case('notified') bg-indigo-100 text-indigo-800 @break
-                                        @default bg-gray-100 text-gray-800
-                                    @endswitch">
-                                        {{ ucfirst($invoice->fatturapa_status) }}
-                                    </span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <a href="{{ route('fatturapa.show', $invoice) }}" class="text-blue-600 hover:text-blue-900">Dettagli</a>
-                                </td>
+                                <th>Numero</th>
+                                <th>Cliente</th>
+                                <th>Inviata il</th>
+                                <th>Stato</th>
+                                <th style="width:1%;white-space:nowrap;">Azioni</th>
                             </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        @else
-            <p class="text-gray-600 text-center py-8">Nessuna fattura inviata ancora</p>
-        @endif
+                        </thead>
+                        <tbody>
+                            @foreach($recentInvoices as $invoice)
+                                <tr>
+                                    <td class="fw-semibold">{{ $invoice->invoice_number }}</td>
+                                    <td>{{ $invoice->customer->company_name ?? '-' }}</td>
+                                    <td>{{ $invoice->fatturapa_sent_at?->format('d/m/Y H:i') ?? '-' }}</td>
+                                    <td>
+                                        <span class="badge {{ $badgeClass($invoice->fatturapa_status) }}">
+                                            {{ $invoice->fatturapa_status ? strtoupper($invoice->fatturapa_status) : 'N/D' }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <a href="{{ route('fatturapa.show', $invoice) }}" class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="text-muted mt-3">Nessuna fattura inviata ancora.</div>
+            @endif
+        </div>
     </div>
 
-    <!-- Notifiche in sospeso -->
     @if($pendingNotifications->count())
-        <div class="bg-white rounded-lg shadow p-6">
-            <h2 class="text-xl font-bold text-gray-900 mb-4">Notifiche in Sospeso</h2>
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <h5 class="mb-0">Notifiche in sospeso</h5>
+                    <a href="{{ route('fatturapa.notifications') }}" class="btn btn-sm btn-outline-secondary">Apri elenco</a>
+                </div>
 
-            <div class="space-y-2">
-                @foreach($pendingNotifications as $notification)
-                    <div class="flex items-center justify-between p-4 bg-gray-50 rounded">
-                        <div>
-                            <p class="font-medium text-gray-900">{{ $notification->description }}</p>
-                            <p class="text-sm text-gray-600">
-                                @if($notification->invoice)
-                                    Fattura: {{ $notification->invoice->invoice_number }}
-                                @endif
-                            </p>
-                        </div>
-                        <a href="{{ route('fatturapa.notification-detail', $notification) }}" class="text-blue-600 hover:text-blue-900">Vedi</a>
-                    </div>
-                @endforeach
+                <div class="list-group list-group-flush mt-2">
+                    @foreach($pendingNotifications as $notification)
+                        <a href="{{ route('fatturapa.notification-detail', $notification) }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-start">
+                            <div class="me-2">
+                                <div class="fw-semibold">{{ $notification->description ?: 'Notifica' }}</div>
+                                <div class="text-muted small">
+                                    @if($notification->invoice)
+                                        Fattura: {{ $notification->invoice->invoice_number }}
+                                    @endif
+                                    @if($notification->received_at)
+                                        — {{ $notification->received_at->format('d/m/Y H:i') }}
+                                    @endif
+                                </div>
+                            </div>
+                            <span class="badge bg-warning text-dark">PENDING</span>
+                        </a>
+                    @endforeach
+                </div>
             </div>
         </div>
     @endif
-
-    <!-- Link veloci -->
-    <div class="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a href="{{ route('invoices.index') }}" class="bg-blue-50 hover:bg-blue-100 rounded-lg shadow p-4 text-center">
-            <p class="text-2xl mb-2">📋</p>
-            <p class="font-medium text-blue-900">Tutte le Fatture</p>
-        </a>
-
-        <a href="{{ route('fatturapa.list') }}" class="bg-green-50 hover:bg-green-100 rounded-lg shadow p-4 text-center">
-            <p class="text-2xl mb-2">✅</p>
-            <p class="font-medium text-green-900">Fatture Inviate</p>
-        </a>
-
-        <a href="{{ route('passive-invoices.dashboard') }}" class="bg-orange-50 hover:bg-orange-100 rounded-lg shadow p-4 text-center">
-            <p class="text-2xl mb-2">📥</p>
-            <p class="font-medium text-orange-900">Fatture Ricevute</p>
-        </a>
-
-        <a href="{{ route('fatturapa.notifications') }}" class="bg-purple-50 hover:bg-purple-100 rounded-lg shadow p-4 text-center">
-            <p class="text-2xl mb-2">🔔</p>
-            <p class="font-medium text-purple-900">Notifiche</p>
-        </a>
-    </div>
 </div>
 @endsection

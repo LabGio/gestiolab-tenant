@@ -98,6 +98,11 @@
                                 </a>
                             </li>
                             <li>
+                                <a class="dropdown-item {{ request()->routeIs('fatturapa.*') ? 'active' : '' }}" href="{{ route('fatturapa.dashboard') }}">
+                                    <i class="bi bi-cloud-arrow-up me-2"></i> FatturaPA (Attivo)
+                                </a>
+                            </li>
+                            <li>
                                 <a class="dropdown-item {{ request()->routeIs('passive-invoices.*') ? 'active' : '' }}" href="{{ route('passive-invoices.dashboard') }}">
                                     <i class="bi bi-box-arrow-in-down me-2"></i> Fatture Passive
                                 </a>

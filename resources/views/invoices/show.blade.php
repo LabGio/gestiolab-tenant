@@ -75,6 +75,162 @@
         </tbody>
     </table>
 
+    <h3 class="mt-4">FatturaPA</h3>
+    @php
+        $fatturapaBadgeClass = function (?string $status): string {
+            return match ($status) {
+                'sent' => 'bg-primary',
+                'accepted' => 'bg-success',
+                'rejected' => 'bg-danger',
+                'notified' => 'bg-info text-dark',
+                'error' => 'bg-danger',
+                default => 'bg-secondary',
+            };
+        };
+
+        $fatturapaStatusLabels = [
+            'draft' => 'Bozza',
+            'sent' => 'Inviata',
+            'accepted' => 'Accettata',
+            'rejected' => 'Rifiutata',
+            'notified' => 'Notificata',
+            'error' => 'Errore',
+        ];
+    @endphp
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <div class="fw-semibold">Stato invio</div>
+                    <div class="text-muted small">Gestione FatturaPA (ciclo attivo)</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="{{ route('fatturapa.dashboard') }}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-speedometer2 me-1"></i> Dashboard FatturaPA
+                    </a>
+
+                    @if(!$invoice->isSentToFatturapa())
+                        @if((bool) config('features.fatturapa_send'))
+                            <a href="{{ route('fatturapa.send-form', $invoice) }}" class="btn btn-sm btn-primary">
+                                <i class="bi bi-send me-1"></i> Invia a FatturaPA
+                            </a>
+                        @endif
+                        <a href="{{ route('invoices.generate_xml', $invoice) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-file-earmark-code me-1"></i> Genera XML (preview)
+                        </a>
+                    @else
+                        <form method="POST" action="{{ route('fatturapa.check-status', $invoice) }}">
+                            @csrf
+                            <button class="btn btn-sm btn-outline-primary" type="submit">
+                                <i class="bi bi-arrow-repeat me-1"></i> Aggiorna stato
+                            </button>
+                        </form>
+                        <a href="{{ route('fatturapa.download-xml', $invoice) }}" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-file-earmark-code me-1"></i> XML inviato
+                        </a>
+                        <a href="{{ route('fatturapa.download-receipt', $invoice) }}" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-file-earmark-text me-1"></i> Ricevuta
+                        </a>
+                    @endif
+                </div>
+            </div>
+
+            <hr>
+
+            <div class="row g-3">
+                <div class="col-12 col-lg-6">
+                    @if(!$invoice->isSentToFatturapa() && !(bool) config('features.fatturapa_send'))
+                        <div class="alert alert-warning">
+                            <div class="fw-semibold">Invio a FatturaPA disabilitato</div>
+                            <div class="small mb-0">Puoi comunque generare l’XML in preview.</div>
+                        </div>
+                    @endif
+
+                    <div class="mb-2">
+                        <div class="text-muted small">Stato FatturaPA</div>
+                        @if($invoice->isSentToFatturapa())
+                            @php $fpaStatus = $invoice->fatturapa_status ?: 'sent'; @endphp
+                            <span class="badge {{ $fatturapaBadgeClass($fpaStatus) }}">
+                                {{ $fatturapaStatusLabels[$fpaStatus] ?? strtoupper((string) $fpaStatus) }}
+                            </span>
+                        @else
+                            <span class="badge bg-secondary">Da inviare</span>
+                        @endif
+                    </div>
+
+                    @if($invoice->fatturapa_key)
+                        <div class="mb-2">
+                            <div class="text-muted small">Chiave FatturaPA</div>
+                            <div class="font-monospace">{{ $invoice->fatturapa_key }}</div>
+                        </div>
+                    @endif
+
+                    <div class="row g-2">
+                        <div class="col-12 col-md-6">
+                            <div class="text-muted small">Inviata il</div>
+                            <div class="fw-semibold">{{ $invoice->fatturapa_sent_at?->format('d/m/Y H:i') ?? '-' }}</div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="text-muted small">Accettata il</div>
+                            <div class="fw-semibold">{{ $invoice->fatturapa_accepted_at?->format('d/m/Y H:i') ?? '-' }}</div>
+                        </div>
+                    </div>
+
+                    @if(!empty($invoice->fatturapa_error_message))
+                        <div class="alert alert-danger mt-3 mb-0">
+                            <div class="fw-semibold">Errore invio / stato</div>
+                            <div>{{ $invoice->fatturapa_error_message }}</div>
+                        </div>
+                    @endif
+                </div>
+
+                <div class="col-12 col-lg-6">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="fw-semibold">Notifiche recenti</div>
+                        <a href="{{ route('fatturapa.show', $invoice) }}" class="btn btn-sm btn-outline-secondary">
+                            Vedi dettaglio completo
+                        </a>
+                    </div>
+
+                    @if(!empty($fatturapaNotifications) && $fatturapaNotifications->count())
+                        <div class="table-responsive mt-2">
+                            <table class="table table-sm table-striped align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Tipo</th>
+                                        <th>Descrizione</th>
+                                        <th style="width: 160px;">Ricevuta</th>
+                                        <th style="width: 1%; white-space: nowrap;">Azioni</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($fatturapaNotifications as $n)
+                                        <tr>
+                                            <td>{{ $n->notification_type ?? '-' }}</td>
+                                            <td>
+                                                <div class="fw-semibold">{{ $n->description ?: 'Notifica' }}</div>
+                                                <div class="text-muted small">{{ strtoupper($n->status ?? '-') }}</div>
+                                            </td>
+                                            <td>{{ $n->received_at?->format('d/m/Y H:i') ?? '-' }}</td>
+                                            <td>
+                                                <a href="{{ route('fatturapa.notification-detail', $n) }}" class="btn btn-sm btn-outline-primary" title="Dettaglio notifica">
+                                                    <i class="bi bi-eye"></i>
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <div class="text-muted mt-2">Nessuna notifica associata a questa fattura.</div>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+
     @if(!empty($featureDdtFromInvoiceEnabled))
         <h3 class="mt-4">Crea DDT da Fattura</h3>
 

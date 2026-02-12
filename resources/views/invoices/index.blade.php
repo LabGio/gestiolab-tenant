@@ -28,8 +28,24 @@
     @endphp
 
     <div class="mb-3">
-        <form method="GET" action="{{ route('invoices.index') }}" class="d-flex align-items-center" style="gap: .5rem;">
+        <form method="GET" action="{{ route('invoices.index') }}" class="d-flex align-items-center flex-wrap" style="gap: .5rem;">
             <input type="search" name="search" placeholder="Cerca... (numero, cliente, stato)" value="{{ request('search') }}" class="form-control" style="max-width: 360px;">
+
+            <label for="fatturapa" class="mb-0">FatturaPA:</label>
+            <select name="fatturapa" id="fatturapa" onchange="this.form.submit()" class="form-select" style="width: auto;">
+                <option value="" {{ request('fatturapa') ? '' : 'selected' }}>Tutte</option>
+                @if((bool) config('features.fatturapa_send'))
+                    <option value="to_send" {{ request('fatturapa') === 'to_send' ? 'selected' : '' }}>Da inviare</option>
+                @endif
+                <option value="sent_any" {{ request('fatturapa') === 'sent_any' ? 'selected' : '' }}>Inviate (tutte)</option>
+                <option value="pending_notifications" {{ request('fatturapa') === 'pending_notifications' ? 'selected' : '' }}>Notifiche pendenti</option>
+                <option value="receipt_available" {{ request('fatturapa') === 'receipt_available' ? 'selected' : '' }}>Ricevuta disponibile</option>
+                <option value="error" {{ request('fatturapa') === 'error' ? 'selected' : '' }}>Errore</option>
+                <option value="accepted" {{ request('fatturapa') === 'accepted' ? 'selected' : '' }}>Accettate</option>
+                <option value="rejected" {{ request('fatturapa') === 'rejected' ? 'selected' : '' }}>Rifiutate</option>
+                <option value="sent" {{ request('fatturapa') === 'sent' ? 'selected' : '' }}>Inviate (in attesa)</option>
+            </select>
+
             <label for="per_page" class="mb-0">Elementi per pagina:</label>
             <select name="per_page" onchange="this.form.submit()" class="form-select" style="width: auto;">
                 <option value="5" {{ request('per_page') == 5 ? 'selected' : '' }}>5</option>
@@ -96,6 +112,25 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     <i class="bi bi-circle-fill me-1 {{ $status_color[$invoice->status] ?? 'text-secondary' }}" style="font-size: .55rem; vertical-align: middle;"></i>
                     {{ $status_it[$invoice->status] ?? $invoice->status }}
+
+                    @if($invoice->isSentToFatturapa())
+                        @php
+                            $fpaStatus = $invoice->fatturapa_status ?: 'sent';
+                            $fpaIcon = match ($fpaStatus) {
+                                'accepted' => 'bi-cloud-check text-success',
+                                'rejected' => 'bi-cloud-slash text-danger',
+                                'error' => 'bi-cloud-exclamation text-danger',
+                                default => 'bi-cloud text-primary',
+                            };
+                        @endphp
+                        <span class="ms-2" title="FatturaPA: {{ strtoupper($fpaStatus) }}">
+                            <i class="bi {{ $fpaIcon }}"></i>
+                        </span>
+                    @else
+                        <span class="ms-2" title="FatturaPA: DA INVIARE">
+                            <i class="bi bi-cloud-arrow-up text-muted"></i>
+                        </span>
+                    @endif
                 </td>
                 <td style="text-align: right;">
                     <div class="dropdown">
@@ -123,6 +158,25 @@
                                     <i class="bi bi-file-earmark-code"></i> Genera XML (Fattura Elettronica)
                                 </a>
                             </li>
+
+                            <li><hr class="dropdown-divider"></li>
+
+                            @if($invoice->isSentToFatturapa())
+                                <li>
+                                    <a class="dropdown-item" href="{{ route('fatturapa.show', $invoice) }}">
+                                        <i class="bi bi-cloud-check"></i> FatturaPA: Dettagli invio
+                                    </a>
+                                </li>
+                            @else
+                                @if((bool) config('features.fatturapa_send'))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('fatturapa.send-form', $invoice) }}">
+                                            <i class="bi bi-send"></i> Invia a FatturaPA
+                                        </a>
+                                    </li>
+                                @endif
+                            @endif
+
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questa fattura?')">

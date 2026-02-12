@@ -3,97 +3,116 @@
 @section('title', 'Invia Fattura a FatturaPA')
 
 @section('content')
-<div class="container mx-auto px-4 py-8">
-    <div class="mb-8">
-        <a href="{{ route('invoices.index') }}" class="text-blue-600 hover:text-blue-900 text-sm">← Torna alle fatture</a>
-        <h1 class="text-3xl font-bold text-gray-900 mt-2">Invia Fattura a FatturaPA</h1>
+<div class="container">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+            <div class="text-muted small">
+                <a href="{{ route('invoices.index') }}" class="text-decoration-none">Fatture</a>
+                <span class="mx-1">/</span>
+                <a href="{{ route('fatturapa.dashboard') }}" class="text-decoration-none">FatturaPA</a>
+            </div>
+            <h1 class="mb-0">Invia a FatturaPA</h1>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ route('invoices.show', $invoice) }}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i> Torna alla fattura
+            </a>
+        </div>
     </div>
 
-    <div class="max-w-2xl">
-        <div class="bg-white rounded-lg shadow p-6 mb-6">
-            <h2 class="text-xl font-bold text-gray-900 mb-4">Dettagli Fattura</h2>
+    <div class="row g-3">
+        <div class="col-12 col-lg-7">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title mb-3">Dettagli</h5>
 
-            <div class="space-y-4">
-                <div class="flex justify-between py-2 border-b">
-                    <span class="font-medium text-gray-700">Numero:</span>
-                    <span class="text-gray-900">{{ $invoice->invoice_number }}</span>
-                </div>
-                <div class="flex justify-between py-2 border-b">
-                    <span class="font-medium text-gray-700">Data:</span>
-                    <span class="text-gray-900">{{ $invoice->invoice_date->format('d/m/Y') }}</span>
-                </div>
-                <div class="flex justify-between py-2 border-b">
-                    <span class="font-medium text-gray-700">Cliente:</span>
-                    <span class="text-gray-900">{{ $invoice->customer->company_name }}</span>
-                </div>
-                <div class="flex justify-between py-2 border-b">
-                    <span class="font-medium text-gray-700">Importo:</span>
-                    <span class="text-gray-900">€ {{ number_format($invoice->total, 2, ',', '.') }}</span>
-                </div>
-                <div class="flex justify-between py-2">
-                    <span class="font-medium text-gray-700">Numero articoli:</span>
-                    <span class="text-gray-900">{{ $invoice->items->count() }}</span>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="text-muted small">Numero</div>
+                            <div class="fw-semibold">{{ $invoice->invoice_number }}</div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Data</div>
+                            <div class="fw-semibold">{{ $invoice->invoice_date?->format('d/m/Y') ?? '-' }}</div>
+                        </div>
+                        <div class="col-12">
+                            <div class="text-muted small">Cliente</div>
+                            <div class="fw-semibold">{{ $invoice->customer->company_name ?? '-' }}</div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Totale</div>
+                            <div class="fw-semibold">€ {{ number_format($invoice->total ?? 0, 2, ',', '.') }}</div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Articoli</div>
+                            <div class="fw-semibold">{{ $invoice->items->count() }}</div>
+                        </div>
+                    </div>
+
+                    @if(!empty($invoice->fatturapa_error_message))
+                        <div class="alert alert-warning mt-3 mb-0">
+                            <div class="fw-semibold mb-1">Ultimo errore invio</div>
+                            <div>{{ $invoice->fatturapa_error_message }}</div>
+                        </div>
+                    @endif
                 </div>
             </div>
-        </div>
 
-        <div class="bg-blue-50 border-l-4 border-blue-400 p-6 mb-6">
-            <h3 class="text-lg font-bold text-blue-900 mb-2">Informazioni</h3>
-            <ul class="text-blue-800 space-y-2 text-sm">
-                <li>✓ La fattura verrà convertita nel formato XML standard FatturaPA</li>
-                <li>✓ Sarà trasmessa all'SDI (Sistema di Interscambio)</li>
-                <li>✓ Riceverai notifiche dello stato di trasmissione</li>
-                <li>✓ Il file XML sarà archiviato nel sistema</li>
-            </ul>
-        </div>
-
-        <form action="{{ route('fatturapa.send', $invoice) }}" method="POST" class="space-y-4">
-            @csrf
-
-            @if ($errors->any())
-                <div class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-                    <h3 class="text-red-900 font-bold mb-2">Errori:</h3>
-                    <ul class="text-red-700 text-sm list-disc list-inside">
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-
-            <div class="flex gap-4">
-                <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-150">
-                    Invia a FatturaPA
-                </button>
-                <a href="{{ route('invoices.show', $invoice) }}" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-900 font-bold py-3 px-4 rounded-lg text-center transition duration-150">
-                    Annulla
-                </a>
+            <div class="alert alert-info mt-3">
+                <div class="fw-semibold mb-1">Cosa succede premendo “Invia”</div>
+                <ul class="mb-0">
+                    <li>Generazione XML nel formato FatturaPA</li>
+                    <li>Upload e trasmissione allo SDI (Sistema di Interscambio)</li>
+                    <li>Archiviazione XML e tracciamento stato in GestioLab</li>
+                </ul>
             </div>
-        </form>
 
-        <div class="mt-8 bg-gray-50 rounded-lg p-6">
-            <h3 class="font-bold text-gray-900 mb-3">Articoli della Fattura</h3>
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200">
-                    <thead class="bg-gray-100">
-                        <tr>
-                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700">Articolo</th>
-                            <th class="px-4 py-2 text-right text-sm font-medium text-gray-700">Qtà</th>
-                            <th class="px-4 py-2 text-right text-sm font-medium text-gray-700">Prezzo</th>
-                            <th class="px-4 py-2 text-right text-sm font-medium text-gray-700">Subtotale</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($invoice->items as $item)
-                            <tr class="border-b">
-                                <td class="px-4 py-2 text-sm text-gray-900">{{ $item->product_name ?? $item->product->name }}</td>
-                                <td class="px-4 py-2 text-right text-sm text-gray-600">{{ $item->quantity }}</td>
-                                <td class="px-4 py-2 text-right text-sm text-gray-600">€ {{ number_format($item->price, 2, ',', '.') }}</td>
-                                <td class="px-4 py-2 text-right text-sm text-gray-900 font-medium">€ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+            <form action="{{ route('fatturapa.send', $invoice) }}" method="POST" class="mt-3">
+                @csrf
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-send me-1"></i> Invia a FatturaPA
+                    </button>
+                    @if((bool) config('features.fatturapa_send'))
+                        <a href="{{ route('fatturapa.to-send') }}" class="btn btn-outline-secondary">
+                            Vai a “Da inviare"
+                        </a>
+                    @endif
+                </div>
+            </form>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title mb-3">Articoli</h5>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Articolo</th>
+                                    <th class="text-end">Qtà</th>
+                                    <th class="text-end">Subtotale</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($invoice->items as $item)
+                                    <tr>
+                                        <td>
+                                            {{ $item->product_name ?? $item->product->name ?? '-' }}
+                                            <div class="text-muted small">
+                                                € {{ number_format($item->price ?? 0, 2, ',', '.') }}
+                                            </div>
+                                        </td>
+                                        <td class="text-end">{{ $item->quantity }}</td>
+                                        <td class="text-end fw-semibold">€ {{ number_format($item->subtotal ?? 0, 2, ',', '.') }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

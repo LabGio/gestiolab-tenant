@@ -64,6 +64,12 @@ class FatturapaController extends Controller
      */
     public function sendForm(Invoice $invoice): View|RedirectResponse
     {
+        if (!(bool) config('features.fatturapa_send')) {
+            return redirect()
+                ->route('invoices.show', $invoice)
+                ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
+        }
+
         // Verifica che la fattura non sia già stata inviata
         if ($invoice->isSentToFatturapa()) {
             return redirect()
@@ -79,6 +85,12 @@ class FatturapaController extends Controller
      */
     public function send(Request $request, Invoice $invoice): RedirectResponse
     {
+        if (!(bool) config('features.fatturapa_send')) {
+            return redirect()
+                ->route('invoices.show', $invoice)
+                ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
+        }
+
         try {
             $service = $this->service();
 
@@ -366,6 +378,35 @@ class FatturapaController extends Controller
         $invoices = $query->latest('fatturapa_sent_at')->paginate($perPage);
 
         return view('fatturapa.list', compact('invoices', 'status'));
+    }
+
+    /**
+     * Lista fatture non ancora inviate a FatturaPA (coda invio)
+     */
+    public function toSend(Request $request): View
+    {
+        $perPage = (int) $request->get('per_page', 15);
+        $search = $request->get('search', null);
+        $invoiceStatus = $request->get('invoice_status', null);
+
+        $query = Invoice::query()->whereNull('fatturapa_key')->with('customer');
+
+        if ($invoiceStatus) {
+            $query->where('status', $invoiceStatus);
+        }
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($qc) use ($search) {
+                        $qc->where('company_name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $invoices = $query->latest('invoice_date')->paginate($perPage);
+
+        return view('fatturapa.to-send', compact('invoices', 'invoiceStatus', 'search'));
     }
 
     /**
