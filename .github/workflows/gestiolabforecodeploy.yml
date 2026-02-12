@@ -1,10 +1,8 @@
-name: Deploy completo Laravel-Vite su Aruba
+name: Deploy completo GESTIOLABFORECO
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+  
+  workflow_dispatch:   # SOLO ATTIVAZIONE MANUALE
 
 jobs:
   deploy:
@@ -44,7 +42,7 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./
-          server-dir: www.labsoftware.it/project/gestiolab/
+          server-dir: www.labsoftware.it/project/gestiolabforeco/
           protocol: ftp
           passive: true
           disable_epsv: true
