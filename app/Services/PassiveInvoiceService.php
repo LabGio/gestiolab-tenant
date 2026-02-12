@@ -79,68 +79,165 @@ class PassiveInvoiceService
     }
 
     /**
+     * Scarica tutte le fatture ricevute producendo un report strutturato.
+     * Utile per logging dettagliato (e invio via mail) senza dover parsare log testuali.
+     */
+    public function downloadAllReceivedInvoicesReport(): array
+    {
+        $startedAt = now();
+
+        $report = [
+            'started_at' => $startedAt->toIso8601String(),
+            'ended_at' => null,
+            'documents_total' => 0,
+            'documents_ricezione' => 0,
+            'downloaded_count' => 0,
+            'downloaded' => [],
+            'skipped_wrong_direction' => 0,
+            'skipped_missing_key' => 0,
+            'skipped_already_present' => 0,
+            'skipped_unknown' => 0,
+            'errors_count' => 0,
+            'errors' => [],
+        ];
+
+        try {
+            $paalData = $this->service()->getPaal();
+
+            if (!$paalData) {
+                $report['errors'][] = [
+                    'type' => 'no_paal_data',
+                    'message' => 'Nessun dato PAAL ricevuto da FatturaPA',
+                ];
+            } else {
+                $documents = $paalData['documenti'] ?? $paalData['documents'] ?? [];
+                $report['documents_total'] = is_countable($documents) ? count($documents) : 0;
+
+                foreach ($documents as $doc) {
+                    try {
+                        $direction = ($doc['Direzione'] ?? $doc['Direction'] ?? '');
+                        if ($direction !== 'ricezione') {
+                            $report['skipped_wrong_direction']++;
+                            continue;
+                        }
+
+                        $report['documents_ricezione']++;
+
+                        $rowKey = $doc['Key'] ?? $doc['RowKey'] ?? null;
+                        $fatturaaKey = $doc['Id'] ?? $doc['InvoiceId'] ?? null;
+
+                        if (!$rowKey) {
+                            $report['skipped_missing_key']++;
+                            continue;
+                        }
+
+                        if ($fatturaaKey && ReceivedInvoice::where('fatturapa_key', $fatturaaKey)->exists()) {
+                            $report['skipped_already_present']++;
+                            continue;
+                        }
+
+                        $invoice = $this->downloadReceivedInvoiceOrFail($doc);
+                        if (!$invoice) {
+                            $report['skipped_unknown']++;
+                            continue;
+                        }
+
+                        $report['downloaded_count']++;
+                        $report['downloaded'][] = [
+                            'id' => $invoice->id,
+                            'invoice_number' => $invoice->invoice_number,
+                            'supplier_name' => $invoice->supplier_name,
+                            'supplier_vat' => $invoice->supplier_vat,
+                            'total' => $invoice->total,
+                            'fatturapa_key' => $fatturaaKey,
+                        ];
+                    } catch (\Throwable $e) {
+                        $report['errors'][] = [
+                            'type' => 'download_error',
+                            'message' => $e->getMessage(),
+                            'document' => $doc,
+                        ];
+                    }
+                }
+            }
+        } finally {
+            $report['ended_at'] = now()->toIso8601String();
+            $report['errors_count'] = count($report['errors']);
+        }
+
+        return $report;
+    }
+
+    /**
      * Scarica una singola fattura ricevuta
      */
     public function downloadReceivedInvoice(array $docData): ?ReceivedInvoice
     {
         try {
-            $direzione = $docData['Direzione'] ?? $docData['Direction'] ?? '';
-            $rowKey = $docData['Key'] ?? $docData['RowKey'] ?? null;
-            $fatturaaKey = $docData['Id'] ?? $docData['InvoiceId'] ?? null;
-
-            if (!$rowKey || $direzione !== 'ricezione') {
-                return null;
-            }
-
-            // Verifica se già scaricata
-            if (ReceivedInvoice::where('fatturapa_key', $fatturaaKey)->exists()) {
-                Log::debug('Fattura ricevuta già presente nel sistema', [
-                    'fatturapa_key' => $fatturaaKey,
-                ]);
-                return null;
-            }
-
-            // Avvia il download
-            $downloadStartData = $this->service()->downloadStart($direzione, $rowKey);
-
-            if (!$downloadStartData || !isset($downloadStartData['Complete'])) {
-                throw new Exception('Impossibile avviare il download da FatturaPA');
-            }
-
-            // Scarica il file XML
-            $xmlContent = $this->service()->downloadFile($downloadStartData['Complete']);
-
-            if (!$xmlContent) {
-                throw new Exception('Errore durante il download del file');
-            }
-
-            // Salva il file
-            $fileName = $downloadStartData['Name'] ?? 'fattura_' . time() . '.xml';
-            $filePath = 'fatturapa/received/' . $fileName;
-            Storage::disk('local')->put($filePath, $xmlContent);
-
-            // Processa il file XML
-            $receivedInvoice = $this->processReceivedInvoiceXml(
-                $xmlContent,
-                $filePath,
-                $fileName,
-                $fatturaaKey
-            );
-
-            Log::info('Fattura ricevuta scaricata e processata', [
-                'fatturapa_key' => $fatturaaKey,
-                'invoice_id' => $receivedInvoice?->id,
-            ]);
-
-            return $receivedInvoice;
-
-        } catch (Exception $e) {
+            return $this->downloadReceivedInvoiceOrFail($docData);
+        } catch (\Throwable $e) {
             Log::error('Errore nel download della fattura ricevuta', [
                 'error' => $e->getMessage(),
                 'document' => $docData,
             ]);
             return null;
         }
+    }
+
+    /**
+     * Variante che lancia eccezioni per consentire la raccolta dettagliata degli errori.
+     */
+    private function downloadReceivedInvoiceOrFail(array $docData): ?ReceivedInvoice
+    {
+        $direzione = $docData['Direzione'] ?? $docData['Direction'] ?? '';
+        $rowKey = $docData['Key'] ?? $docData['RowKey'] ?? null;
+        $fatturaaKey = $docData['Id'] ?? $docData['InvoiceId'] ?? null;
+
+        if (!$rowKey || $direzione !== 'ricezione') {
+            return null;
+        }
+
+        // Verifica se già scaricata
+        if ($fatturaaKey && ReceivedInvoice::where('fatturapa_key', $fatturaaKey)->exists()) {
+            Log::debug('Fattura ricevuta già presente nel sistema', [
+                'fatturapa_key' => $fatturaaKey,
+            ]);
+            return null;
+        }
+
+        // Avvia il download
+        $downloadStartData = $this->service()->downloadStart($direzione, $rowKey);
+
+        if (!$downloadStartData || !isset($downloadStartData['Complete'])) {
+            throw new Exception('Impossibile avviare il download da FatturaPA');
+        }
+
+        // Scarica il file XML
+        $xmlContent = $this->service()->downloadFile($downloadStartData['Complete']);
+
+        if (!$xmlContent) {
+            throw new Exception('Errore durante il download del file');
+        }
+
+        // Salva il file
+        $fileName = $downloadStartData['Name'] ?? 'fattura_' . time() . '.xml';
+        $filePath = 'fatturapa/received/' . $fileName;
+        Storage::disk('local')->put($filePath, $xmlContent);
+
+        // Processa il file XML
+        $receivedInvoice = $this->processReceivedInvoiceXml(
+            $xmlContent,
+            $filePath,
+            $fileName,
+            (string) $fatturaaKey
+        );
+
+        Log::info('Fattura ricevuta scaricata e processata', [
+            'fatturapa_key' => $fatturaaKey,
+            'invoice_id' => $receivedInvoice?->id,
+        ]);
+
+        return $receivedInvoice;
     }
 
     /**

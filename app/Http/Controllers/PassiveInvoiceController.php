@@ -8,9 +8,12 @@ use App\Models\Product;
 use App\Services\PassiveInvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
+use App\Mail\PassiveInvoicesDownloadAllReportMail;
 
 class PassiveInvoiceController extends Controller
 {
@@ -122,24 +125,52 @@ class PassiveInvoiceController extends Controller
     /**
      * Scarica tutte le fatture ricevute
      */
-    public function downloadAll(): RedirectResponse
+    public function downloadAll(Request $request): RedirectResponse
     {
+        $correlationId = (string) Str::uuid();
+        $startedAt = microtime(true);
+
+        $report = $this->service->downloadAllReceivedInvoicesReport();
+        $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+        $report['duration_ms'] = $durationMs;
+
+        $user = $request->user();
+        $context = [
+            'correlation_id' => $correlationId,
+            'action' => 'passive-invoices.download-all',
+            'actor' => [
+                'user_id' => $user?->id,
+                'email' => $user?->email,
+                'name' => $user?->name,
+            ],
+            'request' => [
+                'ip' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'url' => $request->fullUrl(),
+                'method' => $request->method(),
+            ],
+            'report' => $report,
+        ];
+
+        Log::info('Eseguito download-all fatture passive', $context);
+
         try {
-            $downloaded = $this->service->downloadAllReceivedInvoices();
-
-            return redirect()
-                ->back()
-                ->with('success', 'Scaricate ' . count($downloaded) . ' fatture ricevute');
-
-        } catch (\Exception $e) {
-            Log::error('Errore nel download delle fatture ricevute', [
+            Mail::to('giovanni@labsoftware.it')->send(
+                new PassiveInvoicesDownloadAllReportMail(
+                    correlationId: $correlationId,
+                    context: $context,
+                )
+            );
+        } catch (\Throwable $e) {
+            Log::error('Invio mail report download-all fallito', [
+                'correlation_id' => $correlationId,
                 'error' => $e->getMessage(),
             ]);
-
-            return redirect()
-                ->back()
-                ->with('error', 'Errore durante il download delle fatture');
         }
+
+        return redirect()
+            ->back()
+            ->with('success', 'Scaricate ' . ($report['downloaded_count'] ?? 0) . ' fatture ricevute');
     }
 
     /**
