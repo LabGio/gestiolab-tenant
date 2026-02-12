@@ -94,43 +94,45 @@
     <a href="{{ route('ddts.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
     <a href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3">Stampa PDF</a>
 
-    <div class="card mt-4">
-        <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center">
-                <h5 class="card-title mb-0">WorkOrder</h5>
-                <a href="{{ route('ddts.work-order.edit', $ddt) }}" class="btn btn-outline-dark btn-sm">
-                    Gestisci WorkOrder
-                </a>
-            </div>
+    @if(config('features.workorder'))
+        <div class="card mt-4">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">WorkOrder</h5>
+                    <a href="{{ route('ddts.work-order.edit', $ddt) }}" class="btn btn-outline-dark btn-sm">
+                        Gestisci WorkOrder
+                    </a>
+                </div>
 
-            @php
-                $wo = $ddt->workOrder;
-                $minutes = $wo ? (int) ($wo->timeEntries->sum('minutes')) : 0;
-                $hours = floor($minutes / 60);
-                $mins = $minutes % 60;
-            @endphp
+                @php
+                    $wo = $ddt->workOrder;
+                    $minutes = $wo ? (int) ($wo->timeEntries->sum('minutes')) : 0;
+                    $hours = floor($minutes / 60);
+                    $mins = $minutes % 60;
+                @endphp
 
-            @if($wo)
-                <p class="mt-3 mb-1"><strong>Stato:</strong> {{ $wo->status }}</p>
-                <p class="mb-1"><strong>Team:</strong> {{ optional($wo->team)->name ?: '-' }}</p>
-                <p class="mb-1"><strong>Operai:</strong>
-                    @if($wo->workers && $wo->workers->count())
-                        {{ $wo->workers->pluck('name')->implode(', ') }}
-                    @else
-                        -
-                    @endif
-                </p>
-                <p class="mb-1"><strong>Ore totali:</strong> {{ sprintf('%d:%02d', $hours, $mins) }}</p>
-                <p class="mb-0"><strong>Firma cliente:</strong> {{ $wo->signature ? 'Presente' : 'Non presente' }}</p>
-            @else
-                <p class="mt-3 mb-0 text-muted">Nessuna WorkOrder collegata (verrà creata aprendo “Gestisci WorkOrder”).</p>
-            @endif
+                @if($wo)
+                    <p class="mt-3 mb-1"><strong>Stato:</strong> {{ $wo->status }}</p>
+                    <p class="mb-1"><strong>Team:</strong> {{ optional($wo->team)->name ?: '-' }}</p>
+                    <p class="mb-1"><strong>Operai:</strong>
+                        @if($wo->workers && $wo->workers->count())
+                            {{ $wo->workers->pluck('name')->implode(', ') }}
+                        @else
+                            -
+                        @endif
+                    </p>
+                    <p class="mb-1"><strong>Ore totali:</strong> {{ sprintf('%d:%02d', $hours, $mins) }}</p>
+                    <p class="mb-0"><strong>Firma cliente:</strong> {{ $wo->signature ? 'Presente' : 'Non presente' }}</p>
+                @else
+                    <p class="mt-3 mb-0 text-muted">Nessuna WorkOrder collegata (verrà creata aprendo “Gestisci WorkOrder”).</p>
+                @endif
 
-            <div class="mt-3">
-                <small class="text-muted">Portale operai: <a href="{{ route('wo.login') }}" target="_blank" rel="noopener">{{ route('wo.login') }}</a></small>
+                <div class="mt-3">
+                    <small class="text-muted">Portale operai: <a href="{{ route('wo.login') }}" target="_blank" rel="noopener">{{ route('wo.login') }}</a></small>
+                </div>
             </div>
         </div>
-    </div>
+    @endif
 
     @if(!$ddt->invoice_id)
         <form method="POST" action="{{ route('invoices.from_ddts') }}" class="d-inline">

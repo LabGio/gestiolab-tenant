@@ -12,12 +12,14 @@
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="contacts-tab" data-bs-toggle="tab" data-bs-target="#contacts" type="button" role="tab" aria-controls="contacts" aria-selected="false">Contatti</button>
       </li>
+      @if(config('features.assistance'))
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="subscriptions-tab" data-bs-toggle="tab" data-bs-target="#subscriptions" type="button" role="tab" aria-controls="subscriptions" aria-selected="false">Abbonamenti</button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="tickets-tab" data-bs-toggle="tab" data-bs-target="#tickets" type="button" role="tab" aria-controls="tickets" aria-selected="false">Ticket</button>
             </li>
+      @endif
     </ul>
 
     <div class="tab-content mt-3" id="customerTabsContent">
@@ -108,7 +110,8 @@
         @endif
       </div>
 
-      <div class="tab-pane fade" id="subscriptions" role="tabpanel" aria-labelledby="subscriptions-tab">
+          @if(config('features.assistance'))
+          <div class="tab-pane fade" id="subscriptions" role="tabpanel" aria-labelledby="subscriptions-tab">
                 @php
                         $today = \Carbon\Carbon::today();
                         $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
@@ -229,6 +232,7 @@
             </table>
         @endif
       </div>
+            @endif
     </div>
 </div>
 @endsection

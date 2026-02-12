@@ -55,25 +55,27 @@ Route::get('reset-password/{token}', [PasswordResetController::class, 'edit'])->
 Route::post('reset-password', [PasswordResetController::class, 'update'])->name('password.update')->middleware('guest');
 
 // Worker portal (operai): login, ore, firma (mobile)
-Route::prefix('wo')->name('wo.')->group(function () {
-    Route::get('login', [WorkerAuthController::class, 'showLogin'])->name('login')->middleware('guest:worker');
-    Route::post('login', [WorkerAuthController::class, 'login'])->name('login.submit')->middleware('guest:worker');
+if (config('features.workorder')) {
+    Route::prefix('wo')->name('wo.')->group(function () {
+        Route::get('login', [WorkerAuthController::class, 'showLogin'])->name('login')->middleware('guest:worker');
+        Route::post('login', [WorkerAuthController::class, 'login'])->name('login.submit')->middleware('guest:worker');
 
-    Route::post('logout', [WorkerAuthController::class, 'logout'])->name('logout')->middleware('auth:worker');
+        Route::post('logout', [WorkerAuthController::class, 'logout'])->name('logout')->middleware('auth:worker');
 
-    Route::middleware('auth:worker')->group(function () {
-        Route::get('/', function () {
-            return redirect()->route('wo.work-orders.index');
-        })->name('home');
+        Route::middleware('auth:worker')->group(function () {
+            Route::get('/', function () {
+                return redirect()->route('wo.work-orders.index');
+            })->name('home');
 
-        Route::get('work-orders', [WorkerPortalWorkOrderController::class, 'index'])->name('work-orders.index');
-        Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');
-        Route::post('work-orders/{workOrder}/time/start', [WorkerPortalWorkOrderController::class, 'startTime'])->name('work-orders.time.start');
-        Route::post('work-orders/{workOrder}/time/stop', [WorkerPortalWorkOrderController::class, 'stopTime'])->name('work-orders.time.stop');
-        Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
-        Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
+            Route::get('work-orders', [WorkerPortalWorkOrderController::class, 'index'])->name('work-orders.index');
+            Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');
+            Route::post('work-orders/{workOrder}/time/start', [WorkerPortalWorkOrderController::class, 'startTime'])->name('work-orders.time.start');
+            Route::post('work-orders/{workOrder}/time/stop', [WorkerPortalWorkOrderController::class, 'stopTime'])->name('work-orders.time.stop');
+            Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
+            Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
+        });
     });
-});
+}
 
 // Raggruppiamo qui tutte le rotte protette usando il middleware di auth standard
 Route::middleware('auth')->group(function () {
@@ -92,15 +94,17 @@ Route::middleware('auth')->group(function () {
     Route::resource('product-categories', \App\Http\Controllers\ProductCategoryController::class);
 
     // Abbonamenti e Ticket (monte ore)
-    Route::resource('subscriptions', SubscriptionController::class);
-    Route::resource('customer-subscriptions', CustomerSubscriptionController::class);
-    Route::post('customer-subscriptions/{customerSubscription}/invoice', [CustomerSubscriptionController::class, 'createInvoice'])->name('customer-subscriptions.invoice.store');
-    // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by tickets.show
-    Route::get('tickets/active-subscriptions', [TicketController::class, 'activeSubscriptions'])->name('tickets.active_subscriptions');
-    Route::resource('tickets', TicketController::class);
-    Route::post('tickets/{ticket}/work-logs', [TicketController::class, 'storeWorkLog'])->name('tickets.work-logs.store');
-    Route::post('tickets/{ticket}/invoice', [TicketController::class, 'createInvoice'])->name('tickets.invoice.store');
-    Route::post('tickets/{ticket}/close-and-invoice', [TicketController::class, 'closeAndCreateInvoice'])->name('tickets.close_and_invoice');
+    if (config('features.assistance')) {
+        Route::resource('subscriptions', SubscriptionController::class);
+        Route::resource('customer-subscriptions', CustomerSubscriptionController::class);
+        Route::post('customer-subscriptions/{customerSubscription}/invoice', [CustomerSubscriptionController::class, 'createInvoice'])->name('customer-subscriptions.invoice.store');
+        // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by tickets.show
+        Route::get('tickets/active-subscriptions', [TicketController::class, 'activeSubscriptions'])->name('tickets.active_subscriptions');
+        Route::resource('tickets', TicketController::class);
+        Route::post('tickets/{ticket}/work-logs', [TicketController::class, 'storeWorkLog'])->name('tickets.work-logs.store');
+        Route::post('tickets/{ticket}/invoice', [TicketController::class, 'createInvoice'])->name('tickets.invoice.store');
+        Route::post('tickets/{ticket}/close-and-invoice', [TicketController::class, 'closeAndCreateInvoice'])->name('tickets.close_and_invoice');
+    }
 
     // Addresses and customer contacts
     Route::resource('addresses', \App\Http\Controllers\AddressController::class);
@@ -129,8 +133,10 @@ Route::middleware('auth')->group(function () {
     Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
 
     // WorkOrder: unico aggancio dal DDT
-    Route::get('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'edit'])->name('ddts.work-order.edit');
-    Route::put('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'update'])->name('ddts.work-order.update');
+    if (config('features.workorder')) {
+        Route::get('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'edit'])->name('ddts.work-order.edit');
+        Route::put('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'update'])->name('ddts.work-order.update');
+    }
 
     // Fatture (Invoices)
     // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by invoices.show
