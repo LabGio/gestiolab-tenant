@@ -1,10 +1,7 @@
-name: Deploy completo Laravel-Vite su Aruba
+name: Deploy completo GESTIOLAB lab TESTING
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+    workflow_dispatch:
 
 jobs:
   deploy:
