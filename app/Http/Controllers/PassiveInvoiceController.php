@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\PollFatturapaNotifications;
 use App\Models\ReceivedInvoice;
 use App\Models\FatturapaNotification;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Services\PassiveInvoiceService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -144,6 +146,26 @@ class PassiveInvoiceController extends Controller
             'action' => 'passive-invoices.download-all',
         ]);
 
+        // 1) Poll Pool notifications (sync) so this single click tests notification receiving too.
+        $notificationsBefore = FatturapaNotification::count();
+        $passivePendingBefore = FatturapaNotification::pending()
+            ->where('notification_type', 'like', 'passive.%')
+            ->count();
+
+        Bus::dispatchSync(new PollFatturapaNotifications());
+
+        $notificationsAfter = FatturapaNotification::count();
+        $passivePendingAfter = FatturapaNotification::pending()
+            ->where('notification_type', 'like', 'passive.%')
+            ->count();
+
+        $pollStats = [
+            'new_notifications' => max(0, $notificationsAfter - $notificationsBefore),
+            'passive_pending_before' => $passivePendingBefore,
+            'passive_pending_after' => $passivePendingAfter,
+        ];
+
+        // 2) Download received invoices via PAAL (sync)
         $report = $this->service->downloadAllReceivedInvoicesReport();
         $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
         $report['duration_ms'] = $durationMs;
@@ -163,6 +185,7 @@ class PassiveInvoiceController extends Controller
                 'url' => $request->fullUrl(),
                 'method' => $request->method(),
             ],
+            'pool_poll' => $pollStats,
             'report' => $report,
         ];
 
@@ -184,7 +207,12 @@ class PassiveInvoiceController extends Controller
 
         return redirect()
             ->back()
-            ->with('success', 'Scaricate ' . ($report['downloaded_count'] ?? 0) . ' fatture ricevute');
+            ->with(
+                'success',
+                'Notifiche nuove: ' . ($pollStats['new_notifications'] ?? 0)
+                    . ' (pending passive: ' . ($pollStats['passive_pending_after'] ?? 0) . ')'
+                    . ' · Scaricate ' . ($report['downloaded_count'] ?? 0) . ' fatture ricevute'
+            );
     }
 
     /**

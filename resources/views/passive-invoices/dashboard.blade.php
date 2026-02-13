@@ -91,8 +91,8 @@
         <div class="card-body d-flex flex-wrap" style="gap: .75rem;">
             <form method="POST" action="{{ route('passive-invoices.download-all') }}">
                 @csrf
-                <button type="submit" class="btn btn-primary" onclick="return confirm('Scaricare nuove fatture ricevute da FatturaPA?')">
-                    <i class="bi bi-cloud-arrow-down"></i> Scarica nuove
+                <button type="submit" class="btn btn-primary" onclick="return confirm('Eseguire polling notifiche (Pool) e scaricare nuove fatture ricevute (PAAL)?')">
+                    <i class="bi bi-cloud-arrow-down"></i> Test ricezione (notifiche + fatture)
                 </button>
             </form>
 
