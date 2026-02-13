@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 use App\Mail\PassiveInvoicesDownloadAllReportMail;
+use App\Services\FatturapaService;
 
 class PassiveInvoiceController extends Controller
 {
@@ -82,6 +83,158 @@ class PassiveInvoiceController extends Controller
         $invoices = $query->latest('received_at')->paginate($perPage);
 
         return view('passive-invoices.index', compact('invoices', 'status', 'search'));
+    }
+
+    /**
+     * Lista notifiche Pool (pensata per la gestione passiva).
+     */
+    public function notifications(Request $request): View
+    {
+        $perPage = (int) $request->get('per_page', 25);
+        $status = $request->get('status', 'pending');
+        $direction = $request->get('direction', 'A');
+        $hasFile = $request->get('has_file', null);
+        $search = $request->get('search', null);
+
+        $query = FatturapaNotification::query()->with(['receivedInvoice']);
+
+        if (in_array($status, ['pending', 'processed', 'failed'], true)) {
+            $query->where('status', $status);
+        }
+
+        if ($direction === 'A') {
+            $query->where('fatturapa_notification_id', 'like', '%-A-%');
+        } elseif ($direction === 'V') {
+            $query->where('fatturapa_notification_id', 'like', '%-V-%');
+        }
+
+        if ($hasFile === '1') {
+            $query->whereNotNull('file_path')->where('file_path', '!=', '');
+        } elseif ($hasFile === '0') {
+            $query->where(function ($q) {
+                $q->whereNull('file_path')->orWhere('file_path', '');
+            });
+        }
+
+        if (is_string($search) && trim($search) !== '') {
+            $search = trim($search);
+            $query->where(function ($q) use ($search) {
+                $q->where('fatturapa_notification_id', 'like', "%{$search}%")
+                    ->orWhere('file_name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhere('notification_type', 'like', "%{$search}%");
+            });
+        }
+
+        $notifications = $query->latest('received_at')->paginate($perPage);
+
+        return view('passive-invoices.notifications', compact(
+            'notifications',
+            'perPage',
+            'status',
+            'direction',
+            'hasFile',
+            'search'
+        ));
+    }
+
+    /**
+     * Dettaglio notifica Pool (con JSON sanitizzato, senza SAS/URI completi).
+     */
+    public function notificationDetail(FatturapaNotification $notification): View
+    {
+        $notification->loadMissing(['receivedInvoice']);
+
+        $safeData = [];
+        if (is_array($notification->notification_data)) {
+            $safeData = $this->sanitizeNotificationDataForView($notification->notification_data);
+        }
+
+        $direction = $this->directionFromNotificationId($notification->fatturapa_notification_id);
+
+        return view('passive-invoices.notification-detail', compact('notification', 'safeData', 'direction'));
+    }
+
+    public function markNotificationProcessed(FatturapaNotification $notification): RedirectResponse
+    {
+        $notification->markAsProcessed();
+
+        return redirect()
+            ->back()
+            ->with('success', 'Notifica marcata come processata');
+    }
+
+    public function downloadNotificationStoredFile(FatturapaNotification $notification)
+    {
+        $path = (string) ($notification->file_path ?? '');
+        if ($path === '' || !Storage::disk('local')->exists($path)) {
+            return redirect()
+                ->back()
+                ->with('error', 'File non disponibile (scaricalo prima dal Pool)');
+        }
+
+        $downloadName = $notification->file_name ?: basename($path);
+        $fullPath = Storage::disk('local')->path($path);
+
+        return response()->download($fullPath, $downloadName);
+    }
+
+    /**
+     * Scarica il file della singola notifica usando la URI del Pool e lo salva in storage.
+     */
+    public function fetchNotificationFileFromPool(FatturapaNotification $notification): RedirectResponse
+    {
+        $data = $notification->notification_data;
+        $uri = is_array($data) ? ($data['URI'] ?? null) : null;
+
+        if (!is_string($uri) || trim($uri) === '') {
+            return redirect()
+                ->back()
+                ->with('error', 'URI non presente nella notifica');
+        }
+
+        $fileName = $notification->file_name
+            ?: basename((string) (parse_url($uri, PHP_URL_PATH) ?: ''))
+            ?: ('pool_' . $notification->id);
+
+        $fileName = $this->sanitizePoolFileName($fileName);
+        $path = 'fatturapa/pool/' . $fileName;
+
+        try {
+            if (!Storage::disk('local')->exists($path)) {
+                $service = new FatturapaService();
+                $content = $service->downloadFile($uri);
+
+                if (!is_string($content) || $content === '') {
+                    return redirect()
+                        ->back()
+                        ->with('error', 'Download fallito (file vuoto o non disponibile)');
+                }
+
+                Storage::disk('local')->put($path, $content);
+            }
+
+            $updates = ['file_path' => $path];
+            if (empty($notification->file_name)) {
+                $updates['file_name'] = $fileName;
+            }
+            $notification->update($updates);
+
+            return redirect()
+                ->back()
+                ->with('success', 'File scaricato e salvato: ' . $fileName);
+        } catch (\Throwable $e) {
+            Log::warning('Download file da Pool fallito', [
+                'notification_id' => $notification->id,
+                'fatturapa_notification_id' => $notification->fatturapa_notification_id,
+                'uri' => $this->sanitizeNotificationDataForView(['URI' => $uri])['URI'] ?? '***',
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore download: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -320,6 +473,70 @@ class PassiveInvoiceController extends Controller
         return redirect()
             ->back()
             ->with('success', 'File scaricati da Pool: ' . $downloaded . ' · ' . $durationMs . 'ms');
+    }
+
+    private function directionFromNotificationId(?string $id): ?string
+    {
+        if (!$id) {
+            return null;
+        }
+        if (str_contains($id, '-A-')) {
+            return 'A';
+        }
+        if (str_contains($id, '-V-')) {
+            return 'V';
+        }
+        return null;
+    }
+
+    /**
+     * Rimuove querystring/tokens da URL presenti nel payload (es. SAS in URI).
+     */
+    private function sanitizeNotificationDataForView(array $data): array
+    {
+        $sanitizeString = function (string $value): string {
+            if (!str_starts_with($value, 'http://') && !str_starts_with($value, 'https://')) {
+                return $value;
+            }
+
+            $parts = parse_url($value);
+            if (!is_array($parts)) {
+                return '***';
+            }
+
+            $scheme = $parts['scheme'] ?? 'https';
+            $host = $parts['host'] ?? '***';
+            $path = $parts['path'] ?? '';
+
+            return $scheme . '://' . $host . $path . (isset($parts['query']) ? '?***' : '');
+        };
+
+        $walk = function ($value) use (&$walk, $sanitizeString) {
+            if (is_array($value)) {
+                $out = [];
+                foreach ($value as $k => $v) {
+                    $out[$k] = $walk($v);
+                }
+                return $out;
+            }
+
+            if (is_string($value)) {
+                return $sanitizeString($value);
+            }
+
+            return $value;
+        };
+
+        return $walk($data);
+    }
+
+    private function sanitizePoolFileName(string $fileName): string
+    {
+        $fileName = trim($fileName);
+        $fileName = str_replace(['\\', '/'], '_', $fileName);
+        $fileName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $fileName) ?: 'file';
+
+        return ltrim($fileName, '.');
     }
 
     /**

@@ -158,9 +158,15 @@ Percorso: `/passive-invoices`
 - **Scarica notifiche (Pool)**
   - Esegue il polling del Pool e registra gli eventi in `fatturapa_notifications`.
   - Non usa PAAL, quindi funziona anche se PAAL è in errore.
-- **Scarica file (Pool URI)**
+- **Scarica file (Pool URI) — bulk**
   - Scarica (max 10 per click) i file collegati alle notifiche passive usando la `URI` presente nella notifica.
   - Salva su storage privato e valorizza `fatturapa_notifications.file_path`.
+- **Notifiche (Pool)**: `/passive-invoices/notifications`
+  - Elenco notifiche con filtri (stato/direzione/file).
+  - Azioni per singola notifica:
+    - **Scarica da Pool (URI)**: scarica e salva *solo* quel file (utile per gestire manualmente il backlog).
+    - **Scarica file**: scarica il file *già salvato* localmente (compare quando `file_path` è valorizzato).
+    - **Marca processata**: chiude manualmente la notifica (status `processed`).
 - **Processa in sospeso**
   - Elabora le fatture passive già presenti in `received_invoices` con stato `received`.
 - **Archivia processate**

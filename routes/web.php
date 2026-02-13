@@ -172,6 +172,13 @@ Route::middleware('auth')->group(function () {
     // Fatturazione Passiva - Ricezione fatture
     Route::prefix('passive-invoices')->name('passive-invoices.')->group(function () {
         Route::get('/', [PassiveInvoiceController::class, 'dashboard'])->name('dashboard');
+        Route::get('notifications', [PassiveInvoiceController::class, 'notifications'])->name('notifications');
+        Route::get('notifications/{notification}', [PassiveInvoiceController::class, 'notificationDetail'])->name('notification-detail');
+        Route::post('notifications/{notification}/fetch-file', [PassiveInvoiceController::class, 'fetchNotificationFileFromPool'])
+            ->middleware('throttle:10,1')
+            ->name('notifications.fetch-file');
+        Route::post('notifications/{notification}/mark-processed', [PassiveInvoiceController::class, 'markNotificationProcessed'])->name('notifications.mark-processed');
+        Route::get('notifications/{notification}/download-file', [PassiveInvoiceController::class, 'downloadNotificationStoredFile'])->name('notifications.download-file');
         Route::get('list', [PassiveInvoiceController::class, 'index'])->name('index');
         Route::get('{invoice}', [PassiveInvoiceController::class, 'show'])->name('show');
         Route::get('{invoice}/download-xml', [PassiveInvoiceController::class, 'downloadXml'])->name('download-xml');

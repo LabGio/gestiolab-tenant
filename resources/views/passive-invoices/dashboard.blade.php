@@ -79,6 +79,11 @@
                             <div class="text-muted">Notifiche Pool (pending)</div>
                             <div class="fs-3 fw-bold">{{ $stats['pool_passive_pending'] ?? 0 }}</div>
                             <div class="text-muted small">solo passive</div>
+                            <div class="mt-1">
+                                <a class="small text-decoration-none" href="{{ route('passive-invoices.notifications') }}">
+                                    Apri elenco
+                                </a>
+                            </div>
                         </div>
                         <i class="bi bi-bell fs-1 text-info"></i>
                     </div>
