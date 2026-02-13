@@ -4,7 +4,7 @@ on:
   
   workflow_dispatch:   # SOLO ATTIVAZIONE MANUALE
 
-jobs:
+jobs: 
   deploy:
     runs-on: ubuntu-latest
 
