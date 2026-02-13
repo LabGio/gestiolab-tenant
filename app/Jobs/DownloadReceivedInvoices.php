@@ -19,14 +19,8 @@ class DownloadReceivedInvoices implements ShouldQueue
     public $timeout = 300;
     public $tries = 3;
 
-    private PassiveInvoiceService $service;
-
-    /**
-     * Create a new job instance.
-     */
     public function __construct()
     {
-        $this->service = new PassiveInvoiceService();
     }
 
     /**
@@ -43,7 +37,8 @@ class DownloadReceivedInvoices implements ShouldQueue
 
             Log::info('Inizio download fatture ricevute');
 
-            $downloaded = $this->service->downloadAllReceivedInvoices();
+            $service = new PassiveInvoiceService();
+            $downloaded = $service->downloadAllReceivedInvoices();
 
             Log::info('Download completato', [
                 'count' => count($downloaded),

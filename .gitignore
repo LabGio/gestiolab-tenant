@@ -25,3 +25,7 @@ Thumbs.db
 /json_address
 /tests
 tests/Feature
+
+# Local FatturaPA Pool debug artifacts (may contain API keys/SAS URLs)
+/test_notifiche.php
+/risultato_test_notifiche.html

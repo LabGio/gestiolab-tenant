@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ReceivedInvoice;
+use App\Models\FatturapaNotification;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Services\PassiveInvoiceService;
@@ -35,6 +36,9 @@ class PassiveInvoiceController extends Controller
             'processed' => ReceivedInvoice::where('status', 'processed')->count(),
             'archived' => ReceivedInvoice::where('status', 'archived')->count(),
             'total_amount' => ReceivedInvoice::sum('total'),
+            'pool_passive_pending' => FatturapaNotification::pending()
+                ->where('notification_type', 'like', 'passive.%')
+                ->count(),
         ];
 
         $recentInvoices = ReceivedInvoice::latest('received_at')
@@ -82,6 +86,11 @@ class PassiveInvoiceController extends Controller
         $invoice->loadMissing(['serials.product', 'customer']);
         $attachments = $this->service->extractAttachments($invoice);
 
+        $notifications = $invoice->fatturapaNotifications()
+            ->latest('received_at')
+            ->limit(50)
+            ->get();
+
         $customers = Customer::query()
             ->orderBy('company_name')
             ->get(['id', 'company_name', 'vat_number']);
@@ -90,7 +99,7 @@ class PassiveInvoiceController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'sku']);
 
-        return view('passive-invoices.show', compact('invoice', 'attachments', 'customers', 'products'));
+        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'customers', 'products'));
     }
 
     /**

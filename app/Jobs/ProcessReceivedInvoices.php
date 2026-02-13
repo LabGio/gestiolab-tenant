@@ -18,14 +18,8 @@ class ProcessReceivedInvoices implements ShouldQueue
     public $timeout = 300;
     public $tries = 3;
 
-    private PassiveInvoiceService $service;
-
-    /**
-     * Create a new job instance.
-     */
     public function __construct()
     {
-        $this->service = new PassiveInvoiceService();
     }
 
     /**
@@ -36,7 +30,8 @@ class ProcessReceivedInvoices implements ShouldQueue
         try {
             Log::info('Inizio processing fatture ricevute');
 
-            $processed = $this->service->processPendingReceivedInvoices();
+            $service = new PassiveInvoiceService();
+            $processed = $service->processPendingReceivedInvoices();
 
             Log::info('Processing completato', [
                 'count' => $processed,

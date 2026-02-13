@@ -169,6 +169,42 @@
     </div>
 
     <div class="card shadow-sm mt-3">
+        <div class="card-header bg-white fw-semibold">Notifiche FatturaPA (Pool)</div>
+        <div class="card-body">
+            @php($notifications = $notifications ?? [])
+
+            @if(empty($notifications) || (is_countable($notifications) && count($notifications) === 0))
+                <div class="text-muted">Nessuna notifica collegata a questa fattura ricevuta.</div>
+            @else
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th style="width: 170px;">Quando</th>
+                                <th style="width: 180px;">Tipo</th>
+                                <th>ID</th>
+                                <th>File</th>
+                                <th>Descrizione</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($notifications as $n)
+                                <tr>
+                                    <td>{{ optional($n->received_at)->format('d/m/Y H:i') ?? 'N/D' }}</td>
+                                    <td><span class="badge bg-light text-dark">{{ $n->notification_type }}</span></td>
+                                    <td class="text-muted">{{ $n->fatturapa_notification_id }}</td>
+                                    <td class="text-muted">{{ $n->file_name ?? '—' }}</td>
+                                    <td>{{ $n->description ?? '' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <div class="card shadow-sm mt-3">
         <div class="card-header bg-white fw-semibold">Serial number (carico da fattura ricevuta)</div>
         <div class="card-body">
             <form method="POST" action="{{ route('passive-invoices.serials.store', $invoice) }}" class="row g-2 align-items-end">

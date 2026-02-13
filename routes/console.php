@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use App\Jobs\PollFatturapaNotifications;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -16,5 +17,16 @@ if (config('features.assistance')) {
 
     Schedule::command('assistance:expire-subscriptions')
         ->dailyAt('07:50')
+        ->withoutOverlapping();
+}
+
+// FatturaPA polling (Pool events: active + passive)
+if ((config('features.fatturapa_send') || config('fatturapa.passive.enabled')) && config('fatturapa.polling.enabled')) {
+    $intervalSeconds = (int) config('fatturapa.polling.interval', 300);
+    $minutes = max(1, (int) ceil($intervalSeconds / 60));
+    $cron = '*/' . $minutes . ' * * * *';
+
+    Schedule::job(new PollFatturapaNotifications())
+        ->cron($cron)
         ->withoutOverlapping();
 }

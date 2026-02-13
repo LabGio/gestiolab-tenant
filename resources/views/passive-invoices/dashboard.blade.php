@@ -70,6 +70,21 @@
                 </div>
             </div>
         </div>
+
+        <div class="col-12 col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted">Notifiche Pool (pending)</div>
+                            <div class="fs-3 fw-bold">{{ $stats['pool_passive_pending'] ?? 0 }}</div>
+                            <div class="text-muted small">solo passive</div>
+                        </div>
+                        <i class="bi bi-bell fs-1 text-info"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="card shadow-sm mb-4">

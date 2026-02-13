@@ -494,12 +494,44 @@ class FatturapaService
     private function fetchPoolData(string $poolUrl): ?array
     {
         try {
-            $response = Http::timeout($this->timeout)->get($poolUrl);
-            return $response->successful() ? $response->json() : null;
+            // The Pool "Complete" URL points to Azure Table Storage.
+            // It must be queried with $format=json to get a JSON payload (as in test_notifiche.php).
+            $poolUrl = $this->ensureODataJsonFormat($poolUrl);
+
+            $response = $this->getWithRetry($poolUrl, 'fetchPoolData');
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('FatturaPA fetchPoolData failed', [
+                'status' => $response->status(),
+                'url' => $this->safeUrlForLogs($poolUrl),
+                'body_snippet' => $this->bodySnippet($response),
+            ]);
+
+            return null;
         } catch (Exception $e) {
-            Log::error('FatturaPA fetchPoolData error: ' . $e->getMessage());
+            Log::error('FatturaPA fetchPoolData error: ' . $e->getMessage(), [
+                'exception' => class_basename($e),
+                'url' => $this->safeUrlForLogs($poolUrl),
+            ]);
             return null;
         }
+    }
+
+    /**
+     * Ensures the Azure Table/OData endpoint returns JSON.
+     */
+    private function ensureODataJsonFormat(string $url): string
+    {
+        if (str_contains($url, '$format=')) {
+            return $url;
+        }
+
+        return str_contains($url, '?')
+            ? $url . '&$format=json'
+            : $url . '?$format=json';
     }
 
     /**

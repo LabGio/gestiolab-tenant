@@ -5,7 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Casts\AsCollection;
+
+use App\Models\ReceivedInvoice;
 
 class FatturapaNotification extends Model
 {
@@ -15,6 +16,7 @@ class FatturapaNotification extends Model
 
     protected $fillable = [
         'invoice_id',
+        'received_invoice_id',
         'notification_type',
         'fatturapa_notification_id',
         'status',
@@ -40,6 +42,14 @@ class FatturapaNotification extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * Relazione con ReceivedInvoice (passivo)
+     */
+    public function receivedInvoice(): BelongsTo
+    {
+        return $this->belongsTo(ReceivedInvoice::class);
     }
 
     /**

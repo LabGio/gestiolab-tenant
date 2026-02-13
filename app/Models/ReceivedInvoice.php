@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+use App\Models\FatturapaNotification;
+
 class ReceivedInvoice extends Model
 {
     use HasFactory;
@@ -56,6 +58,11 @@ class ReceivedInvoice extends Model
     public function serials(): HasMany
     {
         return $this->hasMany(ProductSerial::class);
+    }
+
+    public function fatturapaNotifications(): HasMany
+    {
+        return $this->hasMany(FatturapaNotification::class);
     }
 
     /**

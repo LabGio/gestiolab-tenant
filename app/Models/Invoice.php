@@ -25,8 +25,11 @@ class Invoice extends Model
         // FatturaPA (attivo)
         'fatturapa_key',
         'fatturapa_status',
+        'fatturapa_id',
+        'fatturapa_progressive',
         'fatturapa_sent_at',
         'fatturapa_accepted_at',
+        'fatturapa_notified_at',
         'fatturapa_error_message',
         'fatturapa_error_details',
         'fatturapa_xml_path',
@@ -41,6 +44,7 @@ class Invoice extends Model
 
         'fatturapa_sent_at' => 'datetime',
         'fatturapa_accepted_at' => 'datetime',
+        'fatturapa_notified_at' => 'datetime',
         'fatturapa_error_details' => 'array',
     ];
 

@@ -70,13 +70,11 @@ php artisan tinker
 # $s->verify()
 ```
 
-**Per dettagli completi:** Leggi [QUICKSTART_FATTURAPA.md](QUICKSTART_FATTURAPA.md)
+**Per dettagli completi:** Leggi [FATTURAPA_GUIDE.md](FATTURAPA_GUIDE.md)
 
 ## 📚 Documentazione
 
-- **[FATTURAPA_INTEGRATION.md](FATTURAPA_INTEGRATION.md)** - Guida completa integrazione FatturaPA
-- **[FATTURAPA_IMPLEMENTATION_SUMMARY.md](FATTURAPA_IMPLEMENTATION_SUMMARY.md)** - Riepilogo tecnico implementazione
-- **[QUICKSTART_FATTURAPA.md](QUICKSTART_FATTURAPA.md)** - Setup rapido e troubleshooting
+- **[FATTURAPA_GUIDE.md](FATTURAPA_GUIDE.md)** - Guida unica (setup + comandi + troubleshooting)
 - **[COMPANY_SETTINGS_README.md](COMPANY_SETTINGS_README.md)** - Configurazione dati aziendali
 
 ## 🏗️ Architettura Tecnica
@@ -152,15 +150,10 @@ php artisan tinker
 
 ### Problemi?
 
-1. **Leggi la guida rapida:**
-   ```bash
-   cat QUICKSTART_FATTURAPA.md
-   ```
-
-2. **Vedi la documentazione completa:**
-   ```bash
-   cat FATTURAPA_INTEGRATION.md
-   ```
+1. **Leggi la guida unica:**
+  ```bash
+  cat FATTURAPA_GUIDE.md
+  ```
 
 3. **Contatta FatturaPA:**
    - https://www.fatturapa.gov.it

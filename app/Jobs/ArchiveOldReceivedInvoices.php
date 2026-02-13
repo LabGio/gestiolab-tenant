@@ -18,14 +18,8 @@ class ArchiveOldReceivedInvoices implements ShouldQueue
     public $timeout = 300;
     public $tries = 2;
 
-    private PassiveInvoiceService $service;
-
-    /**
-     * Create a new job instance.
-     */
     public function __construct(private int $daysOld = 90)
     {
-        $this->service = new PassiveInvoiceService();
     }
 
     /**
@@ -38,7 +32,8 @@ class ArchiveOldReceivedInvoices implements ShouldQueue
                 'days_old' => $this->daysOld,
             ]);
 
-            $archived = $this->service->archiveOldReceivedInvoices($this->daysOld);
+            $service = new PassiveInvoiceService();
+            $archived = $service->archiveOldReceivedInvoices($this->daysOld);
 
             Log::info('Archiviazione completata', [
                 'count' => $archived,
