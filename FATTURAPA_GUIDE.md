@@ -134,6 +134,109 @@ Il download vero e proprio avviene via **PAAL** (servizio [app/Services/PassiveI
 UI:
 - Dashboard passivo: `/passive-invoices`
 
+## Cosa puoi fare dal browser (UI)
+
+### Fatturazione attiva (invio)
+
+Percorso: `/fatturapa`
+
+- Dashboard invio e stato documenti.
+- Lista “da inviare” e dettaglio fattura.
+- Invio fattura (solo se `FEATURE_FATTURAPA_SEND=true`).
+- Check status (aggiorna lo stato leggendo le info lato FatturaPA).
+- Download XML e ricevute associate.
+- Pagine notifiche:
+  - `/fatturapa/notifications`
+  - dettaglio notifica.
+
+Nota: questa parte include azioni che possono portare all’invio; per test “safe” usa i comandi/azioni di sola lettura (Pool) descritti sotto.
+
+### Fatturazione passiva (ricezione)
+
+Percorso: `/passive-invoices`
+
+- **Scarica notifiche (Pool)**
+  - Esegue il polling del Pool e registra gli eventi in `fatturapa_notifications`.
+  - Non usa PAAL, quindi funziona anche se PAAL è in errore.
+- **Scarica file (Pool URI)**
+  - Scarica (max 10 per click) i file collegati alle notifiche passive usando la `URI` presente nella notifica.
+  - Salva su storage privato e valorizza `fatturapa_notifications.file_path`.
+- **Processa in sospeso**
+  - Elabora le fatture passive già presenti in `received_invoices` con stato `received`.
+- **Archivia processate**
+  - Archivia le fatture secondo la logica del service.
+
+Nella lista/dettaglio fattura ricevuta puoi:
+- vedere allegati estratti;
+- scaricare l’XML salvato;
+- collegare la fattura a un cliente;
+- vedere le notifiche Pool collegate (quando c’è un match).
+
+## Cosa schedulare per automatizzare
+
+### Prerequisiti runtime
+
+- Scheduler Laravel attivo:
+  - dev: `php artisan schedule:work`
+  - prod: cron che lancia `php artisan schedule:run` ogni minuto.
+- Queue worker attivo (consigliato): con `QUEUE_CONNECTION=database`, avvia `php artisan queue:work`.
+  - Serve perché le schedule che usano `Schedule::job(...)` dispatchano job in coda.
+
+### Se il tuo hosting permette di schedulare “solo un file”
+
+Hai due strade, entrambe valide:
+
+1) **Standard Laravel (consigliato)**: schedula `artisan schedule:run` (è un solo file/command) e gestisci tutto da `routes/console.php`.
+
+2) **Wrapper unico**: usa il runner [cron/fatturapa.php](cron/fatturapa.php) e schedula *solo quello*.
+  - È utile su shared hosting dove vuoi una singola entry che lancia più comandi in sequenza.
+
+Esempio cron (ogni 5 minuti):
+
+```bash
+*/5 * * * * /usr/bin/php /path/to/gestiolab/cron/fatturapa.php >> /path/to/gestiolab/storage/logs/fatturapa-cron.log 2>&1
+```
+
+Opzionale: limita quanti file (Pool URI) scaricare a giro:
+
+```env
+FATTURAPA_POOL_URI_DOWNLOAD_LIMIT=50
+```
+
+### 1) Poll notifiche (Pool) — consigliato sempre
+
+È già schedulato in [routes/console.php](routes/console.php) tramite `PollFatturapaNotifications`.
+
+- Frequenza: usa `FATTURAPA_POLLING_INTERVAL` (secondi).
+- Effetto:
+  - salva nuove righe in `fatturapa_notifications`;
+  - aggiorna lo stato per l’attivo (se trova match su `invoices`);
+  - per il passivo registra il backlog (in attesa di aggancio) e, se abilitato, può innescare download.
+
+### 2) Download file da Pool via URI (fallback quando PAAL è giù)
+
+Se PAAL è in errore (500), puoi automatizzare il download dei file collegati alle notifiche usando:
+
+- comando: `php artisan fatturapa:pool-download-files --limit=50 --sync=0`
+- consigli:
+  - pianifica ogni 5-10 minuti finché scarichi il backlog;
+  - tieni `--limit` moderato per evitare carichi eccessivi.
+
+### 3) Download fatture ricevute (PAAL) — quando torna stabile
+
+Quando PAAL funziona, l’automazione ideale è:
+
+- download: job `DownloadReceivedInvoices` (crea record in `received_invoices` e salva XML)
+- process: job `ProcessReceivedInvoices` (parsing/agganci interni)
+- archive: job `ArchiveOldReceivedInvoices` (pulizia a retention)
+
+Suggerimento frequenze (indicative):
+- download: ogni 5-10 minuti
+- process: ogni 5-10 minuti
+- archive: 1 volta al giorno (notte)
+
+Nota: oggi PAAL risulta in errore 500; finché non rientra, concentra l’automazione su Pool + URI.
+
 ## Troubleshooting
 
 - `FATTURAPA_API_KEY non configurata`: valorizza `FATTURAPA_API_KEY` e riesegui `php artisan config:clear`.

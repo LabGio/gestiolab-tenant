@@ -46,12 +46,25 @@ class FatturapaTestConnection extends Command
                     // Prova a ottenere le anagrafiche
                     $anagrafiche = $service->getAnagrafiche();
                     if ($anagrafiche) {
-                        $this->info('✓ Anagrafiche recuperate con successo');
+                        $this->info('✓ Anagrafiche recuperate con successo (' . count($anagrafiche) . ')');
                         $this->newLine();
-                        $this->line('Dettagli anagrafica:');
+                        $this->line('Dettagli anagrafiche (campi sicuri):');
+
+                        $safeRows = collect($anagrafiche)
+                            ->filter(fn ($row) => is_array($row))
+                            ->take(10)
+                            ->map(fn (array $row) => [
+                                $row['Denominazione'] ?? '',
+                                $row['IdCodice'] ?? '',
+                                $row['CodiceFiscale'] ?? '',
+                                $row['Guid'] ?? '',
+                            ])
+                            ->values()
+                            ->toArray();
+
                         $this->table(
-                            ['Campo', 'Valore'],
-                            collect($anagrafiche)->take(10)->map(fn($v, $k) => [$k, is_array($v) ? json_encode($v) : $v])->toArray()
+                            ['Denominazione', 'IdCodice', 'CodiceFiscale', 'Guid'],
+                            $safeRows
                         );
                     }
                 } else {

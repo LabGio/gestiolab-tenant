@@ -89,10 +89,17 @@
 
     <div class="card shadow-sm mb-4">
         <div class="card-body d-flex flex-wrap" style="gap: .75rem;">
-            <form method="POST" action="{{ route('passive-invoices.download-all') }}">
+            <form method="POST" action="{{ route('passive-invoices.download-notifications') }}">
                 @csrf
-                <button type="submit" class="btn btn-primary" onclick="return confirm('Eseguire polling notifiche (Pool) e scaricare nuove fatture ricevute (PAAL)?')">
-                    <i class="bi bi-cloud-arrow-down"></i> Test ricezione (notifiche + fatture)
+                <button type="submit" class="btn btn-primary" onclick="return confirm('Eseguire polling e scaricare tutte le notifiche dal Pool FatturaPA?')">
+                    <i class="bi bi-bell"></i> Scarica notifiche (Pool)
+                </button>
+            </form>
+
+            <form method="POST" action="{{ route('passive-invoices.download-notification-files') }}">
+                @csrf
+                <button type="submit" class="btn btn-outline-info" onclick="return confirm('Scaricare i file collegati alle notifiche passive usando la URI del Pool? (max 10)')">
+                    <i class="bi bi-file-earmark-arrow-down"></i> Scarica file (Pool URI)
                 </button>
             </form>
 

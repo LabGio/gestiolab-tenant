@@ -181,6 +181,8 @@ Route::middleware('auth')->group(function () {
 
         // Azioni di gestione
         Route::post('download-all', [PassiveInvoiceController::class, 'downloadAll'])->name('download-all');
+        Route::post('download-notifications', [PassiveInvoiceController::class, 'downloadAllNotifications'])->name('download-notifications');
+        Route::post('download-notification-files', [PassiveInvoiceController::class, 'downloadNotificationFiles'])->name('download-notification-files');
         Route::post('process-all', [PassiveInvoiceController::class, 'processAll'])->name('process-all');
         Route::post('{invoice}/process', [PassiveInvoiceController::class, 'process'])->name('process');
         Route::post('{invoice}/archive', [PassiveInvoiceController::class, 'archive'])->name('archive');

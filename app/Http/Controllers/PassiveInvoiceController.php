@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\PollFatturapaNotifications;
+use App\Jobs\DownloadPoolNotificationFiles;
 use App\Models\ReceivedInvoice;
 use App\Models\FatturapaNotification;
 use App\Models\Customer;
@@ -39,7 +40,10 @@ class PassiveInvoiceController extends Controller
             'archived' => ReceivedInvoice::where('status', 'archived')->count(),
             'total_amount' => ReceivedInvoice::sum('total'),
             'pool_passive_pending' => FatturapaNotification::pending()
-                ->where('notification_type', 'like', 'passive.%')
+                ->where(function ($q) {
+                    $q->where('notification_type', 'like', 'passive.%')
+                        ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+                })
                 ->count(),
         ];
 
@@ -149,14 +153,20 @@ class PassiveInvoiceController extends Controller
         // 1) Poll Pool notifications (sync) so this single click tests notification receiving too.
         $notificationsBefore = FatturapaNotification::count();
         $passivePendingBefore = FatturapaNotification::pending()
-            ->where('notification_type', 'like', 'passive.%')
+            ->where(function ($q) {
+                $q->where('notification_type', 'like', 'passive.%')
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+            })
             ->count();
 
         Bus::dispatchSync(new PollFatturapaNotifications());
 
         $notificationsAfter = FatturapaNotification::count();
         $passivePendingAfter = FatturapaNotification::pending()
-            ->where('notification_type', 'like', 'passive.%')
+            ->where(function ($q) {
+                $q->where('notification_type', 'like', 'passive.%')
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+            })
             ->count();
 
         $pollStats = [
@@ -213,6 +223,103 @@ class PassiveInvoiceController extends Controller
                     . ' (pending passive: ' . ($pollStats['passive_pending_after'] ?? 0) . ')'
                     . ' · Scaricate ' . ($report['downloaded_count'] ?? 0) . ' fatture ricevute'
             );
+    }
+
+    /**
+     * Scarica (poll) tutte le notifiche dal Pool FatturaPA.
+     *
+     * Endpoint pensato per testare la ricezione notifiche anche quando PAAL è in errore.
+     */
+    public function downloadAllNotifications(Request $request): RedirectResponse
+    {
+        $correlationId = (string) Str::uuid();
+        $startedAt = microtime(true);
+
+        Log::withContext([
+            'correlation_id' => $correlationId,
+            'action' => 'passive-invoices.pool-download-all',
+        ]);
+
+        $beforeTotal = FatturapaNotification::count();
+        $beforePendingPassive = FatturapaNotification::pending()
+            ->where(function ($q) {
+                $q->where('notification_type', 'like', 'passive.%')
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+            })
+            ->count();
+
+        Bus::dispatchSync(new PollFatturapaNotifications());
+
+        $afterTotal = FatturapaNotification::count();
+        $afterPendingPassive = FatturapaNotification::pending()
+            ->where(function ($q) {
+                $q->where('notification_type', 'like', 'passive.%')
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+            })
+            ->count();
+
+        $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+        $stats = [
+            'new_notifications' => max(0, $afterTotal - $beforeTotal),
+            'pending_passive_before' => $beforePendingPassive,
+            'pending_passive_after' => $afterPendingPassive,
+            'duration_ms' => $durationMs,
+        ];
+
+        Log::info('Eseguito polling Pool (download notifiche)', [
+            'correlation_id' => $correlationId,
+            'stats' => $stats,
+            'actor' => [
+                'user_id' => $request->user()?->id,
+                'email' => $request->user()?->email,
+            ],
+        ]);
+
+        return redirect()
+            ->back()
+            ->with(
+                'success',
+                'Pool OK · Notifiche nuove: ' . ($stats['new_notifications'] ?? 0)
+                    . ' (pending passive: ' . ($stats['pending_passive_after'] ?? 0) . ')'
+                    . ' · ' . ($stats['duration_ms'] ?? 0) . 'ms'
+            );
+    }
+
+    /**
+     * Scarica i file collegati alle notifiche del Pool usando la URI.
+     * Utile come fallback quando PAAL è in errore.
+     */
+    public function downloadNotificationFiles(Request $request): RedirectResponse
+    {
+        $startedAt = microtime(true);
+
+        $pendingWithUriBefore = FatturapaNotification::query()
+            ->where('status', 'pending')
+            ->where('fatturapa_notification_id', 'like', '%-A-%')
+            ->whereNotNull('notification_data->URI')
+            ->where(function ($q) {
+                $q->whereNull('file_path')->orWhere('file_path', '');
+            })
+            ->count();
+
+        // Keep the action fast for the UI.
+        Bus::dispatchSync(new DownloadPoolNotificationFiles(limit: 10, pendingOnly: true, onlyPassive: true));
+
+        $pendingWithUriAfter = FatturapaNotification::query()
+            ->where('status', 'pending')
+            ->where('fatturapa_notification_id', 'like', '%-A-%')
+            ->whereNotNull('notification_data->URI')
+            ->where(function ($q) {
+                $q->whereNull('file_path')->orWhere('file_path', '');
+            })
+            ->count();
+
+        $downloaded = max(0, $pendingWithUriBefore - $pendingWithUriAfter);
+        $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+
+        return redirect()
+            ->back()
+            ->with('success', 'File scaricati da Pool: ' . $downloaded . ' · ' . $durationMs . 'ms');
     }
 
     /**
