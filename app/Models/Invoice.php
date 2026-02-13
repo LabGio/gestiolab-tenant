@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Invoice extends Model
 {
@@ -84,6 +85,11 @@ class Invoice extends Model
     public function fatturapaNotifications(): HasMany
     {
         return $this->hasMany(FatturapaNotification::class);
+    }
+
+    public function latestFatturapaNotification(): HasOne
+    {
+        return $this->hasOne(FatturapaNotification::class)->latestOfMany('received_at');
     }
 
     /**

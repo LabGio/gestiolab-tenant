@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Models\ReceivedInvoice;
+use App\Models\FatturapaNotification;
 use App\Models\Customer;
 use SimpleXMLElement;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
 use Exception;
 
 /**
@@ -17,7 +19,7 @@ class PassiveInvoiceService
 {
     private ?FatturapaService $fatturapaService;
 
-    public function __construct(FatturapaService $fatturapaService = null)
+    public function __construct(?FatturapaService $fatturapaService = null)
     {
         $this->fatturapaService = $fatturapaService;
     }
@@ -30,6 +32,174 @@ class PassiveInvoiceService
 
         $this->fatturapaService = new FatturapaService();
         return $this->fatturapaService;
+    }
+
+    /**
+     * Importa/crea una ReceivedInvoice partendo da una notifica Pool (bypass PAAL).
+     *
+     * Flusso:
+     * - usa file_path se presente, altrimenti scarica da URI
+     * - se file è .p7m, estrae XML con openssl
+     * - crea ReceivedInvoice tramite processReceivedInvoiceXml()
+     * - NON marca notifiche come processed: lo fa il controller.
+     */
+    public function importReceivedInvoiceFromPoolNotification(FatturapaNotification $notification): ReceivedInvoice
+    {
+        $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+        $direzione = (string) ($data['Direzione'] ?? $data['Direction'] ?? '');
+        $tipo = (string) ($data['Tipo'] ?? $data['Type'] ?? '');
+
+        // Guardrails: questa importazione ha senso solo per acquisti/ricezione.
+        if ($direzione !== 'Acquisto' || $tipo !== 'Ricezione') {
+            throw new Exception('Notifica non importabile: Direzione/Tipo non compatibili (serve Acquisto/Ricezione).');
+        }
+
+        // Determine a stable unique key for received_invoices.fatturapa_key.
+        $key = (string) ($data['IdentificativoSdI'] ?? $data['Id'] ?? $data['InvoiceId'] ?? $data['Name'] ?? $notification->fatturapa_notification_id ?? '');
+        $key = trim($key);
+        if ($key === '') {
+            throw new Exception('Chiave univoca mancante nel payload Pool (IdentificativoSdI/Name).');
+        }
+
+        $existing = ReceivedInvoice::where('fatturapa_key', $key)->first();
+        if ($existing) {
+            // Best-effort link.
+            if (empty($existing->notification_id) && !empty($notification->fatturapa_notification_id)) {
+                $existing->update(['notification_id' => $notification->fatturapa_notification_id]);
+            }
+            return $existing;
+        }
+
+        $localPath = (string) ($notification->file_path ?? '');
+        if ($localPath === '') {
+            $uri = $data['URI'] ?? null;
+            if (!is_string($uri) || trim($uri) === '') {
+                throw new Exception('File non presente e URI mancante nella notifica Pool.');
+            }
+
+            $fileName = $notification->file_name
+                ?: basename((string) (parse_url($uri, PHP_URL_PATH) ?: ''))
+                ?: ('pool_' . $notification->id);
+            $fileName = $this->sanitizeFileName($fileName);
+
+            $localPath = 'fatturapa/pool/' . $fileName;
+            if (!Storage::disk('local')->exists($localPath)) {
+                $content = $this->service()->downloadFile($uri);
+                if (!is_string($content) || $content === '') {
+                    throw new Exception('Download fallito (file vuoto o non disponibile).');
+                }
+                Storage::disk('local')->put($localPath, $content);
+            }
+
+            $notification->update([
+                'file_path' => $localPath,
+                'file_name' => $notification->file_name ?: basename($localPath),
+            ]);
+        }
+
+        if (!Storage::disk('local')->exists($localPath)) {
+            throw new Exception('File non trovato nello storage locale: ' . $localPath);
+        }
+
+        $absolute = Storage::disk('local')->path($localPath);
+        $xmlContent = null;
+
+        $lower = mb_strtolower($localPath);
+        if (str_ends_with($lower, '.p7m') || str_ends_with($lower, '.xml.p7m')) {
+            $xmlContent = $this->extractXmlFromP7mFile($absolute);
+        } else {
+            $xmlContent = file_get_contents($absolute);
+        }
+
+        if (!is_string($xmlContent) || trim($xmlContent) === '') {
+            throw new Exception('Contenuto XML non disponibile dopo estrazione.');
+        }
+
+        // Store extracted XML under fatturapa/received/
+        $baseName = (string) ($data['NomeFile'] ?? $data['Name'] ?? basename($localPath));
+        $baseName = $this->sanitizeFileName($baseName);
+        $baseName = preg_replace('/\.p7m$/i', '', $baseName) ?: $baseName;
+        if (!str_ends_with(mb_strtolower($baseName), '.xml')) {
+            $baseName .= '.xml';
+        }
+
+        $receivedPath = 'fatturapa/received/' . $baseName;
+        Storage::disk('local')->put($receivedPath, $xmlContent);
+
+        $invoice = $this->processReceivedInvoiceXml(
+            $xmlContent,
+            $receivedPath,
+            $baseName,
+            $key,
+            true
+        );
+
+        if (!$invoice) {
+            throw new Exception('Impossibile creare la fattura ricevuta dal file XML.');
+        }
+
+        if (!empty($notification->fatturapa_notification_id)) {
+            $invoice->update(['notification_id' => $notification->fatturapa_notification_id]);
+        }
+
+        return $invoice;
+    }
+
+    private function extractXmlFromP7mFile(string $absolutePath): string
+    {
+        // We rely on openssl CLI. Extracts content without certificate validation.
+        $outFile = tempnam(sys_get_temp_dir(), 'fp_xml_');
+        if (!is_string($outFile) || $outFile === '') {
+            throw new Exception('Impossibile creare file temporaneo per estrazione XML.');
+        }
+
+        $candidates = [
+            // Most common for FatturaPA .p7m: DER CMS SignedData
+            ['openssl', 'cms', '-verify', '-noverify', '-inform', 'DER', '-in', $absolutePath, '-out', $outFile],
+            // Fallback: some setups accept DER via smime
+            ['openssl', 'smime', '-verify', '-noverify', '-inform', 'DER', '-in', $absolutePath, '-out', $outFile],
+            // Last resort
+            ['openssl', 'smime', '-verify', '-noverify', '-in', $absolutePath, '-out', $outFile],
+        ];
+
+        $lastError = null;
+        foreach ($candidates as $cmd) {
+            $process = new Process($cmd);
+            $process->setTimeout(30);
+            $process->run();
+
+            if ($process->isSuccessful() && file_exists($outFile) && filesize($outFile) > 0) {
+                $xml = file_get_contents($outFile) ?: '';
+                @unlink($outFile);
+                return $this->normalizeXmlContent($xml);
+            }
+
+            $lastError = trim(($process->getErrorOutput() ?: $process->getOutput()) ?: 'openssl extraction failed');
+        }
+
+        @unlink($outFile);
+        throw new Exception('Estrazione XML da .p7m fallita: ' . ($lastError ?: 'errore sconosciuto'));
+    }
+
+    private function normalizeXmlContent(string $content): string
+    {
+        // Remove BOM / leading junk; ensure XML starts from first '<'
+        $content = ltrim($content, "\xEF\xBB\xBF\x00\x1A\x0D\x0A\x20\t");
+
+        $pos = strpos($content, '<');
+        if ($pos === false) {
+            return $content;
+        }
+
+        return $pos > 0 ? substr($content, $pos) : $content;
+    }
+
+    private function sanitizeFileName(string $fileName): string
+    {
+        $fileName = trim($fileName);
+        $fileName = str_replace(['\\', '/'], '_', $fileName);
+        $fileName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $fileName) ?: 'file';
+        return ltrim($fileName, '.');
     }
 
     /**
@@ -260,13 +430,23 @@ class PassiveInvoiceService
         string $xmlContent,
         string $filePath,
         string $fileName,
-        string $fatturaaKey
+        string $fatturaaKey,
+        bool $throwOnError = false
     ): ?ReceivedInvoice {
         try {
+            $xmlContent = $this->normalizeXmlContent($xmlContent);
+
+            $prev = libxml_use_internal_errors(true);
+            libxml_clear_errors();
             $xml = simplexml_load_string($xmlContent);
+            $errors = libxml_get_errors();
+            libxml_clear_errors();
+            libxml_use_internal_errors($prev);
 
             if (!$xml) {
-                throw new Exception('Impossibile parsare il file XML');
+                $first = $errors[0] ?? null;
+                $details = $first ? (trim((string) $first->message) . ' (line ' . (int) $first->line . ')') : 'errore sconosciuto';
+                throw new Exception('Impossibile parsare il file XML: ' . $details);
             }
 
             // Estrai i dati dalla fattura
@@ -300,7 +480,14 @@ class PassiveInvoiceService
             Log::error('Errore nel processing del file XML', [
                 'error' => $e->getMessage(),
                 'file_name' => $fileName,
+                'file_path' => $filePath,
+                'fatturapa_key' => $fatturaaKey,
             ]);
+
+            if ($throwOnError) {
+                throw $e;
+            }
+
             return null;
         }
     }
@@ -321,54 +508,81 @@ class PassiveInvoiceService
             'total' => 0,
         ];
 
-        // Namespace
-        $ns = $xml->getNamespaces(true);
+        // Tracciato standard FatturaPA (FatturaElettronica) - XPath senza namespace.
+        $data['invoice_number'] = (string) ($this->xpathFirstText($xml, "//*[local-name()='DatiGeneraliDocumento']/*[local-name()='Numero']")
+            ?? $this->xpathFirstText($xml, "//*[local-name()='DatiFattura']/*[local-name()='NumeroFattura']")
+            ?? '');
 
-        try {
-            // Dati della fattura
-            if (isset($xml->FatturaBody->DatiFattura)) {
-                $datiFattura = $xml->FatturaBody->DatiFattura;
-                $data['invoice_number'] = (string)$datiFattura->NumeroFattura ?? '';
-                $data['invoice_date'] = (string)$datiFattura->DataFattura ?? null;
-            }
+        $data['invoice_date'] = (string) ($this->xpathFirstText($xml, "//*[local-name()='DatiGeneraliDocumento']/*[local-name()='Data']")
+            ?? $this->xpathFirstText($xml, "//*[local-name()='DatiFattura']/*[local-name()='DataFattura']")
+            ?? '');
 
-            // Dati del mittente (fornitore)
-            if (isset($xml->FatturaBody->DatiMittente)) {
-                $datiMittente = $xml->FatturaBody->DatiMittente;
+        $data['supplier_vat'] = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='IdFiscaleIVA']/*[local-name()='IdCodice']")
+            ?? $this->xpathFirstText($xml, "//*[local-name()='DatiMittente']//*[local-name()='IdFiscaleIVA']/*[local-name()='IdCodice']")
+            ?? '');
 
-                if (isset($datiMittente->DatiAnagraficiMittente->IdFiscaleIVA)) {
-                    $data['supplier_vat'] = (string)$datiMittente->DatiAnagraficiMittente->IdFiscaleIVA->IdCodice;
-                }
+        $supplierName = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Anagrafica']/*[local-name()='Denominazione']")
+            ?? $this->xpathFirstText($xml, "//*[local-name()='DatiMittente']//*[local-name()='Anagrafica']/*[local-name()='Denominazione']")
+            ?? '');
 
-                if (isset($datiMittente->DatiAnagraficiMittente->Anagrafica)) {
-                    $data['supplier_name'] = (string)$datiMittente->DatiAnagraficiMittente->Anagrafica->Denominazione ?? '';
-                }
+        if ($supplierName === '') {
+            $nome = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Anagrafica']/*[local-name()='Nome']") ?? '');
+            $cognome = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Anagrafica']/*[local-name()='Cognome']") ?? '');
+            $supplierName = trim($nome . ' ' . $cognome);
+        }
+        $data['supplier_name'] = $supplierName;
 
-                if (isset($datiMittente->IndirizzMittente)) {
-                    $indirizzo = $datiMittente->IndirizzMittente;
-                    $data['supplier_address'] = trim(
-                        (string)($indirizzo->Indirizzo ?? '') . ' ' .
-                        (string)($indirizzo->CAP ?? '') . ' ' .
-                        (string)($indirizzo->Comune ?? '')
-                    );
-                }
-            }
+        $indirizzo = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Sede']/*[local-name()='Indirizzo']")
+            ?? $this->xpathFirstText($xml, "//*[local-name()='DatiMittente']//*[local-name()='Sede']/*[local-name()='Indirizzo']")
+            ?? '');
+        $cap = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Sede']/*[local-name()='CAP']") ?? '');
+        $comune = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Sede']/*[local-name()='Comune']") ?? '');
+        $prov = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Sede']/*[local-name()='Provincia']") ?? '');
+        $data['supplier_address'] = trim(implode(' ', array_filter([$indirizzo, $cap, $comune, $prov])));
 
-            // Totali
-            if (isset($xml->FatturaBody->DatiFattura->TotaliDocumento)) {
-                $totali = $xml->FatturaBody->DatiFattura->TotaliDocumento;
-                $data['subtotal'] = (float)($totali->Imponibile ?? 0);
-                $data['vat_amount'] = (float)($totali->ImportoIVA ?? 0);
-                $data['total'] = (float)($totali->ImportoTotale ?? 0);
-            }
+        $totalDoc = $this->xpathFirstText($xml, "//*[local-name()='DatiGeneraliDocumento']/*[local-name()='ImportoTotaleDocumento']");
+        if (is_string($totalDoc) && $totalDoc !== '') {
+            $data['total'] = (float) $totalDoc;
+        }
 
-        } catch (Exception $e) {
-            Log::warning('Errore nell\'estrazione dei dati XML', [
-                'error' => $e->getMessage(),
-            ]);
+        $imponibili = $xml->xpath("//*[local-name()='DatiRiepilogo']/*[local-name()='ImponibileImporto']") ?: [];
+        $imposte = $xml->xpath("//*[local-name()='DatiRiepilogo']/*[local-name()='Imposta']") ?: [];
+
+        $subtotal = 0.0;
+        foreach ($imponibili as $node) {
+            $subtotal += (float) ((string) $node);
+        }
+        $vatAmount = 0.0;
+        foreach ($imposte as $node) {
+            $vatAmount += (float) ((string) $node);
+        }
+
+        if ($subtotal > 0) {
+            $data['subtotal'] = $subtotal;
+        }
+        if ($vatAmount > 0) {
+            $data['vat_amount'] = $vatAmount;
+        }
+        if ($data['total'] <= 0 && ($subtotal > 0 || $vatAmount > 0)) {
+            $data['total'] = $subtotal + $vatAmount;
+        }
+
+        if (!is_string($data['invoice_date']) || trim($data['invoice_date']) === '') {
+            throw new Exception('Data fattura mancante nel file XML (DatiGeneraliDocumento/Data).');
         }
 
         return $data;
+    }
+
+    private function xpathFirstText(SimpleXMLElement $xml, string $expression): ?string
+    {
+        $nodes = $xml->xpath($expression);
+        if ($nodes === false || !isset($nodes[0])) {
+            return null;
+        }
+
+        $value = trim((string) $nodes[0]);
+        return $value !== '' ? $value : null;
     }
 
     /**

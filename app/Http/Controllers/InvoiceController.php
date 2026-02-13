@@ -99,7 +99,7 @@ class InvoiceController extends Controller
 			}
 		}
 
-		$invoices = $query->with('customer')->paginate($perPage)->appends(request()->query());
+		$invoices = $query->with(['customer', 'latestFatturapaNotification'])->paginate($perPage)->appends(request()->query());
 
 		return view('invoices.index', compact('invoices'));
 	}

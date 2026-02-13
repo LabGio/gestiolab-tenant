@@ -10,6 +10,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QuoteToOrderController;
 use App\Http\Controllers\CompanySettingController;
 use App\Http\Controllers\FatturapaController;
+use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\PassiveInvoiceController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\AuditLogController;
@@ -164,21 +165,38 @@ Route::middleware('auth')->group(function () {
         Route::get('{invoice}/download-xml', [FatturapaController::class, 'downloadXml'])->name('download-xml');
         Route::get('{invoice}/download-receipt', [FatturapaController::class, 'downloadReceipt'])->name('download-receipt');
 
-        // Notifiche
-        Route::get('notifications', [FatturapaController::class, 'notifications'])->name('notifications');
-        Route::get('notifications/{notification}', [FatturapaController::class, 'notificationDetail'])->name('notification-detail');
+        // Notifiche (legacy alias): ora pagina dedicata /notifications
+        Route::get('notifications', [NotificationsController::class, 'index'])->name('notifications');
+        Route::post('notifications/{notification}/fetch-file', [NotificationsController::class, 'fetchFileFromPool'])
+            ->middleware('throttle:10,1')
+            ->name('notifications.fetch-file');
+        Route::get('notifications/{notification}/download-file', [NotificationsController::class, 'downloadStoredFile'])->name('notifications.download-file');
+        Route::post('notifications/{notification}/mark-processed', [NotificationsController::class, 'markProcessed'])->name('notifications.mark-processed');
+        Route::get('notifications/{notification}', [NotificationsController::class, 'show'])->name('notification-detail');
+    });
+
+    // Notifiche (pagina dedicata, indipendente da FatturaPA/Passive)
+    Route::prefix('notifications')->name('notifications.')->group(function () {
+        Route::get('/', [NotificationsController::class, 'index'])->name('index');
+        Route::get('{notification}', [NotificationsController::class, 'show'])->name('show');
+        Route::post('{notification}/fetch-file', [NotificationsController::class, 'fetchFileFromPool'])
+            ->middleware('throttle:10,1')
+            ->name('fetch-file');
+        Route::get('{notification}/download-file', [NotificationsController::class, 'downloadStoredFile'])->name('download-file');
+        Route::post('{notification}/mark-processed', [NotificationsController::class, 'markProcessed'])->name('mark-processed');
+        Route::post('{notification}/import-received-invoice', [PassiveInvoiceController::class, 'importReceivedInvoiceFromPoolNotification'])
+            ->middleware('throttle:10,1')
+            ->name('import-received-invoice');
     });
 
     // Fatturazione Passiva - Ricezione fatture
     Route::prefix('passive-invoices')->name('passive-invoices.')->group(function () {
         Route::get('/', [PassiveInvoiceController::class, 'dashboard'])->name('dashboard');
+
+        // Notifiche Pool: spostate in /notifications (manteniamo solo redirect GET)
         Route::get('notifications', [PassiveInvoiceController::class, 'notifications'])->name('notifications');
         Route::get('notifications/{notification}', [PassiveInvoiceController::class, 'notificationDetail'])->name('notification-detail');
-        Route::post('notifications/{notification}/fetch-file', [PassiveInvoiceController::class, 'fetchNotificationFileFromPool'])
-            ->middleware('throttle:10,1')
-            ->name('notifications.fetch-file');
-        Route::post('notifications/{notification}/mark-processed', [PassiveInvoiceController::class, 'markNotificationProcessed'])->name('notifications.mark-processed');
-        Route::get('notifications/{notification}/download-file', [PassiveInvoiceController::class, 'downloadNotificationStoredFile'])->name('notifications.download-file');
+
         Route::get('list', [PassiveInvoiceController::class, 'index'])->name('index');
         Route::get('{invoice}', [PassiveInvoiceController::class, 'show'])->name('show');
         Route::get('{invoice}/download-xml', [PassiveInvoiceController::class, 'downloadXml'])->name('download-xml');

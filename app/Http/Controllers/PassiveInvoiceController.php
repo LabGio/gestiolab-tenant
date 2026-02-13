@@ -42,8 +42,14 @@ class PassiveInvoiceController extends Controller
             'total_amount' => ReceivedInvoice::sum('total'),
             'pool_passive_pending' => FatturapaNotification::pending()
                 ->where(function ($q) {
-                    $q->where('notification_type', 'like', 'passive.%')
-                        ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+                    // Preferred: Pool JSON keys
+                    $q->where(function ($qq) {
+                        $qq->where('notification_data->Direzione', 'Acquisto')
+                            ->where('notification_data->Tipo', 'Ricezione');
+                    })
+                    // Legacy fallback
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%')
+                    ->orWhere('notification_type', 'like', 'passive.%');
                 })
                 ->count(),
         ];
@@ -86,73 +92,30 @@ class PassiveInvoiceController extends Controller
     }
 
     /**
-     * Lista notifiche Pool (pensata per la gestione passiva).
+     * Notifiche Pool: pagina spostata nel modulo dedicato /notifications.
      */
-    public function notifications(Request $request): View
+    public function notifications(Request $request): RedirectResponse
     {
-        $perPage = (int) $request->get('per_page', 25);
-        $status = $request->get('status', 'pending');
-        $direction = $request->get('direction', 'A');
-        $hasFile = $request->get('has_file', null);
-        $search = $request->get('search', null);
+        $params = [
+            'category' => 'ricezione',
+        ];
 
-        $query = FatturapaNotification::query()->with(['receivedInvoice']);
-
-        if (in_array($status, ['pending', 'processed', 'failed'], true)) {
-            $query->where('status', $status);
+        if (is_string($request->get('status')) && trim((string) $request->get('status')) !== '') {
+            $params['status'] = (string) $request->get('status');
+        }
+        if (is_string($request->get('search')) && trim((string) $request->get('search')) !== '') {
+            $params['search'] = (string) $request->get('search');
+        }
+        if (is_string($request->get('per_page')) && trim((string) $request->get('per_page')) !== '') {
+            $params['per_page'] = (string) $request->get('per_page');
         }
 
-        if ($direction === 'A') {
-            $query->where('fatturapa_notification_id', 'like', '%-A-%');
-        } elseif ($direction === 'V') {
-            $query->where('fatturapa_notification_id', 'like', '%-V-%');
-        }
-
-        if ($hasFile === '1') {
-            $query->whereNotNull('file_path')->where('file_path', '!=', '');
-        } elseif ($hasFile === '0') {
-            $query->where(function ($q) {
-                $q->whereNull('file_path')->orWhere('file_path', '');
-            });
-        }
-
-        if (is_string($search) && trim($search) !== '') {
-            $search = trim($search);
-            $query->where(function ($q) use ($search) {
-                $q->where('fatturapa_notification_id', 'like', "%{$search}%")
-                    ->orWhere('file_name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%")
-                    ->orWhere('notification_type', 'like', "%{$search}%");
-            });
-        }
-
-        $notifications = $query->latest('received_at')->paginate($perPage);
-
-        return view('passive-invoices.notifications', compact(
-            'notifications',
-            'perPage',
-            'status',
-            'direction',
-            'hasFile',
-            'search'
-        ));
+        return redirect()->route('notifications.index', $params);
     }
 
-    /**
-     * Dettaglio notifica Pool (con JSON sanitizzato, senza SAS/URI completi).
-     */
-    public function notificationDetail(FatturapaNotification $notification): View
+    public function notificationDetail(FatturapaNotification $notification): RedirectResponse
     {
-        $notification->loadMissing(['receivedInvoice']);
-
-        $safeData = [];
-        if (is_array($notification->notification_data)) {
-            $safeData = $this->sanitizeNotificationDataForView($notification->notification_data);
-        }
-
-        $direction = $this->directionFromNotificationId($notification->fatturapa_notification_id);
-
-        return view('passive-invoices.notification-detail', compact('notification', 'safeData', 'direction'));
+        return redirect()->route('notifications.show', $notification);
     }
 
     public function markNotificationProcessed(FatturapaNotification $notification): RedirectResponse
@@ -238,6 +201,34 @@ class PassiveInvoiceController extends Controller
     }
 
     /**
+     * Crea una ReceivedInvoice partendo dalla notifica Pool (bypass PAAL).
+     * Richiede Direzione=Acquisto e Tipo=Ricezione.
+     */
+    public function importReceivedInvoiceFromPoolNotification(FatturapaNotification $notification): RedirectResponse
+    {
+        try {
+            $invoice = $this->service->importReceivedInvoiceFromPoolNotification($notification);
+
+            $notification->update(['received_invoice_id' => $invoice->id]);
+            $notification->markAsProcessed();
+
+            return redirect()
+                ->route('passive-invoices.show', $invoice)
+                ->with('success', 'Fattura passiva creata da Pool e collegata alla notifica.');
+        } catch (\Throwable $e) {
+            Log::warning('Import fattura passiva da Pool fallito', [
+                'notification_id' => $notification->id,
+                'fatturapa_notification_id' => $notification->fatturapa_notification_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Import fallito: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Mostra il dettaglio di una fattura ricevuta
      */
     public function show(ReceivedInvoice $invoice): View
@@ -307,8 +298,12 @@ class PassiveInvoiceController extends Controller
         $notificationsBefore = FatturapaNotification::count();
         $passivePendingBefore = FatturapaNotification::pending()
             ->where(function ($q) {
-                $q->where('notification_type', 'like', 'passive.%')
-                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+                $q->where(function ($qq) {
+                    $qq->where('notification_data->Direzione', 'Acquisto')
+                        ->where('notification_data->Tipo', 'Ricezione');
+                })
+                ->orWhere('fatturapa_notification_id', 'like', '%-A-%')
+                ->orWhere('notification_type', 'like', 'passive.%');
             })
             ->count();
 
@@ -317,8 +312,12 @@ class PassiveInvoiceController extends Controller
         $notificationsAfter = FatturapaNotification::count();
         $passivePendingAfter = FatturapaNotification::pending()
             ->where(function ($q) {
-                $q->where('notification_type', 'like', 'passive.%')
-                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+                $q->where(function ($qq) {
+                    $qq->where('notification_data->Direzione', 'Acquisto')
+                        ->where('notification_data->Tipo', 'Ricezione');
+                })
+                ->orWhere('fatturapa_notification_id', 'like', '%-A-%')
+                ->orWhere('notification_type', 'like', 'passive.%');
             })
             ->count();
 
@@ -396,8 +395,12 @@ class PassiveInvoiceController extends Controller
         $beforeTotal = FatturapaNotification::count();
         $beforePendingPassive = FatturapaNotification::pending()
             ->where(function ($q) {
-                $q->where('notification_type', 'like', 'passive.%')
-                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+                $q->where(function ($qq) {
+                    $qq->where('notification_data->Direzione', 'Acquisto')
+                        ->where('notification_data->Tipo', 'Ricezione');
+                })
+                ->orWhere('fatturapa_notification_id', 'like', '%-A-%')
+                ->orWhere('notification_type', 'like', 'passive.%');
             })
             ->count();
 
@@ -406,8 +409,12 @@ class PassiveInvoiceController extends Controller
         $afterTotal = FatturapaNotification::count();
         $afterPendingPassive = FatturapaNotification::pending()
             ->where(function ($q) {
-                $q->where('notification_type', 'like', 'passive.%')
-                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+                $q->where(function ($qq) {
+                    $qq->where('notification_data->Direzione', 'Acquisto')
+                        ->where('notification_data->Tipo', 'Ricezione');
+                })
+                ->orWhere('fatturapa_notification_id', 'like', '%-A-%')
+                ->orWhere('notification_type', 'like', 'passive.%');
             })
             ->count();
 
@@ -448,7 +455,10 @@ class PassiveInvoiceController extends Controller
 
         $pendingWithUriBefore = FatturapaNotification::query()
             ->where('status', 'pending')
-            ->where('fatturapa_notification_id', 'like', '%-A-%')
+            ->where(function ($q) {
+                $q->where('notification_data->Direzione', 'Acquisto')
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+            })
             ->whereNotNull('notification_data->URI')
             ->where(function ($q) {
                 $q->whereNull('file_path')->orWhere('file_path', '');
@@ -460,7 +470,10 @@ class PassiveInvoiceController extends Controller
 
         $pendingWithUriAfter = FatturapaNotification::query()
             ->where('status', 'pending')
-            ->where('fatturapa_notification_id', 'like', '%-A-%')
+            ->where(function ($q) {
+                $q->where('notification_data->Direzione', 'Acquisto')
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+            })
             ->whereNotNull('notification_data->URI')
             ->where(function ($q) {
                 $q->whereNull('file_path')->orWhere('file_path', '');

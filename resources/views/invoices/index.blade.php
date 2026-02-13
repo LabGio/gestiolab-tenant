@@ -116,16 +116,42 @@
                     @if($invoice->isSentToFatturapa())
                         @php
                             $fpaStatus = $invoice->fatturapa_status ?: 'sent';
+
+                            $latestNotif = $invoice->latestFatturapaNotification;
+                            if (in_array($fpaStatus, ['draft', 'sent'], true) && $latestNotif) {
+                                $data = is_array($latestNotif->notification_data) ? $latestNotif->notification_data : [];
+                                $rowKey = (string) (data_get($data, 'RowKey') ?? '');
+                                $descr = (string) (data_get($data, 'Descrizione') ?? ($latestNotif->description ?? ''));
+                                $descrLower = mb_strtolower($descr);
+
+                                if ($rowKey !== '' && str_contains($rowKey, '_RC_')) {
+                                    $fpaStatus = 'notified';
+                                } elseif ($descrLower !== '' && (str_contains($descrLower, 'scarto') || str_contains($descrLower, 'rifiut'))) {
+                                    $fpaStatus = 'rejected';
+                                }
+                            }
+
                             $fpaIcon = match ($fpaStatus) {
                                 'accepted' => 'bi-cloud-check text-success',
                                 'rejected' => 'bi-cloud-slash text-danger',
+                                'discarded' => 'bi-cloud-slash text-danger',
                                 'error' => 'bi-cloud-exclamation text-danger',
                                 default => 'bi-cloud text-primary',
+                            };
+
+                            $fpaBadge = match ($fpaStatus) {
+                                'notified' => ['bg-success', 'SDI: CONSEGNATA'],
+                                'rejected' => ['bg-danger', 'SDI: SCARTATA'],
+                                'discarded' => ['bg-danger', 'SDI: SCARTATA'],
+                                default => [null, null],
                             };
                         @endphp
                         <span class="ms-2" title="FatturaPA: {{ strtoupper($fpaStatus) }}">
                             <i class="bi {{ $fpaIcon }}"></i>
                         </span>
+                        @if($fpaBadge[0])
+                            <span class="badge {{ $fpaBadge[0] }} ms-2">{{ $fpaBadge[1] }}</span>
+                        @endif
                     @else
                         <span class="ms-2" title="FatturaPA: DA INVIARE">
                             <i class="bi bi-cloud-arrow-up text-muted"></i>
@@ -161,20 +187,27 @@
 
                             <li><hr class="dropdown-divider"></li>
 
-                            @if($invoice->isSentToFatturapa())
+                            <li>
+                                <a class="dropdown-item" href="{{ route('notifications.index', ['invoice_id' => $invoice->id]) }}">
+                                    <i class="bi bi-bell"></i> Notifiche SDI
+                                </a>
+                            </li>
+
+                            @if(!$invoice->isSentToFatturapa() && (bool) config('features.fatturapa_send'))
                                 <li>
-                                    <a class="dropdown-item" href="{{ route('fatturapa.show', $invoice) }}">
-                                        <i class="bi bi-cloud-check"></i> FatturaPA: Dettagli invio
-                                    </a>
+                                    <form action="{{ route('fatturapa.send', $invoice) }}" method="POST" onsubmit="return confirm('Inviare la fattura a FatturaPA?')">
+                                        @csrf
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="bi bi-send"></i> Invia a FatturaPA
+                                        </button>
+                                    </form>
                                 </li>
                             @else
-                                @if((bool) config('features.fatturapa_send'))
-                                    <li>
-                                        <a class="dropdown-item" href="{{ route('fatturapa.send-form', $invoice) }}">
-                                            <i class="bi bi-send"></i> Invia a FatturaPA
-                                        </a>
-                                    </li>
-                                @endif
+                                <li>
+                                    <a class="dropdown-item" href="{{ route('invoices.show', $invoice) }}#fatturapa">
+                                        <i class="bi bi-cloud-check"></i> Stato invio SDI
+                                    </a>
+                                </li>
                             @endif
 
                             <li><hr class="dropdown-divider"></li>

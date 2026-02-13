@@ -34,29 +34,9 @@ class FatturapaController extends Controller
     /**
      * Mostra il dashboard FatturaPA
      */
-    public function dashboard(): View
+    public function dashboard(): RedirectResponse
     {
-        $stats = [
-            'draft' => Invoice::byFatturapaStatus('draft')->count(),
-            'sent' => Invoice::byFatturapaStatus('sent')->count(),
-            'accepted' => Invoice::byFatturapaStatus('accepted')->count(),
-            'rejected' => Invoice::byFatturapaStatus('rejected')->count(),
-            'pending_notifications' => FatturapaNotification::pending()->count(),
-        ];
-
-        $recentInvoices = Invoice::sentToFatturapa()
-            ->latest('fatturapa_sent_at')
-            ->limit(10)
-            ->with('customer')
-            ->get();
-
-        $pendingNotifications = FatturapaNotification::pending()
-            ->latest('received_at')
-            ->limit(5)
-            ->with('invoice')
-            ->get();
-
-        return view('fatturapa.dashboard', compact('stats', 'recentInvoices', 'pendingNotifications'));
+        return redirect()->route('invoices.index', ['fatturapa' => 'sent_any']);
     }
 
     /**
@@ -77,7 +57,9 @@ class FatturapaController extends Controller
                 ->with('warning', 'Questa fattura è già stata inviata a FatturaPA');
         }
 
-        return view('fatturapa.send', compact('invoice'));
+        return redirect()
+            ->route('invoices.show', $invoice)
+            ->with('info', 'Invia la fattura da questa pagina (sezione FatturaPA).');
     }
 
     /**
@@ -89,6 +71,12 @@ class FatturapaController extends Controller
             return redirect()
                 ->route('invoices.show', $invoice)
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
+        }
+
+        if ($invoice->isSentToFatturapa()) {
+            return redirect()
+                ->route('invoices.show', $invoice)
+                ->with('warning', 'Questa fattura è già stata inviata a FatturaPA');
         }
 
         try {
@@ -148,7 +136,7 @@ class FatturapaController extends Controller
             ]);
 
             return redirect()
-                ->route('fatturapa.show', $invoice)
+                ->route('invoices.show', $invoice)
                 ->with('success', 'Fattura inviata con successo a FatturaPA');
 
         } catch (\Exception $e) {
@@ -175,26 +163,9 @@ class FatturapaController extends Controller
     /**
      * Mostra lo stato di una fattura
      */
-    public function show(Invoice $invoice): View
+    public function show(Invoice $invoice): RedirectResponse
     {
-        $notifications = $invoice->fatturapaNotifications()
-            ->latest('received_at')
-            ->get();
-
-        $poolData = null;
-        if ($invoice->isSentToFatturapa()) {
-            try {
-                $poolData = $this->service()->getPool();
-            } catch (\Exception $e) {
-                Log::warning('Impossibile recuperare i dati Pool FatturaPA', [
-                    'invoice_id' => $invoice->id,
-                    'error' => $e->getMessage(),
-                ]);
-                $poolData = null;
-            }
-        }
-
-        return view('fatturapa.show', compact('invoice', 'notifications', 'poolData'));
+        return redirect()->route('invoices.show', $invoice);
     }
 
     /**
@@ -354,89 +325,194 @@ class FatturapaController extends Controller
     /**
      * Lista tutte le fatture con gestione FatturaPA
      */
-    public function list(Request $request): View
+    public function list(Request $request): RedirectResponse
     {
-        $perPage = $request->get('per_page', 15);
         $status = $request->get('status', null);
         $search = $request->get('search', null);
 
-        $query = Invoice::sentToFatturapa()->with('customer');
-
-        if ($status) {
-            $query->byFatturapaStatus($status);
+        $params = [];
+        if (is_string($status) && trim($status) !== '') {
+            $params['fatturapa'] = trim($status);
+        } else {
+            $params['fatturapa'] = 'sent_any';
+        }
+        if (is_string($search) && trim($search) !== '') {
+            $params['search'] = trim($search);
         }
 
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', "%{$search}%")
-                  ->orWhereHas('customer', function ($qc) use ($search) {
-                      $qc->where('company_name', 'like', "%{$search}%");
-                  });
-            });
-        }
-
-        $invoices = $query->latest('fatturapa_sent_at')->paginate($perPage);
-
-        return view('fatturapa.list', compact('invoices', 'status'));
+        return redirect()->route('invoices.index', $params);
     }
 
     /**
      * Lista fatture non ancora inviate a FatturaPA (coda invio)
      */
-    public function toSend(Request $request): View
+    public function toSend(Request $request): RedirectResponse
     {
-        $perPage = (int) $request->get('per_page', 15);
         $search = $request->get('search', null);
-        $invoiceStatus = $request->get('invoice_status', null);
 
-        $query = Invoice::query()->whereNull('fatturapa_key')->with('customer');
-
-        if ($invoiceStatus) {
-            $query->where('status', $invoiceStatus);
+        $params = ['fatturapa' => 'to_send'];
+        if (is_string($search) && trim($search) !== '') {
+            $params['search'] = trim($search);
         }
 
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', "%{$search}%")
-                    ->orWhereHas('customer', function ($qc) use ($search) {
-                        $qc->where('company_name', 'like', "%{$search}%");
-                    });
-            });
-        }
-
-        $invoices = $query->latest('invoice_date')->paginate($perPage);
-
-        return view('fatturapa.to-send', compact('invoices', 'invoiceStatus', 'search'));
+        return redirect()->route('invoices.index', $params);
     }
 
     /**
      * Mostra le notifiche ricevute
      */
-    public function notifications(Request $request): View
+    public function notifications(Request $request): RedirectResponse
     {
-        $status = $request->get('status', null);
-        $type = $request->get('type', null);
+        $params = $request->only([
+            'status',
+            'search',
+            'category',
+            'per_page',
+            'per_page_other',
+        ]);
 
-        $query = FatturapaNotification::with('invoice');
+        $params = array_filter($params, fn ($v) => $v !== null && $v !== '');
 
-        if ($status) {
-            $query->where('status', $status);
-        }
-
-        if ($type) {
-            $query->byType($type);
-        }
-
-        $notifications = $query->latest('received_at')->paginate(20);
-
-        return view('fatturapa.notifications', compact('notifications', 'status', 'type'));
+        return redirect()->route('notifications.index', $params);
     }
 
     /**
      * Mostra il dettaglio di una notifica
      */
-    public function notificationDetail(FatturapaNotification $notification): View
+    public function notificationDetail(FatturapaNotification $notification): RedirectResponse
     {
-        return view('fatturapa.notification-detail', compact('notification'));
+        return redirect()->route('notifications.show', $notification);
+    }
+
+    public function markNotificationProcessed(FatturapaNotification $notification): RedirectResponse
+    {
+        $notification->markAsProcessed();
+
+        return redirect()
+            ->back()
+            ->with('success', 'Notifica marcata come processata');
+    }
+
+    public function downloadNotificationStoredFile(FatturapaNotification $notification)
+    {
+        $path = (string) ($notification->file_path ?? '');
+        if ($path === '' || !Storage::disk('local')->exists($path)) {
+            return redirect()
+                ->back()
+                ->with('error', 'File non disponibile (scaricalo prima dal Pool)');
+        }
+
+        $downloadName = $notification->file_name ?: basename($path);
+        $fullPath = Storage::disk('local')->path($path);
+
+        return response()->download($fullPath, $downloadName);
+    }
+
+    /**
+     * Scarica il file della notifica usando la URI del Pool e lo salva in storage.
+     */
+    public function fetchNotificationFileFromPool(FatturapaNotification $notification): RedirectResponse
+    {
+        $data = $notification->notification_data;
+        $uri = is_array($data) ? ($data['URI'] ?? null) : null;
+
+        if (!is_string($uri) || trim($uri) === '') {
+            return redirect()
+                ->back()
+                ->with('error', 'URI non presente nella notifica');
+        }
+
+        $fileName = $notification->file_name
+            ?: basename((string) (parse_url($uri, PHP_URL_PATH) ?: ''))
+            ?: ('pool_' . $notification->id);
+
+        $fileName = $this->sanitizePoolFileName($fileName);
+        $path = 'fatturapa/pool/' . $fileName;
+
+        try {
+            if (!Storage::disk('local')->exists($path)) {
+                $service = $this->service();
+                $content = $service->downloadFile($uri);
+
+                if (!is_string($content) || $content === '') {
+                    return redirect()
+                        ->back()
+                        ->with('error', 'Download fallito (file vuoto o non disponibile)');
+                }
+
+                Storage::disk('local')->put($path, $content);
+            }
+
+            $updates = ['file_path' => $path];
+            if (empty($notification->file_name)) {
+                $updates['file_name'] = $fileName;
+            }
+            $notification->update($updates);
+
+            return redirect()
+                ->back()
+                ->with('success', 'File scaricato e salvato: ' . $fileName);
+        } catch (\Throwable $e) {
+            Log::warning('Download file da Pool fallito', [
+                'notification_id' => $notification->id,
+                'fatturapa_notification_id' => $notification->fatturapa_notification_id,
+                'uri' => $this->sanitizeNotificationDataForView(['URI' => $uri])['URI'] ?? '***',
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore download: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Rimuove querystring/tokens da URL presenti nel payload (es. SAS in URI).
+     */
+    private function sanitizeNotificationDataForView(array $data): array
+    {
+        $sanitizeString = function (string $value): string {
+            if (!str_starts_with($value, 'http://') && !str_starts_with($value, 'https://')) {
+                return $value;
+            }
+
+            $parts = parse_url($value);
+            if (!is_array($parts)) {
+                return '***';
+            }
+
+            $scheme = $parts['scheme'] ?? 'https';
+            $host = $parts['host'] ?? '***';
+            $path = $parts['path'] ?? '';
+
+            return $scheme . '://' . $host . $path . (isset($parts['query']) ? '?***' : '');
+        };
+
+        $walk = function ($value) use (&$walk, $sanitizeString) {
+            if (is_array($value)) {
+                $out = [];
+                foreach ($value as $k => $v) {
+                    $out[$k] = $walk($v);
+                }
+                return $out;
+            }
+
+            if (is_string($value)) {
+                return $sanitizeString($value);
+            }
+
+            return $value;
+        };
+
+        return $walk($data);
+    }
+
+    private function sanitizePoolFileName(string $fileName): string
+    {
+        $fileName = trim($fileName);
+        $fileName = str_replace(['\\', '/'], '_', $fileName);
+        $fileName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $fileName) ?: 'file';
+
+        return ltrim($fileName, '.');
     }
 }

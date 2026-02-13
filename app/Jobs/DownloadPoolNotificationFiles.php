@@ -29,8 +29,11 @@ class DownloadPoolNotificationFiles implements ShouldQueue
         }
 
         if ($this->onlyPassive) {
-            // Passive rows are identifiable by the '-A-' marker in the RowKey-derived ID.
-            $query->where('fatturapa_notification_id', 'like', '%-A-%');
+            // Prefer Pool JSON direction (Direzione=Acquisto). Keep RowKey fallback for legacy rows.
+            $query->where(function ($q) {
+                $q->where('notification_data->Direzione', 'Acquisto')
+                    ->orWhere('fatturapa_notification_id', 'like', '%-A-%');
+            });
         }
 
         // Only rows with a URI and not yet downloaded.

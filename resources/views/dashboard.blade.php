@@ -312,7 +312,7 @@
                             <span class="badge text-bg-warning ms-2">{{ $stats['fatturapa_pending_notifications'] }}</span>
                         @endif
                     </span>
-                    <a href="{{ route('fatturapa.notifications') }}" class="btn btn-sm btn-outline-secondary">Apri</a>
+                    <a href="{{ route('notifications.index') }}" class="btn btn-sm btn-outline-secondary">Apri</a>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">

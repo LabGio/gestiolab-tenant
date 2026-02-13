@@ -138,7 +138,12 @@ class PollFatturapaNotifications implements ShouldQueue
         $notificationId = $rowKey
             ?? ($event['Id'] ?? $event['NotificationId'] ?? null);
 
-        $direction = $rowKey ? $this->extractDirectionFromRowKey($rowKey) : null;
+        // Prefer upstream direction field from Pool JSON (Direzione/Direction), fallback to RowKey.
+        $poolDirection = $event['Direzione'] ?? $event['Direction'] ?? null;
+        $direction = $this->normalizeDirection($poolDirection);
+        if (!$direction && $rowKey) {
+            $direction = $this->extractDirectionFromRowKey($rowKey);
+        }
 
         // For outgoing invoices, our DB stores fatturapa_key = UploadStart.Name (hash)
         $fatturapaName = $event['Name'] ?? null;
@@ -158,8 +163,8 @@ class PollFatturapaNotifications implements ShouldQueue
 
         $kind = $this->classifyRowKind($rowKey, $event);
 
-        // Try to keep upstream Type/Tipo if present, otherwise classify.
-        $type = $event['Type'] ?? $event['Tipo'] ?? null;
+        // Try to keep upstream Tipo/Type if present, otherwise classify.
+        $type = $event['Tipo'] ?? $event['Type'] ?? null;
         if (!$type) {
             $type = match ($direction) {
                 'V' => match ($kind) {
@@ -203,7 +208,7 @@ class PollFatturapaNotifications implements ShouldQueue
             'fatturapa_notification_id' => $notificationId,
             'status' => 'pending',
             'notification_data' => $event,
-            'description' => $event['Descrizione'] ?? $this->describeEvent($type, $status),
+            'description' => $this->describeEvent($type, $status),
             'file_name' => $this->extractFileNameFromRowKey($rowKey),
             'received_at' => $this->extractTimestamp($event) ?? now(),
         ]);
@@ -228,6 +233,28 @@ class PollFatturapaNotifications implements ShouldQueue
         ]);
 
         return ['direction' => $direction, 'kind' => $kind];
+    }
+
+    private function normalizeDirection(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $v = mb_strtolower(trim($value));
+        if ($v === '') {
+            return null;
+        }
+
+        // Pool JSON often uses business terms.
+        if (in_array($v, ['acquisto', 'ricezione', 'passivo', 'a'], true)) {
+            return 'A';
+        }
+        if (in_array($v, ['vendita', 'invio', 'attivo', 'v'], true)) {
+            return 'V';
+        }
+
+        return null;
     }
 
     /**
@@ -366,20 +393,89 @@ class PollFatturapaNotifications implements ShouldQueue
      */
     private function describeEvent(string $type, string $status): string
     {
-        return match ($type) {
-            'Trasmissione', 'Transmission' => 'Fattura trasmessa a FatturaPA',
-            'Ricevimento', 'Receipt' => 'Fattura accettata da FatturaPA',
-            'Consegna', 'Delivery' => 'Fattura notificata al cliente',
-            'Rifiuto', 'Reject' => 'Fattura rifiutata',
-            'Scarto', 'Discard' => 'Fattura scartata',
-            'active.receipt' => 'Notifica/ricevuta documento (attivo)',
-            'active.metadata' => 'Metadati documento (attivo)',
-            'active.document' => 'Documento trasmesso (attivo)',
-            'passive.receipt' => 'Notifica/ricevuta documento (passivo)',
-            'passive.metadata' => 'Metadati documento (passivo)',
-            'passive.document' => 'Documento ricevuto (passivo)',
-            default => 'Evento: ' . $type . ' - Stato: ' . $status,
-        };
+        $typeTrim = trim($type);
+        $typeLower = mb_strtolower($typeTrim);
+        $suffix = $status !== 'unknown' ? (' - Stato: ' . $status) : '';
+
+        // Synthetic categories produced by this job.
+        if (in_array($typeTrim, ['active.receipt', 'active.metadata', 'active.document'], true)) {
+            return match ($typeTrim) {
+                'active.receipt' => 'Notifica/ricevuta documento (attivo)',
+                'active.metadata' => 'Metadati documento (attivo)',
+                'active.document' => 'Documento trasmesso (attivo)',
+                default => 'Evento: ' . $typeTrim . $suffix,
+            };
+        }
+        if (in_array($typeTrim, ['passive.receipt', 'passive.metadata', 'passive.document'], true)) {
+            return match ($typeTrim) {
+                'passive.receipt' => 'Notifica/ricevuta documento (passivo)',
+                'passive.metadata' => 'Metadati documento (passivo)',
+                'passive.document' => 'Documento ricevuto (passivo)',
+                default => 'Evento: ' . $typeTrim . $suffix,
+            };
+        }
+
+        // Exact known values (Pool can use Italian/English labels).
+        if (in_array($typeTrim, ['Trasmissione', 'Transmission'], true)) {
+            return 'Fattura trasmessa a FatturaPA';
+        }
+        if (in_array($typeTrim, ['Ricevimento', 'Receipt'], true)) {
+            return 'Fattura accettata da FatturaPA';
+        }
+        if ($typeLower === 'ricezione') {
+            return 'Documento ricevuto (Ricezione)';
+        }
+        if (in_array($typeTrim, ['Consegna', 'Delivery'], true)) {
+            return 'Fattura consegnata al destinatario';
+        }
+        if (in_array($typeTrim, ['Rifiuto', 'Reject'], true)) {
+            return 'Fattura rifiutata';
+        }
+        if (in_array($typeTrim, ['Scarto', 'Discard'], true)) {
+            return 'Fattura scartata';
+        }
+        if (in_array($typeLower, ['metadati', 'metadati documento', 'metadati_doc', 'metadata'], true)
+            || $typeTrim === 'MetaDati') {
+            return 'Metadati documento';
+        }
+
+        // Heuristics for common real-world notification types (case-insensitive, partial match).
+        // Examples: RicevutaConsegna, NotificaScarto, NotificaMancataConsegna, NotificaEsito,
+        // DecorrenzaTermini, AttestazioneTrasmissioneFattura, etc.
+        if (str_contains($typeLower, 'metad')) {
+            return 'Metadati documento';
+        }
+        if (str_contains($typeLower, 'scarto')) {
+            return 'Fattura scartata';
+        }
+        if (str_contains($typeLower, 'rifiut')) {
+            return 'Fattura rifiutata';
+        }
+        if (str_contains($typeLower, 'accett')) {
+            return 'Fattura accettata da FatturaPA';
+        }
+        if (str_contains($typeLower, 'decorrenza')) {
+            return 'Decorrenza termini';
+        }
+        if (str_contains($typeLower, 'esito')) {
+            return 'Notifica esito committente';
+        }
+        if (str_contains($typeLower, 'mancata') || str_contains($typeLower, 'impossibilita')) {
+            if (str_contains($typeLower, 'consegna') || str_contains($typeLower, 'recapito')) {
+                return 'Mancata consegna al destinatario';
+            }
+        }
+        if (str_contains($typeLower, 'consegna')) {
+            return 'Fattura consegnata al destinatario';
+        }
+        if (str_contains($typeLower, 'ricezione') || str_contains($typeLower, 'ricev')) {
+            return 'Documento ricevuto (Ricezione)';
+        }
+        if (str_contains($typeLower, 'attestazione') || str_contains($typeLower, 'trasmissione')) {
+            return 'Attestazione trasmissione a FatturaPA';
+        }
+
+        return 'Evento: ' . ($typeTrim !== '' ? $typeTrim : $type) . $suffix;
     }
 
     private function extractDirectionFromRowKey(string $rowKey): ?string

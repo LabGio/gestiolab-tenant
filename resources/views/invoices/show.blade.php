@@ -75,7 +75,7 @@
         </tbody>
     </table>
 
-    <h3 class="mt-4">FatturaPA</h3>
+    <h3 class="mt-4" id="fatturapa">FatturaPA</h3>
     @php
         $fatturapaBadgeClass = function (?string $status): string {
             return match ($status) {
@@ -106,15 +106,18 @@
                     <div class="text-muted small">Gestione FatturaPA (ciclo attivo)</div>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
-                    <a href="{{ route('fatturapa.dashboard') }}" class="btn btn-sm btn-outline-secondary">
-                        <i class="bi bi-speedometer2 me-1"></i> Dashboard FatturaPA
+                    <a href="{{ route('notifications.index', ['invoice_id' => $invoice->id]) }}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-bell me-1"></i> Notifiche SDI
                     </a>
 
                     @if(!$invoice->isSentToFatturapa())
                         @if((bool) config('features.fatturapa_send'))
-                            <a href="{{ route('fatturapa.send-form', $invoice) }}" class="btn btn-sm btn-primary">
-                                <i class="bi bi-send me-1"></i> Invia a FatturaPA
-                            </a>
+                            <form method="POST" action="{{ route('fatturapa.send', $invoice) }}" onsubmit="return confirm('Inviare la fattura a FatturaPA?')">
+                                @csrf
+                                <button class="btn btn-sm btn-primary" type="submit">
+                                    <i class="bi bi-send me-1"></i> Invia a FatturaPA
+                                </button>
+                            </form>
                         @endif
                         <a href="{{ route('invoices.generate_xml', $invoice) }}" class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-file-earmark-code me-1"></i> Genera XML (preview)
@@ -188,8 +191,8 @@
                 <div class="col-12 col-lg-6">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div class="fw-semibold">Notifiche recenti</div>
-                        <a href="{{ route('fatturapa.show', $invoice) }}" class="btn btn-sm btn-outline-secondary">
-                            Vedi dettaglio completo
+                        <a href="{{ route('notifications.index', ['invoice_id' => $invoice->id]) }}" class="btn btn-sm btn-outline-secondary">
+                            Vedi tutte
                         </a>
                     </div>
 
@@ -214,7 +217,7 @@
                                             </td>
                                             <td>{{ $n->received_at?->format('d/m/Y H:i') ?? '-' }}</td>
                                             <td>
-                                                <a href="{{ route('fatturapa.notification-detail', $n) }}" class="btn btn-sm btn-outline-primary" title="Dettaglio notifica">
+                                                <a href="{{ route('notifications.show', $n) }}" class="btn btn-sm btn-outline-primary" title="Dettaglio notifica">
                                                     <i class="bi bi-eye"></i>
                                                 </a>
                                             </td>
