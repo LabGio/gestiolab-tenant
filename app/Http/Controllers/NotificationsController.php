@@ -67,32 +67,39 @@ class NotificationsController extends Controller
         $stats = [
             'purchase_receipts_pending' => FatturapaNotification::query()
                 ->where('status', 'pending')
+                ->whereNull('parent_notification_id')
                 ->where('notification_data->Direzione', 'Acquisto')
                 ->where('notification_data->Tipo', 'Ricezione')
                 ->count(),
             'sale_metadata_pending' => FatturapaNotification::query()
                 ->where('status', 'pending')
+                ->whereNull('parent_notification_id')
                 ->where('notification_data->Direzione', 'Vendita')
-                ->where('notification_data->Tipo', 'MetaDati')
+                ->where(function ($q) {
+                    $q->where('notification_data->Tipo', 'MetaDati')
+                        ->orWhere('notification_data->Tipo', 'Metadati');
+                })
                 ->count(),
             'other_pending' => FatturapaNotification::query()
                 ->where('status', 'pending')
-                ->where(function ($q) {
-                    $q->where('notification_data->Direzione', '!=', 'Acquisto')
-                        ->orWhereNull('notification_data->Direzione')
-                        ->orWhere('notification_data->Tipo', '!=', 'Ricezione')
-                        ->orWhereNull('notification_data->Tipo');
+                ->whereNull('parent_notification_id')
+                ->whereNot(function ($q) {
+                    $q->where('notification_data->Direzione', 'Acquisto')
+                        ->where('notification_data->Tipo', 'Ricezione');
                 })
-                ->where(function ($q) {
-                    $q->where('notification_data->Direzione', '!=', 'Vendita')
-                        ->orWhereNull('notification_data->Direzione')
-                        ->orWhere('notification_data->Tipo', '!=', 'MetaDati')
-                        ->orWhereNull('notification_data->Tipo');
+                ->whereNot(function ($q) {
+                    $q->where('notification_data->Direzione', 'Vendita')
+                        ->where(function ($t) {
+                            $t->where('notification_data->Tipo', 'MetaDati')
+                                ->orWhere('notification_data->Tipo', 'Metadati');
+                        });
                 })
                 ->count(),
         ];
 
-        $query = FatturapaNotification::query()->with(['invoice', 'receivedInvoice']);
+        $query = FatturapaNotification::query()
+            ->with(['invoice', 'receivedInvoice', 'purchaseMetadata'])
+            ->whereNull('parent_notification_id');
         $applyCommonFilters($query);
 
         $invoiceId = $request->get('invoice_id');
@@ -105,7 +112,10 @@ class NotificationsController extends Controller
                 ->where('notification_data->Tipo', 'Ricezione');
         } elseif ($category === 'metadati') {
             $query->where('notification_data->Direzione', 'Vendita')
-                ->where('notification_data->Tipo', 'MetaDati');
+                ->where(function ($q) {
+                    $q->where('notification_data->Tipo', 'MetaDati')
+                        ->orWhere('notification_data->Tipo', 'Metadati');
+                });
         }
 
         $notifications = $query->latest('received_at')->paginate($perPage);
@@ -122,7 +132,7 @@ class NotificationsController extends Controller
 
     public function show(FatturapaNotification $notification): View
     {
-        $notification->loadMissing(['invoice', 'receivedInvoice']);
+        $notification->loadMissing(['invoice', 'receivedInvoice', 'purchaseMetadata', 'parentNotification']);
 
         $safeData = [];
         if (is_array($notification->notification_data)) {
@@ -140,8 +150,12 @@ class NotificationsController extends Controller
 
     public function markProcessed(FatturapaNotification $notification): RedirectResponse
     {
-        $notification->loadMissing('invoice');
+        $notification->loadMissing(['invoice', 'purchaseMetadata']);
         $notification->markAsProcessed();
+
+        if ($notification->purchaseMetadata && ($notification->purchaseMetadata->status ?? null) === 'pending') {
+            $notification->purchaseMetadata->markAsProcessed();
+        }
 
         $this->applyInvoiceStatusFromNotification($notification);
 

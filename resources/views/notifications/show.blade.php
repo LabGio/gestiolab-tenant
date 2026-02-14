@@ -3,6 +3,14 @@
 @section('title', 'Dettaglio notifica')
 
 @section('content')
+@php
+    $meta = $notification->purchaseMetadata;
+    $parent = $notification->parentNotification;
+
+    $metaNomeFile = $meta ? (data_get($meta->notification_data, 'NomeFile') ?? data_get($meta->notification_data, 'nome_file') ?? $meta->file_name) : null;
+    $metaFormato = $meta ? (data_get($meta->notification_data, 'Formato') ?? data_get($meta->notification_data, 'formato')) : null;
+    $metaHash = $meta ? (data_get($meta->notification_data, 'Hash') ?? data_get($meta->notification_data, 'hash')) : null;
+@endphp
 <div class="container">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
         <div>
@@ -13,6 +21,14 @@
             </div>
             <h1 class="mb-0">Dettaglio notifica</h1>
             <div class="text-muted">{{ $notification->description ?: 'Notifica' }}</div>
+
+            @if($parent)
+                <div class="mt-1">
+                    <span class="badge bg-light text-dark border">Dettaglio MetaDati</span>
+                    <span class="text-muted small">collegato a</span>
+                    <a class="text-decoration-none" href="{{ route('notifications.show', $parent) }}">Ricezione</a>
+                </div>
+            @endif
         </div>
 
         <div class="d-flex gap-2 flex-wrap">
@@ -83,6 +99,38 @@
                         <div class="text-muted small">Tipo</div>
                         <div class="fw-semibold">{{ $tipo ?? ($notification->notification_type ?? '-') }}</div>
                     </div>
+
+                    @if($meta)
+                        <hr>
+                        <div class="mb-2">
+                            <div class="text-muted small">MetaDati collegati</div>
+                            <div class="fw-semibold">
+                                <span class="badge bg-light text-dark border">MetaDati</span>
+                                @if(!empty($metaNomeFile))
+                                    <span class="ms-1">{{ $metaNomeFile }}</span>
+                                @endif
+                                @if(!empty($metaFormato))
+                                    <span class="ms-2">{{ $metaFormato }}</span>
+                                @endif
+                                @if(!empty($metaHash))
+                                    <span class="ms-2">Hash: {{ \Illuminate\Support\Str::limit(preg_replace('/\s+/', '', (string) $metaHash), 24, '…') }}</span>
+                                @endif
+                                <a class="ms-2 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio MetaDati">
+                                    Dettaglio
+                                </a>
+                            </div>
+                        </div>
+                    @endif
+
+                    @if($parent)
+                        <hr>
+                        <div class="mb-2">
+                            <div class="text-muted small">Notifica principale</div>
+                            <div class="fw-semibold">
+                                <a class="text-decoration-none" href="{{ route('notifications.show', $parent) }}">Apri Ricezione collegata</a>
+                            </div>
+                        </div>
+                    @endif
                     <div class="mb-2">
                         <div class="text-muted small">Stato</div>
                         <div class="fw-semibold">{{ strtoupper($notification->status ?? '-') }}</div>

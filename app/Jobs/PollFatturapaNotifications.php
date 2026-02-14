@@ -215,6 +215,10 @@ class PollFatturapaNotifications implements ShouldQueue
 
         $notification->save();
 
+        // Passive (Acquisto) MetaDati rows are not essential on their own: link them to the
+        // corresponding Acquisto/Ricezione notification so UI can show them as details.
+        $this->linkPurchaseReceiptAndMetadata($notification);
+
         // Elabora l'evento
         $this->handleNotification($notification, $invoice, $receivedInvoice, $direction, $kind);
 
@@ -233,6 +237,145 @@ class PollFatturapaNotifications implements ShouldQueue
         ]);
 
         return ['direction' => $direction, 'kind' => $kind];
+    }
+
+    private function linkPurchaseReceiptAndMetadata(FatturapaNotification $notification): void
+    {
+        $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+
+        $dir = (string) ($data['Direzione'] ?? $data['Direction'] ?? '');
+        $tipo = (string) ($data['Tipo'] ?? $data['Type'] ?? '');
+
+        $isPurchase = mb_strtolower(trim($dir)) === 'acquisto';
+        if (!$isPurchase) {
+            return;
+        }
+
+        $tipoLower = mb_strtolower(trim($tipo));
+        $isReceipt = $tipoLower === 'ricezione';
+        $isMetadata = $tipoLower === 'metadati' || $tipo === 'MetaDati';
+
+        if (!$isReceipt && !$isMetadata) {
+            return;
+        }
+
+        [$sdi, $nomeFile] = $this->purchaseKeysFromPoolData($data, $notification);
+
+        if (!$sdi && !$nomeFile) {
+            return;
+        }
+
+        if ($isMetadata) {
+            if (!empty($notification->parent_notification_id)) {
+                return;
+            }
+
+            $receipt = $this->findPurchaseReceiptNotification($sdi, $nomeFile);
+            if (!$receipt) {
+                return;
+            }
+
+            $notification->update(['parent_notification_id' => $receipt->id]);
+
+            // MetaDati are a detail row: once linked, mark processed to avoid pending noise.
+            if (($notification->status ?? null) === 'pending') {
+                $notification->markAsProcessed();
+            }
+            return;
+        }
+
+        // If we just stored a Ricezione, attach any prior MetaDati rows.
+        if ($isReceipt) {
+            $metas = $this->findPurchaseMetadataNotifications($sdi, $nomeFile);
+            foreach ($metas as $meta) {
+                if (empty($meta->parent_notification_id)) {
+                    $meta->update(['parent_notification_id' => $notification->id]);
+                }
+                if (($meta->status ?? null) === 'pending') {
+                    $meta->markAsProcessed();
+                }
+            }
+        }
+    }
+
+    /**
+     * @return array{0:?string,1:?string} [IdentificativoSdI, NomeFile]
+     */
+    private function purchaseKeysFromPoolData(array $data, FatturapaNotification $notification): array
+    {
+        $sdi = $data['IdentificativoSdI']
+            ?? $data['IdentificativoSDI']
+            ?? $data['identificativo_sdi']
+            ?? null;
+
+        $nomeFile = $data['NomeFile']
+            ?? $data['nome_file']
+            ?? $notification->file_name
+            ?? null;
+
+        $sdi = is_string($sdi) ? trim($sdi) : null;
+        $nomeFile = is_string($nomeFile) ? trim($nomeFile) : null;
+
+        if ($sdi === '') {
+            $sdi = null;
+        }
+        if ($nomeFile === '') {
+            $nomeFile = null;
+        }
+
+        return [$sdi, $nomeFile];
+    }
+
+    private function findPurchaseReceiptNotification(?string $sdi, ?string $nomeFile): ?FatturapaNotification
+    {
+        $q = FatturapaNotification::query()
+            ->whereNull('parent_notification_id')
+            ->where('notification_data->Direzione', 'Acquisto')
+            ->where('notification_data->Tipo', 'Ricezione');
+
+        if ($sdi) {
+            $q->where(function ($w) use ($sdi) {
+                $w->where('notification_data->IdentificativoSdI', $sdi)
+                    ->orWhere('notification_data->IdentificativoSDI', $sdi);
+            });
+        } elseif ($nomeFile) {
+            $q->where(function ($w) use ($nomeFile) {
+                $w->where('notification_data->NomeFile', $nomeFile)
+                    ->orWhere('file_name', $nomeFile);
+            });
+        }
+
+        return $q->latest('received_at')->first();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, FatturapaNotification>
+     */
+    private function findPurchaseMetadataNotifications(?string $sdi, ?string $nomeFile)
+    {
+        $q = FatturapaNotification::query()
+            ->whereNull('parent_notification_id')
+            ->where('notification_data->Direzione', 'Acquisto')
+            ->where(function ($w) {
+                $w->where('notification_data->Tipo', 'MetaDati')
+                    ->orWhere('notification_data->Tipo', 'Metadati')
+                    ->orWhere('notification_type', 'Metadati')
+                    ->orWhere('fatturapa_notification_id', 'like', '%_MT_%');
+            });
+
+        if ($sdi) {
+            $q->where(function ($w) use ($sdi) {
+                $w->where('notification_data->IdentificativoSdI', $sdi)
+                    ->orWhere('notification_data->IdentificativoSDI', $sdi);
+            });
+        } elseif ($nomeFile) {
+            $q->where(function ($w) use ($nomeFile) {
+                $w->where('notification_data->NomeFile', $nomeFile)
+                    ->orWhere('file_name', $nomeFile);
+            });
+        }
+
+        return $q->get();
     }
 
     private function normalizeDirection(mixed $value): ?string

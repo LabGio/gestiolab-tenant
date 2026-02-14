@@ -16,6 +16,19 @@
 
         <h1 class="mb-0"><i class="bi bi-bell me-2"></i>Notifiche</h1>
         <div class="d-flex gap-2 flex-wrap">
+             <form method="POST" action="{{ route('passive-invoices.download-notifications') }}">
+                @csrf
+                <button type="submit" class="btn btn-primary" onclick="return confirm('Eseguire polling e scaricare tutte le notifiche dal Pool FatturaPA?')">
+                    <i class="bi bi-bell"></i> Scarica notifiche (Pool)
+                </button>
+            </form>
+
+            <form method="POST" action="{{ route('passive-invoices.download-notification-files') }}">
+                @csrf
+                <button type="submit" class="btn btn-outline-info" onclick="return confirm('Scaricare i file collegati alle notifiche passive usando la URI del Pool? (max 10)')">
+                    <i class="bi bi-file-earmark-arrow-down"></i> Scarica file (Pool URI)
+                </button>
+            </form>
             <a href="{{ route('invoices.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-receipt me-1"></i> Fatture
             </a>
@@ -72,8 +85,7 @@
 
     <div class="card">
         <div class="card-body">
-            <h5 class="card-title mb-1">Elenco notifiche</h5>
-            <div class="text-muted small mb-3">Tutte le notifiche (senza gruppi), ordinate per data decrescente.</div>
+
 
             @if(($notifications ?? collect())->count())
                 <div class="table-responsive">
@@ -96,6 +108,14 @@
                                     $dir = data_get($n->notification_data, 'Direzione') ?? data_get($n->notification_data, 'Direction') ?? '-';
                                     $tipo = data_get($n->notification_data, 'Tipo') ?? data_get($n->notification_data, 'Type') ?? ($n->notification_type ?? '-');
 
+                                    $meta = $n->purchaseMetadata;
+                                    $isPurchaseReceipt = ((string) $dir === 'Acquisto' && (string) $tipo === 'Ricezione');
+                                    $tipoLabel = ($isPurchaseReceipt && $meta) ? 'Ricezione + MetaDati' : $tipo;
+
+                                    $metaNomeFile = $meta ? (data_get($meta->notification_data, 'NomeFile') ?? data_get($meta->notification_data, 'nome_file') ?? $meta->file_name) : null;
+                                    $metaFormato = $meta ? (data_get($meta->notification_data, 'Formato') ?? data_get($meta->notification_data, 'formato')) : null;
+                                    $metaHash = $meta ? (data_get($meta->notification_data, 'Hash') ?? data_get($meta->notification_data, 'hash')) : null;
+
                                     $hasFilePath = !empty($n->file_path);
                                     $uri = data_get($n->notification_data, 'URI');
                                     $hasUri = is_string($uri) && trim($uri) !== '';
@@ -108,9 +128,27 @@
                                         @if(!empty($n->file_name))
                                             <div class="text-muted small">File: {{ $n->file_name }}</div>
                                         @endif
+
+                                        @if($isPurchaseReceipt && $meta)
+                                            <div class="text-muted small mt-1">
+                                                <span class="badge bg-light text-dark border">MetaDati</span>
+                                                @if(!empty($metaNomeFile))
+                                                    <span class="ms-1">{{ $metaNomeFile }}</span>
+                                                @endif
+                                                @if(!empty($metaFormato))
+                                                    <span class="ms-2">{{ $metaFormato }}</span>
+                                                @endif
+                                                @if(!empty($metaHash))
+                                                    <span class="ms-2">Hash: {{ \Illuminate\Support\Str::limit(preg_replace('/\s+/', '', (string) $metaHash), 18, '…') }}</span>
+                                                @endif
+                                                <a class="ms-2 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio MetaDati">
+                                                    Dettaglio
+                                                </a>
+                                            </div>
+                                        @endif
                                     </td>
                                     <td>{{ $dir }}</td>
-                                    <td>{{ $tipo }}</td>
+                                    <td>{{ $tipoLabel }}</td>
                                     <td>
                                         <span class="badge {{ $n->status === 'pending' ? 'bg-warning text-dark' : ($n->status === 'processed' ? 'bg-success' : 'bg-danger') }}">
                                             {{ strtoupper($n->status) }}

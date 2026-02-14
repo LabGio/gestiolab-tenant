@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 use App\Models\ReceivedInvoice;
 
@@ -17,6 +19,7 @@ class FatturapaNotification extends Model
     protected $fillable = [
         'invoice_id',
         'received_invoice_id',
+        'parent_notification_id',
         'notification_type',
         'fatturapa_notification_id',
         'status',
@@ -50,6 +53,37 @@ class FatturapaNotification extends Model
     public function receivedInvoice(): BelongsTo
     {
         return $this->belongsTo(ReceivedInvoice::class);
+    }
+
+    /**
+     * Notifica "padre" (es. Acquisto/Ricezione) a cui questa notifica è collegata come dettaglio.
+     */
+    public function parentNotification(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_notification_id');
+    }
+
+    /**
+     * Notifiche di dettaglio collegate (es. Acquisto/MetaDati).
+     */
+    public function detailNotifications(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_notification_id');
+    }
+
+    /**
+     * Shortcut: MetaDati collegati alla notifica Acquisto/Ricezione.
+     */
+    public function purchaseMetadata(): HasOne
+    {
+        return $this->hasOne(self::class, 'parent_notification_id')
+            ->where(function ($q) {
+                // Pool can emit both MetaDati and Metadati labels; also fallback to type/RowKey patterns.
+                $q->where('notification_data->Tipo', 'MetaDati')
+                    ->orWhere('notification_data->Tipo', 'Metadati')
+                    ->orWhere('notification_type', 'Metadati')
+                    ->orWhere('fatturapa_notification_id', 'like', '%_MT_%');
+            });
     }
 
     /**
