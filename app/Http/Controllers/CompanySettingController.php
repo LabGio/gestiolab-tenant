@@ -51,7 +51,7 @@ class CompanySettingController extends Controller
      */
     public function update(Request $request)
     {
-        $validated = $request->validate([
+        $rules = [
             'company_name' => 'required|string|max:255',
             'vat_number' => 'nullable|string|max:255',
             'tax_code' => 'nullable|string|max:255',
@@ -76,7 +76,13 @@ class CompanySettingController extends Controller
             'payment_terms' => 'nullable|string',
             'notes' => 'nullable|string',
             'logo' => 'nullable|image|max:2048',
-        ]);
+        ];
+
+        if (config('features.accounting')) {
+            $rules['regime_contabile'] = 'nullable|string|in:semplificata,ordinaria';
+        }
+
+        $validated = $request->validate($rules);
 
         // Handle logo upload
         if ($request->hasFile('logo')) {

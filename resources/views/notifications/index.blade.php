@@ -98,7 +98,7 @@
                                 <th style="width: 110px;">Stato</th>
                                 <th style="width: 170px;">Ricevuta</th>
                                 <th style="width: 90px;">File</th>
-                                <th style="width: 180px;">Fattura</th>
+                                <th style="width: 220px;">Documento</th>
                                 <th style="width: 1%; white-space: nowrap;">Azioni</th>
                             </tr>
                         </thead>
@@ -179,7 +179,15 @@
                                                 </a>
                                             </div>
                                         @endif
-                                        @if(!$n->receivedInvoice && !$n->invoice)
+                                        @if($n->creditNote)
+                                            <div class="mt-1">
+                                                <span class="badge bg-primary">NC</span>
+                                                <a href="{{ route('credit-notes.show', $n->creditNote) }}#fatturapa" class="text-decoration-none ms-1">
+                                                    {{ $n->creditNote->credit_note_number ?: ('#' . $n->creditNote->id) }}
+                                                </a>
+                                            </div>
+                                        @endif
+                                        @if(!$n->receivedInvoice && !$n->invoice && !$n->creditNote)
                                             -
                                         @endif
                                     </td>

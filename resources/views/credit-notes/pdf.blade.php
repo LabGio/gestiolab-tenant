@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Nota di Credito PDF</title>
+    <style>
+        @page { margin: 135px 25px 125px 25px; }
+
+        body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; font-size: 12px; color: #333; }
+        .header { text-align: left; margin-bottom: 8px; }
+        .company { font-size: 16px; font-weight: 700; }
+        .meta { margin-bottom: 10px; }
+        .logo { margin-bottom: 10px; }
+        .logo img { max-height: 60px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; table-layout: fixed; }
+        th, td { border: 1px solid #ddd; padding: 6px; text-align: left; vertical-align: top; }
+        th { background: #f5f5f5; }
+        .right { text-align: right; }
+
+        .header-layout { width: 100%; border-collapse: collapse; margin: 0 0 8px 0; table-layout: fixed; }
+        .header-layout td { border: none; padding: 0; vertical-align: top; }
+        .doc-meta { text-align: right; }
+        .doc-meta .title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+        .doc-meta .row { margin-top: 2px; }
+
+        .boxes { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
+        .boxes td { border: none; padding: 0; vertical-align: top; }
+        .box { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
+        .box th, .box td { border: 1px solid #ddd; padding: 6px; vertical-align: top; }
+        .box th { background: #f5f5f5; font-weight: 700; }
+        .muted { font-size: 10px; color: #555; }
+
+        .product-name { font-weight: 700; }
+        .product-meta { font-size: 10px; color: #555; margin-top: 2px; }
+        .product-desc { font-size: 10px; color: #555; margin-top: 3px; word-wrap: break-word; }
+
+        thead { display: table-header-group; }
+        tr { page-break-inside: avoid; }
+
+        .page-header { position: fixed; top: -115px; left: 0; right: 0; }
+        .page-footer { position: fixed; bottom: -90px; left: 0; right: 0; }
+
+        .footer-line { border-top: 1px solid #ddd; margin-top: 6px; padding-top: 6px; }
+        .footer-totals { width: 100%; border-collapse: collapse; margin: 0; }
+        .footer-totals td { border: none; padding: 1px 0; }
+        .footer-totals .label { text-align: right; padding-right: 10px; font-weight: 700; }
+        .footer-totals .value { text-align: right; white-space: nowrap; }
+    </style>
+</head>
+<body>
+    @php
+        $company = $companyData ?? [];
+        $logoSrc = null;
+        if (!empty($company['logo_path'])) {
+            $p = $company['logo_path'];
+            if (preg_match('/^https?:\/\//', $p)) {
+                $logoSrc = $p;
+            } else {
+                $rel = ltrim($p, '/');
+                if (strpos($rel, 'storage/') === 0) {
+                    $logoSrc = public_path($rel);
+                } else {
+                    $logoSrc = public_path('storage/' . $rel);
+                }
+            }
+        }
+
+        $totalWithVat = $creditNote->items->sum(function($it){
+            return ($it->subtotal ?? 0) * (1 + (($it->vat_rate ?? 22.00) / 100));
+        });
+        $totalVat = $creditNote->items->sum(function($it){
+            return ($it->subtotal ?? 0) * (($it->vat_rate ?? 22.00) / 100);
+        });
+
+        $cust = $creditNote->customer ?? null;
+        $custAddr = null;
+        if ($cust) {
+            $addrs = $cust->relationLoaded('addresses') ? $cust->addresses : $cust->addresses()->get();
+            $custAddr = $addrs->first(fn($a) => (bool) $a->is_default && $a->address_type === 'BILLING')
+                ?? $addrs->first(fn($a) => (bool) $a->is_default)
+                ?? $addrs->firstWhere('address_type', 'BILLING')
+                ?? $addrs->firstWhere('address_type', 'LEGAL')
+                ?? $addrs->first();
+        }
+
+        $custStreet = $custAddr ? trim(($custAddr->street ?? '') . (empty($custAddr->street_number) ? '' : ' ' . $custAddr->street_number)) : null;
+        $custCity = $custAddr ? trim(($custAddr->zip_code ?? '') . ' ' . ($custAddr->city ?? '')) : null;
+        if ($custAddr && !empty($custAddr->province)) {
+            $custCity = trim(($custCity ?? '') . ' (' . strtoupper((string) $custAddr->province) . ')');
+        }
+        $custLine = $custAddr ? implode(' — ', array_values(array_filter([
+            $custStreet,
+            $custAddr->additional_info ? (string) $custAddr->additional_info : null,
+            $custCity,
+        ], fn($v) => $v !== null && trim((string)$v) !== ''))) : null;
+
+        $custTax = [];
+        if (!empty($cust?->vat_number)) { $custTax[] = 'P.IVA ' . $cust->vat_number; }
+        if (!empty($cust?->tax_code)) { $custTax[] = 'C.F. ' . $cust->tax_code; }
+        $custTaxLine = implode(' — ', $custTax);
+
+        $inv = $creditNote->invoice ?? null;
+        $invLabel = $inv ? ($inv->invoice_number ?: ('#' . $inv->id)) : null;
+    @endphp
+
+    <div class="page-header">
+        <table class="header-layout">
+            <tr>
+                <td style="width: 62%;">
+                    <div class="header">
+                        @if($logoSrc)
+                            <div class="logo">
+                                <img src="{{ $logoSrc }}" alt="Logo Azienda">
+                            </div>
+                        @endif
+                        <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
+                        <div>
+                            @if(!empty($company['address']) || !empty($company['tax_info']))
+                                {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
+                            @else
+                                Via Esempio 1 — CAP Città — P.IVA 0000000000
+                            @endif
+                        </div>
+                        @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
+                        <div>
+                            @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
+                            @if(!empty($company['rea_info']) && (!empty($company['phone']) || !empty($company['email']) || !empty($company['website']))) — @endif
+                            @if(!empty($company['phone']))Tel: {{ $company['phone'] }}@endif
+                            @if(!empty($company['phone']) && (!empty($company['email']) || !empty($company['website']))) — @endif
+                            @if(!empty($company['email'])){{ $company['email'] }}@endif
+                            @if(!empty($company['email']) && !empty($company['website'])) — @endif
+                            @if(!empty($company['website'])){{ $company['website'] }}@endif
+                        </div>
+                        @endif
+                    </div>
+                </td>
+                <td style="width: 38%;" class="doc-meta">
+                    <div class="title">Nota di Credito</div>
+                    <div class="row"><strong>Numero:</strong> {{ $creditNote->credit_note_number ?? $creditNote->id }}</div>
+                    <div class="row"><strong>Data:</strong> {{ $creditNote->credit_note_date ? $creditNote->credit_note_date->format('d/m/Y') : '' }}</div>
+                    @if(!empty($invLabel))
+                        <div class="row"><strong>Da fattura:</strong> {{ $invLabel }}</div>
+                    @endif
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="meta">
+        <table class="boxes">
+            <tr>
+                <td style="width: 100%;">
+                    <table class="box">
+                        <tr>
+                            <th>Dati cliente</th>
+                        </tr>
+                        <tr>
+                            <td>
+                                <div><strong>{{ $cust?->company_name ?: '-' }}</strong></div>
+                                @if(!empty($custTaxLine))
+                                    <div class="muted">{{ $custTaxLine }}</div>
+                                @endif
+                                <div style="margin-top:4px;">{{ $custLine ?: '-' }}</div>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="page-footer">
+        <div class="footer-line">
+            <table class="footer-totals">
+                <tr>
+                    <td class="label" style="width: 80%;">Totale</td>
+                    <td class="value" style="width: 20%;">€ {{ number_format($creditNote->total, 2, ',', '.') }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Totale IVA</td>
+                    <td class="value">€ {{ number_format($totalVat, 2, ',', '.') }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Totale con IVA</td>
+                    <td class="value">€ {{ number_format($totalWithVat, 2, ',', '.') }}</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 42%;">Prodotto</th>
+                <th style="width: 8%;">Qtà</th>
+                <th style="width: 12%;">Prezzo</th>
+                <th style="width: 12%;">Subtotale</th>
+                <th style="width: 12%;">IVA (%)</th>
+                <th style="width: 14%;">Subtotale (con IVA)</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($creditNote->items as $item)
+            <tr>
+                @php
+                    $productName = $item->nameproduct ?: optional($item->product)->name;
+                    $barcode = $item->barcode ?: optional($item->product)->barcode;
+                    $description = $item->description ?: optional($item->product)->description;
+                @endphp
+                <td>
+                    <div class="product-name">{{ $productName ?: '-' }}</div>
+                    @if(!empty($barcode))
+                        <div class="product-meta">Barcode: {{ $barcode }}</div>
+                    @endif
+                    @if(!empty($description))
+                        <div class="product-desc">{!! nl2br(e($description)) !!}</div>
+                    @endif
+                </td>
+                <td class="right">{{ $item->quantity }}</td>
+                <td class="right">€ {{ number_format($item->price, 2, ',', '.') }}</td>
+                <td class="right">€ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
+                <td class="right">{{ number_format($item->vat_rate ?? 22.00, 2, ',', '.') }}%</td>
+                <td class="right">€ {{ number_format( ($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2, ',', '.') }}</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+</body>
+</html>

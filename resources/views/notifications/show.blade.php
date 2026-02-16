@@ -78,6 +78,11 @@
                     <i class="bi bi-eye me-1"></i> Apri fattura
                 </a>
             @endif
+            @if($notification->creditNote)
+                <a href="{{ route('credit-notes.show', $notification->creditNote) }}#fatturapa" class="btn btn-outline-primary">
+                    <i class="bi bi-eye me-1"></i> Apri nota di credito
+                </a>
+            @endif
             <a href="{{ route('notifications.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-arrow-left me-1"></i> Torna alle notifiche
             </a>
@@ -149,6 +154,18 @@
                         <div class="mb-0">
                             <div class="text-muted small">Fattura</div>
                             <div class="fw-semibold">{{ $notification->invoice->invoice_number }}</div>
+                        </div>
+                    @endif
+
+                    @if($notification->creditNote)
+                        <hr>
+                        <div class="mb-0">
+                            <div class="text-muted small">Nota di credito</div>
+                            <div class="fw-semibold">
+                                <a class="text-decoration-none" href="{{ route('credit-notes.show', $notification->creditNote) }}#fatturapa">
+                                    {{ $notification->creditNote->credit_note_number ?: ('#' . $notification->creditNote->id) }}
+                                </a>
+                            </div>
                         </div>
                     @endif
 

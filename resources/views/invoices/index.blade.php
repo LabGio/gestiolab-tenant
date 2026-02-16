@@ -180,6 +180,11 @@
                                 </a>
                             </li>
                             <li>
+                                <a class="dropdown-item" href="{{ route('invoices.credit-notes.create', $invoice) }}">
+                                    <i class="bi bi-arrow-return-left"></i> Crea Nota di Credito
+                                </a>
+                            </li>
+                            <li>
                                 <a class="dropdown-item action-item action-xml" href="{{ route('invoices.generate_xml', $invoice) }}">
                                     <i class="bi bi-file-earmark-code"></i> Genera XML (Fattura Elettronica)
                                 </a>

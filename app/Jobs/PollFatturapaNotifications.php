@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\FatturapaNotification;
 use App\Models\Invoice;
+use App\Models\CreditNote;
 use App\Models\ReceivedInvoice;
 use App\Services\FatturapaService;
 use App\Jobs\DownloadReceivedInvoices;
@@ -189,6 +190,12 @@ class PollFatturapaNotifications implements ShouldQueue
             $invoice = Invoice::where('fatturapa_key', $fatturapaName)->first();
         }
 
+        // Trova la nota di credito associata (stessa logica della fattura)
+        $creditNote = null;
+        if (!$invoice && !empty($fatturapaName)) {
+            $creditNote = CreditNote::where('fatturapa_key', $fatturapaName)->first();
+        }
+
         // Passive: try to link to a received invoice
         $receivedInvoice = null;
         if ($direction === 'A') {
@@ -203,6 +210,7 @@ class PollFatturapaNotifications implements ShouldQueue
         // Crea la notifica
         $notification = new FatturapaNotification([
             'invoice_id' => $invoice?->id,
+            'credit_note_id' => $creditNote?->id,
             'received_invoice_id' => $receivedInvoice?->id,
             'notification_type' => $type,
             'fatturapa_notification_id' => $notificationId,
@@ -233,6 +241,7 @@ class PollFatturapaNotifications implements ShouldQueue
             'notification_id' => $notificationId,
             'type' => $type,
             'invoice_id' => $invoice?->id,
+            'credit_note_id' => $creditNote?->id,
             'received_invoice_id' => $receivedInvoice?->id,
         ]);
 

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 use App\Models\ReceivedInvoice;
+use App\Models\CreditNote;
 
 class FatturapaNotification extends Model
 {
@@ -18,6 +19,7 @@ class FatturapaNotification extends Model
 
     protected $fillable = [
         'invoice_id',
+        'credit_note_id',
         'received_invoice_id',
         'parent_notification_id',
         'notification_type',
@@ -45,6 +47,14 @@ class FatturapaNotification extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * Relazione con CreditNote (ciclo attivo)
+     */
+    public function creditNote(): BelongsTo
+    {
+        return $this->belongsTo(CreditNote::class);
     }
 
     /**

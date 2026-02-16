@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\FatturapaNotification;
+use App\Models\CreditNote;
 use App\Services\FatturapaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -98,13 +99,18 @@ class NotificationsController extends Controller
         ];
 
         $query = FatturapaNotification::query()
-            ->with(['invoice', 'receivedInvoice', 'purchaseMetadata'])
+            ->with(['invoice', 'creditNote', 'receivedInvoice', 'purchaseMetadata'])
             ->whereNull('parent_notification_id');
         $applyCommonFilters($query);
 
         $invoiceId = $request->get('invoice_id');
         if (is_numeric($invoiceId)) {
             $query->where('invoice_id', (int) $invoiceId);
+        }
+
+        $creditNoteId = $request->get('credit_note_id');
+        if (is_numeric($creditNoteId)) {
+            $query->where('credit_note_id', (int) $creditNoteId);
         }
 
         if ($category === 'ricezione') {
@@ -167,7 +173,8 @@ class NotificationsController extends Controller
     private function applyInvoiceStatusFromNotification(FatturapaNotification $notification): void
     {
         $invoice = $notification->invoice;
-        if (!$invoice) {
+        $creditNote = $notification->creditNote;
+        if (!$invoice && !$creditNote) {
             return;
         }
 
@@ -179,7 +186,7 @@ class NotificationsController extends Controller
         // We only promote invoice status for the cases the UI cares about (delivery / rejection),
         // avoiding accidental downgrades.
         if ($rowKey !== '' && str_contains($rowKey, '_RC_')) {
-            $invoice->update([
+            ($invoice ?: $creditNote)->update([
                 'fatturapa_status' => 'notified',
                 'fatturapa_notified_at' => $notification->received_at ?? now(),
             ]);
@@ -187,9 +194,10 @@ class NotificationsController extends Controller
         }
 
         if ($descrLower !== '' && (str_contains($descrLower, 'scarto') || str_contains($descrLower, 'rifiut'))) {
-            $invoice->update([
+            $doc = $invoice ?: $creditNote;
+            $doc->update([
                 'fatturapa_status' => 'rejected',
-                'fatturapa_error_message' => $descr !== '' ? $descr : ($invoice->fatturapa_error_message ?? 'La fattura è stata rifiutata'),
+                'fatturapa_error_message' => $descr !== '' ? $descr : ($doc->fatturapa_error_message ?? 'Documento rifiutato'),
             ]);
         }
     }

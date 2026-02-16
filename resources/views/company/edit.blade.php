@@ -106,6 +106,23 @@
                             @enderror
                         </div>
                     </div>
+                    @if(config('features.accounting'))
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="regime_contabile" class="form-label">Regime Contabile</label>
+                                <select class="form-select @error('regime_contabile') is-invalid @enderror"
+                                        id="regime_contabile" name="regime_contabile">
+                                    <option value="">Default (da configurazione)</option>
+                                    <option value="semplificata" {{ old('regime_contabile', $company->regime_contabile) == 'semplificata' ? 'selected' : '' }}>Semplificata (cassa)</option>
+                                    <option value="ordinaria" {{ old('regime_contabile', $company->regime_contabile) == 'ordinaria' ? 'selected' : '' }}>Ordinaria (competenza + partita doppia)</option>
+                                </select>
+                                <small class="text-muted">La prima nota è comune. La partita doppia viene generata automaticamente solo in ordinaria.</small>
+                                @error('regime_contabile')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>

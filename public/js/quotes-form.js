@@ -8,6 +8,10 @@
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const quoteSeqs = DATA.quoteSeqs || {};
 
+    // Allow reusing this form script for other document types.
+    // Defaults to quotes (QUOyyyy-xxxxxx).
+    const NUMBER_PREFIX = (DATA.numberPrefix || 'QUO').toString();
+
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
     // and moving focus there (instead of allowing duplicates).
     const MERGE_DUPLICATE_PRODUCTS = true;
@@ -202,12 +206,12 @@
 
         if (missing.length > 0) {
             const vals = [];
-            missing.forEach(n => vals.push(`QUO${year}-${String(n).padStart(6, '0')}`));
+            missing.forEach(n => vals.push(`${NUMBER_PREFIX}${year}-${String(n).padStart(6, '0')}`));
             const newSeq = maxSeq + 1;
-            const newVal = `QUO${year}-${String(newSeq).padStart(6, '0')}`;
+            const newVal = `${NUMBER_PREFIX}${year}-${String(newSeq).padStart(6, '0')}`;
             vals.push(newVal);
 
-            if (currentQuoteNumber && currentQuoteNumber.startsWith(`QUO${year}-`) && !vals.includes(currentQuoteNumber)) {
+            if (currentQuoteNumber && currentQuoteNumber.startsWith(`${NUMBER_PREFIX}${year}-`) && !vals.includes(currentQuoteNumber)) {
                 vals.push(currentQuoteNumber);
             }
 
@@ -225,7 +229,7 @@
                 selectEl.appendChild(opt);
             });
 
-            if (currentQuoteNumber && currentQuoteNumber.startsWith(`QUO${year}-`)) {
+            if (currentQuoteNumber && currentQuoteNumber.startsWith(`${NUMBER_PREFIX}${year}-`)) {
                 selectEl.value = currentQuoteNumber;
             } else {
                 selectEl.value = newVal;
@@ -237,8 +241,8 @@
             selectEl.disabled = false;
         } else {
             const seq = maxSeq + 1;
-            const predicted = `QUO${year}-${String(seq).padStart(6, '0')}`;
-            if (currentQuoteNumber && currentQuoteNumber.startsWith(`QUO${year}-`)) {
+            const predicted = `${NUMBER_PREFIX}${year}-${String(seq).padStart(6, '0')}`;
+            if (currentQuoteNumber && currentQuoteNumber.startsWith(`${NUMBER_PREFIX}${year}-`)) {
                 selectEl.innerHTML = '';
                 const curOpt = document.createElement('option');
                 curOpt.value = currentQuoteNumber;
@@ -384,15 +388,37 @@
 
     function updateTotal() {
         const subtotals = document.querySelectorAll('input[name$="[subtotal]"]');
-        const subtotalsWithVat = document.querySelectorAll('input[name$="[subtotal_with_vat]"]');
         let total = 0;
         let totalWithVat = 0;
         subtotals.forEach(sub => {
             total += parseFloat(sub.value) || 0;
         });
-        subtotalsWithVat.forEach(sub => {
-            totalWithVat += parseFloat(sub.value) || 0;
-        });
+
+        // Prefer explicit subtotal_with_vat if present, otherwise compute from subtotal + vat_rate.
+        const bottomRows = document.querySelectorAll('tr.quote-item-row-bottom');
+        if (bottomRows.length) {
+            bottomRows.forEach(row => {
+                const baseInput = row.querySelector('input[name*="[subtotal]"]');
+                const vatInput = row.querySelector('input[name*="[vat_rate]"]');
+                const withVatInput = row.querySelector('input[name*="[subtotal_with_vat]"]');
+
+                const explicit = withVatInput && withVatInput.value !== '' ? (parseFloat(withVatInput.value) || 0) : null;
+                if (explicit !== null) {
+                    totalWithVat += explicit;
+                    return;
+                }
+
+                const base = baseInput ? (parseFloat(baseInput.value) || 0) : 0;
+                const vat = vatInput ? (parseFloat(vatInput.value) || 0) : 0;
+                totalWithVat += base * (1 + (vat / 100));
+            });
+        } else {
+            // Fallback (should be rare): if there are subtotal_with_vat inputs somewhere, sum them.
+            const subtotalsWithVat = document.querySelectorAll('input[name$="[subtotal_with_vat]"]');
+            subtotalsWithVat.forEach(sub => {
+                totalWithVat += parseFloat(sub.value) || 0;
+            });
+        }
 
         const totalEl = document.getElementById('total');
         if (totalEl) totalEl.value = total.toFixed(2);
@@ -645,6 +671,16 @@
 
         // Init existing product selects (edit view)
         document.querySelectorAll('select.quote-product-select').forEach(initProductSelect);
+
+        // Init existing computed fields for server-rendered rows (edit / create-from-invoice)
+        document.querySelectorAll('tr.quote-item-row-bottom').forEach(br => {
+            try {
+                updateItemSubtotals(br);
+            } catch (e) {
+                // ignore
+            }
+        });
+        updateTotal();
 
         // Modal: quick-create product
         const modalEl = document.getElementById('quoteProductModal');

@@ -7,7 +7,12 @@ use App\Jobs\DownloadPoolNotificationFiles;
 use App\Models\ReceivedInvoice;
 use App\Models\FatturapaNotification;
 use App\Models\Customer;
+use App\Models\Supplier;
 use App\Models\Product;
+use App\Models\CompanySetting;
+use App\Models\PianoDeiConti;
+use App\Models\ReceivedInvoiceLine;
+use App\Services\Accounting\AccountingService;
 use App\Services\PassiveInvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
@@ -15,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 use App\Mail\PassiveInvoicesDownloadAllReportMail;
@@ -70,11 +76,16 @@ class PassiveInvoiceController extends Controller
         $perPage = $request->get('per_page', 15);
         $status = $request->get('status', null);
         $search = $request->get('search', null);
+        $supplierId = $request->get('supplier_id', null);
 
-        $query = ReceivedInvoice::with('customer');
+        $query = ReceivedInvoice::with(['customer', 'supplier']);
 
         if ($status) {
             $query->where('status', $status);
+        }
+
+        if (!empty($supplierId)) {
+            $query->where('supplier_id', $supplierId);
         }
 
         if ($search) {
@@ -88,7 +99,11 @@ class PassiveInvoiceController extends Controller
 
         $invoices = $query->latest('received_at')->paginate($perPage);
 
-        return view('passive-invoices.index', compact('invoices', 'status', 'search'));
+        $suppliers = Supplier::query()
+            ->orderBy('company_name')
+            ->get(['id', 'company_name', 'vat_number']);
+
+        return view('passive-invoices.index', compact('invoices', 'status', 'search', 'suppliers', 'supplierId'));
     }
 
     /**
@@ -233,7 +248,16 @@ class PassiveInvoiceController extends Controller
      */
     public function show(ReceivedInvoice $invoice): View
     {
-        $invoice->loadMissing(['serials.product', 'customer']);
+        $invoice->loadMissing([
+            'serials.product',
+            'customer',
+            'supplier',
+            'primaNote.movimenti.conto',
+            'scadenze',
+            'pagamenti',
+            'lines.product',
+            'lines.conto',
+        ]);
         $attachments = $this->service->extractAttachments($invoice);
 
         $notifications = $invoice->fatturapaNotifications()
@@ -249,7 +273,17 @@ class PassiveInvoiceController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'sku']);
 
-        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'customers', 'products'));
+        $conti = collect();
+        if (config('features.accounting')) {
+            $company = CompanySetting::active();
+            $piano = PianoDeiConti::defaultFor($company);
+            $conti = $piano->conti()
+                ->where('is_postable', true)
+                ->orderBy('code')
+                ->get(['id', 'code', 'name']);
+        }
+
+        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'customers', 'products', 'conti'));
     }
 
     /**
@@ -581,6 +615,9 @@ class PassiveInvoiceController extends Controller
     public function process(ReceivedInvoice $invoice): RedirectResponse
     {
         try {
+            // Applica (se abilitato riga-per-riga) il carico di magazzino prima di marcare processata.
+            $invReport = $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
+
             $invoice->markAsProcessed();
 
             Log::info('Fattura ricevuta processata', [
@@ -590,7 +627,7 @@ class PassiveInvoiceController extends Controller
 
             return redirect()
                 ->back()
-                ->with('success', 'Fattura processata con successo');
+                ->with('success', 'Fattura processata con successo. Magazzino: carichi ' . ($invReport['created'] ?? 0) . ', saltati ' . ($invReport['skipped'] ?? 0) . '.');
 
         } catch (\Exception $e) {
             Log::error('Errore nel processing della fattura', [
@@ -601,6 +638,215 @@ class PassiveInvoiceController extends Controller
             return redirect()
                 ->back()
                 ->with('error', 'Errore nel processing della fattura');
+        }
+    }
+
+    /**
+     * Rilegge l'XML salvato e sincronizza le righe (DettaglioLinee).
+     * Mantiene eventuali override manuali (mode=manual) sulle righe già esistenti.
+     */
+    public function syncLines(ReceivedInvoice $invoice): RedirectResponse
+    {
+        try {
+            $this->service->syncLinesFromStoredXml($invoice);
+
+            return redirect()->back()->with('success', 'Righe sincronizzate da XML.');
+        } catch (\Throwable $e) {
+            Log::warning('Sync righe fallito', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'Sync righe fallito: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Salva mapping manuale per conto/prodotto e toggle magazzino.
+     */
+    public function updateLines(Request $request, ReceivedInvoice $invoice): RedirectResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'lines' => ['required', 'array'],
+            'lines.*.conto_id' => ['nullable', 'integer', 'exists:conti,id'],
+            'lines.*.product_id' => [
+                'nullable',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    if ($value === '__new__') {
+                        return;
+                    }
+                    if (!ctype_digit((string) $value)) {
+                        $fail('Prodotto non valido.');
+                        return;
+                    }
+                    if (!Product::query()->whereKey((int) $value)->exists()) {
+                        $fail('Prodotto non trovato.');
+                    }
+                },
+            ],
+            'lines.*.new_product_name' => ['nullable', 'string', 'max:190'],
+            'lines.*.inventory_enabled' => ['nullable'],
+            'lines.*.inventory_qty' => ['nullable', 'integer', 'min:1'],
+            'lines.*.accounting_mode' => ['nullable', 'in:auto,manual'],
+            'lines.*.inventory_mode' => ['nullable', 'in:auto,manual'],
+        ]);
+
+        $data = $validator->validate();
+
+        $linesInput = (array) ($data['lines'] ?? []);
+        $updated = 0;
+        $createdProducts = 0;
+        $shouldApplyInventory = false;
+
+        foreach ($linesInput as $lineId => $row) {
+            $line = ReceivedInvoiceLine::query()->where('received_invoice_id', $invoice->id)->find($lineId);
+            if (!$line) {
+                continue;
+            }
+
+            $productInput = $row['product_id'] ?? null;
+            if ($productInput === '__new__') {
+                // Determina la qty di magazzino prima di creare il prodotto.
+                $qty = null;
+                if (array_key_exists('inventory_qty', $row) && $row['inventory_qty'] !== null) {
+                    $qty = (int) $row['inventory_qty'];
+                } elseif ($line->quantita !== null) {
+                    $q = (float) $line->quantita;
+                    if ($q > 0 && abs($q - round($q)) < 0.00001) {
+                        $qty = (int) round($q);
+                    }
+                }
+
+                if (!$qty || $qty <= 0) {
+                    return redirect()->back()->with('error', 'Per creare un nuovo prodotto devi indicare una quantità di magazzino (o avere Quantità intera in XML).');
+                }
+
+                $baseName = trim((string) ($row['new_product_name'] ?? ''));
+                if ($baseName === '') {
+                    $baseName = trim((string) ($line->descrizione ?? ''));
+                }
+                if ($baseName === '') {
+                    $baseName = 'Prodotto da fattura ' . ($invoice->invoice_number ?: ('ID ' . $invoice->id));
+                }
+
+                $costPrice = 0.0;
+                if ($line->prezzo_unitario !== null) {
+                    $costPrice = (float) $line->prezzo_unitario;
+                } elseif ($line->imponibile !== null && $qty > 0) {
+                    $costPrice = ((float) $line->imponibile) / $qty;
+                }
+                $costPrice = round(max(0, $costPrice), 2);
+
+                $vatRate = $line->aliquota_iva !== null ? (float) $line->aliquota_iva : 22.0;
+                $vatRate = round(max(0, $vatRate), 2);
+
+                // SKU/barcode must be unique and non-null.
+                do {
+                    $sku = 'AUTO-RI' . $invoice->id . '-L' . $line->id . '-' . Str::upper(Str::random(4));
+                } while (Product::query()->where('sku', $sku)->exists());
+
+                do {
+                    $barcode = 'AUTO' . Str::upper(Str::random(12));
+                } while (Product::query()->where('barcode', $barcode)->exists());
+
+                $product = Product::create([
+                    'sku' => $sku,
+                    'barcode' => $barcode,
+                    'name' => Str::limit($baseName, 190, ''),
+                    'description' => 'Creato automaticamente da fattura passiva ' . ($invoice->invoice_number ?: $invoice->id),
+                    'cost_price' => $costPrice,
+                    'selling_price' => $costPrice,
+                    'vat_rate' => $vatRate,
+                    'stock' => 0,
+                    'is_active' => true,
+                ]);
+
+                $row['product_id'] = (string) $product->id;
+                $createdProducts++;
+
+                // Se scelto nuovo prodotto, di default intendiamo caricare magazzino.
+                $row['inventory_enabled'] = 1;
+                $row['inventory_qty'] = $qty;
+                $row['inventory_mode'] = 'manual';
+                $shouldApplyInventory = true;
+            }
+
+            $line->conto_id = $row['conto_id'] ?? null;
+            $line->product_id = ($row['product_id'] ?? null) !== null && $row['product_id'] !== '' ? (int) $row['product_id'] : null;
+            $line->inventory_enabled = array_key_exists('inventory_enabled', $row) ? (bool) $row['inventory_enabled'] : false;
+            if (array_key_exists('inventory_qty', $row)) {
+                $line->inventory_qty = $row['inventory_qty'] !== null ? (int) $row['inventory_qty'] : null;
+            }
+
+            if (isset($row['accounting_mode'])) {
+                $line->accounting_mode = $row['accounting_mode'];
+            } elseif (array_key_exists('conto_id', $row)) {
+                $line->accounting_mode = 'manual';
+            }
+
+            if (isset($row['inventory_mode'])) {
+                $line->inventory_mode = $row['inventory_mode'];
+            } elseif (array_key_exists('product_id', $row) || array_key_exists('inventory_enabled', $row) || array_key_exists('inventory_qty', $row)) {
+                $line->inventory_mode = 'manual';
+            }
+
+            $line->save();
+            $updated++;
+        }
+
+        // Se è stato creato almeno un prodotto, applichiamo subito i movimenti di magazzino.
+        // È idempotente grazie al vincolo di unicità su received_invoice_line_id.
+        if ($shouldApplyInventory) {
+            try {
+                $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
+            } catch (\Throwable $e) {
+                Log::warning('Applicazione magazzino post-creazione prodotto fallita', [
+                    'invoice_id' => $invoice->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        // Se contabilità attiva, rigenera la prima nota (ordinaria) per ripartizione per conti.
+        if (config('features.accounting')) {
+            try {
+                $svc = new AccountingService();
+                $company = CompanySetting::active();
+                $primaNota = $svc->registerPrimaNotaFromReceivedInvoice($invoice, $company);
+                if ($svc->resolveRegime($company) === CompanySetting::REGIME_ORDINARIA) {
+                    $svc->generateDoubleEntryForReceivedInvoice($primaNota, $invoice, $company);
+                    $svc->assertBalanced($primaNota);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Rigenerazione contabilità da righe fallita', [
+                    'invoice_id' => $invoice->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        $msg = 'Aggiornate ' . $updated . ' righe.';
+        if ($createdProducts > 0) {
+            $msg .= ' Creati ' . $createdProducts . ' nuovi prodotti e applicato il carico di magazzino.';
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    public function applyInventory(ReceivedInvoice $invoice): RedirectResponse
+    {
+        try {
+            $report = $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
+            return redirect()->back()->with('success', 'Magazzino: carichi ' . ($report['created'] ?? 0) . ', saltati ' . ($report['skipped'] ?? 0) . '.');
+        } catch (\Throwable $e) {
+            Log::warning('Applicazione magazzino fallita', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
+            return redirect()->back()->with('error', 'Errore magazzino: ' . $e->getMessage());
         }
     }
 

@@ -23,7 +23,10 @@ use App\Http\Controllers\ReceivedInvoiceSerialController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\DdtWorkOrderController;
+use App\Http\Controllers\CreditNoteController;
+use App\Http\Controllers\FatturapaCreditNoteController;
 use App\Http\Controllers\WorkerAuthController;
 use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
@@ -31,6 +34,13 @@ use App\Http\Controllers\WorkTeamController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+
+use App\Http\Controllers\Accounting\AccountingDashboardController;
+use App\Http\Controllers\Accounting\PrimaNotaController;
+use App\Http\Controllers\Accounting\ScadenzaController;
+use App\Http\Controllers\Accounting\PagamentoController;
+use App\Http\Controllers\Accounting\PianoDeiContiController;
+use App\Http\Controllers\Accounting\ContoController;
 
 // Route per la homepage che restituisce la vista di benvenuto (protetta)
 Route::get('/', function () {
@@ -84,6 +94,9 @@ Route::middleware('auth')->group(function () {
 
     Route::resource('customers', CustomerController::class);
     Route::patch('customers/{customer}/restore', [CustomerController::class, 'restore'])->name('customers.restore');
+
+    Route::resource('suppliers', SupplierController::class);
+    Route::patch('suppliers/{supplier}/restore', [SupplierController::class, 'restore'])->name('suppliers.restore');
 
     Route::resource('products', ProductController::class);
     Route::patch('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
@@ -144,10 +157,17 @@ Route::middleware('auth')->group(function () {
     Route::get('invoices/create2', [\App\Http\Controllers\InvoiceController::class, 'create2'])->name('invoices.create2');
     Route::get('invoices/customer-shipping-addresses', [\App\Http\Controllers\InvoiceController::class, 'customerShippingAddresses'])->name('invoices.customer_shipping_addresses');
     Route::post('invoices/{invoice}/ddts', [\App\Http\Controllers\InvoiceController::class, 'storeDdt'])->name('invoices.ddts.store');
+    Route::get('invoices/{invoice}/credit-notes/create', [CreditNoteController::class, 'createFromInvoice'])->name('invoices.credit-notes.create');
     Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
     Route::post('invoices/from-ddts', [\App\Http\Controllers\InvoiceController::class, 'storeFromDdts'])->name('invoices.from_ddts');
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');
     Route::get('invoices/{invoice}/xml', [\App\Http\Controllers\InvoiceController::class, 'generateXml'])->name('invoices.generate_xml');
+
+    // Note di Credito
+    // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by credit-notes.show
+    Route::get('credit-notes/{credit_note}/pdf', [CreditNoteController::class, 'pdf'])->name('credit-notes.pdf');
+    Route::get('credit-notes/{credit_note}/xml', [CreditNoteController::class, 'generateXml'])->name('credit-notes.generate_xml');
+    Route::resource('credit-notes', CreditNoteController::class);
 
     // FatturaPA - Gestione dell'invio delle fatture
     Route::prefix('fatturapa')->name('fatturapa.')->group(function () {
@@ -160,6 +180,12 @@ Route::middleware('auth')->group(function () {
         Route::post('send/{invoice}', [FatturapaController::class, 'send'])->name('send');
         Route::get('show/{invoice}', [FatturapaController::class, 'show'])->name('show');
         Route::post('check-status/{invoice}', [FatturapaController::class, 'checkStatus'])->name('check-status');
+
+        // Invio note di credito
+        Route::post('credit-notes/send/{credit_note}', [FatturapaCreditNoteController::class, 'send'])->name('credit-notes.send');
+        Route::post('credit-notes/check-status/{credit_note}', [FatturapaCreditNoteController::class, 'checkStatus'])->name('credit-notes.check-status');
+        Route::get('credit-notes/{credit_note}/download-xml', [FatturapaCreditNoteController::class, 'downloadXml'])->name('credit-notes.download-xml');
+        Route::get('credit-notes/{credit_note}/download-receipt', [FatturapaCreditNoteController::class, 'downloadReceipt'])->name('credit-notes.download-receipt');
 
         // Download
         Route::get('{invoice}/download-xml', [FatturapaController::class, 'downloadXml'])->name('download-xml');
@@ -204,6 +230,11 @@ Route::middleware('auth')->group(function () {
         Route::post('{invoice}/serials', [ReceivedInvoiceSerialController::class, 'store'])->name('serials.store');
         Route::delete('{invoice}/serials/{serial}', [ReceivedInvoiceSerialController::class, 'destroy'])->name('serials.destroy');
 
+        // Righe fattura + magazzino (gestione ibrida)
+        Route::post('{invoice}/lines/sync', [PassiveInvoiceController::class, 'syncLines'])->name('lines.sync');
+        Route::post('{invoice}/lines/update', [PassiveInvoiceController::class, 'updateLines'])->name('lines.update');
+        Route::post('{invoice}/inventory/apply', [PassiveInvoiceController::class, 'applyInventory'])->name('inventory.apply');
+
         // Azioni di gestione
         Route::post('download-all', [PassiveInvoiceController::class, 'downloadAll'])->name('download-all');
         Route::post('download-notifications', [PassiveInvoiceController::class, 'downloadAllNotifications'])->name('download-notifications');
@@ -217,6 +248,27 @@ Route::middleware('auth')->group(function () {
         // Statistiche
         Route::get('statistics', [PassiveInvoiceController::class, 'statistics'])->name('statistics');
     });
+
+    // Contabilità (prima nota comune; partita doppia solo in ordinaria)
+    if (config('features.accounting')) {
+        Route::prefix('accounting')->name('accounting.')->middleware('role:admin')->group(function () {
+            Route::get('/', [AccountingDashboardController::class, 'index'])->name('dashboard');
+
+            Route::get('prima-nota', [PrimaNotaController::class, 'index'])->name('prima-nota.index');
+            Route::get('prima-nota/{primaNota}', [PrimaNotaController::class, 'show'])->name('prima-nota.show');
+
+            Route::get('scadenze', [ScadenzaController::class, 'index'])->name('scadenze.index');
+            Route::post('scadenze/{scadenza}/pay', [ScadenzaController::class, 'pay'])->name('scadenze.pay');
+
+            Route::get('pagamenti', [PagamentoController::class, 'index'])->name('pagamenti.index');
+
+            Route::get('piano-dei-conti', [PianoDeiContiController::class, 'index'])->name('piano-dei-conti.index');
+            Route::get('conti/create', [ContoController::class, 'create'])->name('conti.create');
+            Route::post('conti', [ContoController::class, 'store'])->name('conti.store');
+            Route::get('conti/{conto}/edit', [ContoController::class, 'edit'])->name('conti.edit');
+            Route::put('conti/{conto}', [ContoController::class, 'update'])->name('conti.update');
+        });
+    }
 
     // Company Settings (Dati Aziendali)
     Route::get('company', [CompanySettingController::class, 'index'])->name('company.index')->middleware('role:admin');

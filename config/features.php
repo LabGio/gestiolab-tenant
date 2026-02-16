@@ -19,6 +19,9 @@ return [
     // Enable/disable the Assistance module (subscriptions, customer subscriptions, tickets, notifications)
     'assistance' => (bool) env('FEATURE_ASSISTANCE', true),
 
+    // Enable/disable the Accounting module (prima nota, scadenze, pagamenti, piano dei conti)
+    'accounting' => (bool) env('FEATURE_ACCOUNTING', true),
+
     // Enable/disable sending invoices to FatturaPA (UI links + send endpoints)
     'fatturapa_send' => (bool) env('FEATURE_FATTURAPA_SEND', true),
 ];

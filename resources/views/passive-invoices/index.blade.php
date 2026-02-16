@@ -20,11 +20,11 @@
     <div class="card shadow-sm mb-3">
         <div class="card-body">
             <form method="GET" action="{{ route('passive-invoices.index') }}" class="row g-2 align-items-end">
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-3">
                     <label class="form-label">Ricerca</label>
                     <input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Numero, fornitore, P.IVA, stato...">
                 </div>
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-md-2">
                     <label class="form-label">Stato</label>
                     <select name="status" class="form-select">
                         <option value="">Tutti</option>
@@ -34,6 +34,21 @@
                     </select>
                 </div>
                 <div class="col-12 col-md-3">
+                    <label class="form-label">Fornitore</label>
+                    <select name="supplier_id" class="form-select">
+                        <option value="">Tutti</option>
+                        @foreach(($suppliers ?? []) as $s)
+                            @php
+                                $label = $s->company_name;
+                                if (!empty($s->vat_number)) {
+                                    $label .= ' — ' . $s->vat_number;
+                                }
+                            @endphp
+                            <option value="{{ $s->id }}" {{ (string)($supplierId ?? request('supplier_id')) === (string)$s->id ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-12 col-md-2">
                     <label class="form-label">Per pagina</label>
                     <select name="per_page" class="form-select" onchange="this.form.submit()">
                         @foreach([15, 25, 50, 100] as $n)
@@ -75,7 +90,13 @@
                                 <td>{{ $invoice->id }}</td>
                                 <td class="fw-semibold">{{ $invoice->invoice_number ?: 'N/D' }}</td>
                                 <td>
-                                    <div class="fw-semibold">{{ $invoice->supplier_name ?: 'N/D' }}</div>
+                                    <div class="fw-semibold">
+                                        @if($invoice->supplier)
+                                            <a class="text-decoration-none" href="{{ route('suppliers.show', $invoice->supplier) }}">{{ $invoice->supplier_name ?: $invoice->supplier->company_name }}</a>
+                                        @else
+                                            {{ $invoice->supplier_name ?: 'N/D' }}
+                                        @endif
+                                    </div>
                                     <div class="text-muted small">P.IVA: {{ $invoice->supplier_vat ?: 'N/D' }}</div>
                                 </td>
                                 <td>{{ $invoice->invoice_date?->format('d/m/Y') ?? 'N/D' }}</td>

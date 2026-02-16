@@ -3,11 +3,17 @@
 namespace App\Services;
 
 use App\Models\ReceivedInvoice;
+use App\Models\ReceivedInvoiceLine;
 use App\Models\FatturapaNotification;
 use App\Models\Customer;
+use App\Models\Supplier;
+use App\Models\Product;
+use App\Models\StockMovement;
+use App\Services\Accounting\AccountingService;
 use SimpleXMLElement;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 use Exception;
 
@@ -471,8 +477,82 @@ class PassiveInvoiceService
                 $invoiceData['customer_id'] = $customer?->id;
             }
 
+            // Risolvi/crea il fornitore e collega supplier_id (modulo fornitori)
+            $supplierVat = trim((string) ($invoiceData['supplier_vat'] ?? ''));
+            $supplierName = trim((string) ($invoiceData['supplier_name'] ?? ''));
+            $supplierAddress = trim((string) ($invoiceData['supplier_address'] ?? ''));
+
+            if ($supplierName !== '') {
+                $supplier = null;
+
+                if ($supplierVat !== '') {
+                    $supplier = Supplier::withTrashed()->where('vat_number', $supplierVat)->first();
+                    if ($supplier && $supplier->trashed()) {
+                        $supplier->restore();
+                    }
+
+                    if (!$supplier) {
+                        $supplier = Supplier::create([
+                            'company_name' => $supplierName,
+                            'vat_number' => $supplierVat,
+                            'address' => $supplierAddress !== '' ? $supplierAddress : null,
+                            'payment_terms' => 30,
+                            'status' => 'ACTIVE',
+                        ]);
+                    }
+                } else {
+                    // Fallback: senza P.IVA proviamo a non duplicare per nome.
+                    $supplier = Supplier::withTrashed()
+                        ->whereNull('vat_number')
+                        ->where('company_name', $supplierName)
+                        ->first();
+
+                    if ($supplier && $supplier->trashed()) {
+                        $supplier->restore();
+                    }
+
+                    if (!$supplier) {
+                        $supplier = Supplier::create([
+                            'company_name' => $supplierName,
+                            'vat_number' => null,
+                            'address' => $supplierAddress !== '' ? $supplierAddress : null,
+                            'payment_terms' => 30,
+                            'status' => 'ACTIVE',
+                        ]);
+                    }
+                }
+
+                $invoiceData['supplier_id'] = $supplier->id;
+            }
+
             // Crea il record
             $receivedInvoice = ReceivedInvoice::create($invoiceData);
+
+            // Sync righe (DettaglioLinee) in modalità ibrida: aggiorna sempre i dati base,
+            // ma aggiorna classificazioni solo se la riga è in auto.
+            try {
+                $this->syncReceivedInvoiceLinesFromXml($receivedInvoice, $xml);
+            } catch (\Throwable $e) {
+                Log::warning('Sync righe fattura passiva fallito', [
+                    'received_invoice_id' => $receivedInvoice->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+
+            // Hook contabile: alla ricezione fattura passiva registriamo la prima nota.
+            // - In semplificata: solo prima nota + scadenza
+            // - In ordinaria: prima nota + partita doppia automatica
+            if (config('features.accounting')) {
+                try {
+                    (new AccountingService())->registerPrimaNotaFromReceivedInvoice($receivedInvoice);
+                } catch (\Throwable $e) {
+                    // Non blocchiamo il flusso di import: la contabilità può essere attivata/affinata dopo.
+                    Log::warning('Registrazione contabile automatica fallita', [
+                        'received_invoice_id' => $receivedInvoice->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
 
             return $receivedInvoice;
 
@@ -574,6 +654,233 @@ class PassiveInvoiceService
         return $data;
     }
 
+    /**
+     * Estrae le righe DettaglioLinee (DatiBeniServizi) in formato normalizzato.
+     */
+    private function extractInvoiceLines(SimpleXMLElement $xml): array
+    {
+        $lines = [];
+
+        $nodes = $xml->xpath("//*[local-name()='DatiBeniServizi']/*[local-name()='DettaglioLinee']") ?: [];
+        foreach ($nodes as $node) {
+            $lineNo = $this->xpathFirstText($node, "./*[local-name()='NumeroLinea']");
+            $descrizione = $this->xpathFirstText($node, "./*[local-name()='Descrizione']");
+            $quantita = $this->xpathFirstText($node, "./*[local-name()='Quantita']");
+            $unita = $this->xpathFirstText($node, "./*[local-name()='UnitaMisura']");
+            $prezzoUnit = $this->xpathFirstText($node, "./*[local-name()='PrezzoUnitario']");
+            $prezzoTot = $this->xpathFirstText($node, "./*[local-name()='PrezzoTotale']");
+            $aliquota = $this->xpathFirstText($node, "./*[local-name()='AliquotaIVA']");
+            $natura = $this->xpathFirstText($node, "./*[local-name()='Natura']");
+
+            // Codice articolo (prendiamo il primo se presente)
+            $codeType = $this->xpathFirstText($node, "./*[local-name()='CodiceArticolo'][1]/*[local-name()='CodiceTipo']");
+            $codeVal = $this->xpathFirstText($node, "./*[local-name()='CodiceArticolo'][1]/*[local-name()='CodiceValore']");
+
+            $row = [
+                'line_no' => is_string($lineNo) && $lineNo !== '' ? (int) $lineNo : null,
+                'descrizione' => $descrizione,
+                'quantita' => is_string($quantita) && $quantita !== '' ? (float) $quantita : null,
+                'unita_misura' => $unita,
+                'prezzo_unitario' => is_string($prezzoUnit) && $prezzoUnit !== '' ? (float) $prezzoUnit : null,
+                // in FatturaPA spesso è imponibile linea (netto IVA)
+                'imponibile' => is_string($prezzoTot) && $prezzoTot !== '' ? (float) $prezzoTot : 0.0,
+                'aliquota_iva' => is_string($aliquota) && $aliquota !== '' ? (float) $aliquota : null,
+                'natura_iva' => $natura,
+                'product_code_type' => $codeType,
+                'product_code' => $codeVal,
+                'meta' => [
+                    'raw' => [
+                        'NumeroLinea' => $lineNo,
+                        'Descrizione' => $descrizione,
+                        'Quantita' => $quantita,
+                        'UnitaMisura' => $unita,
+                        'PrezzoUnitario' => $prezzoUnit,
+                        'PrezzoTotale' => $prezzoTot,
+                        'AliquotaIVA' => $aliquota,
+                        'Natura' => $natura,
+                        'CodiceTipo' => $codeType,
+                        'CodiceValore' => $codeVal,
+                    ],
+                ],
+            ];
+
+            // Stable hash per invoice
+            $row['source_hash'] = sha1(json_encode([
+                $row['line_no'],
+                (string) ($row['descrizione'] ?? ''),
+                (string) ($row['quantita'] ?? ''),
+                (string) ($row['prezzo_unitario'] ?? ''),
+                (string) ($row['imponibile'] ?? ''),
+                (string) ($row['aliquota_iva'] ?? ''),
+                (string) ($row['natura_iva'] ?? ''),
+                (string) ($row['product_code_type'] ?? ''),
+                (string) ($row['product_code'] ?? ''),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+            $lines[] = $row;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Upsert delle righe: aggiorna i dati base sempre; aggiorna classificazioni solo in modalità auto.
+     */
+    public function syncReceivedInvoiceLinesFromXml(ReceivedInvoice $invoice, SimpleXMLElement $xml): void
+    {
+        $rows = $this->extractInvoiceLines($xml);
+
+        if (empty($rows)) {
+            return;
+        }
+
+        DB::transaction(function () use ($invoice, $rows) {
+            foreach ($rows as $row) {
+                /** @var ReceivedInvoiceLine $line */
+                $line = ReceivedInvoiceLine::query()->firstOrNew([
+                    'received_invoice_id' => $invoice->id,
+                    'source_hash' => $row['source_hash'],
+                ]);
+
+                // Base fields always updated
+                $line->fill([
+                    'line_no' => $row['line_no'],
+                    'descrizione' => $row['descrizione'],
+                    'quantita' => $row['quantita'],
+                    'unita_misura' => $row['unita_misura'],
+                    'prezzo_unitario' => $row['prezzo_unitario'],
+                    'imponibile' => $row['imponibile'],
+                    'aliquota_iva' => $row['aliquota_iva'],
+                    'natura_iva' => $row['natura_iva'],
+                    'product_code_type' => $row['product_code_type'],
+                    'product_code' => $row['product_code'],
+                    'meta' => $row['meta'],
+                ]);
+
+                // New lines default to auto
+                if (!$line->exists) {
+                    $line->accounting_mode = 'auto';
+                    $line->inventory_mode = 'auto';
+                }
+
+                $line->save();
+
+                // Auto classification
+                $this->autoClassifyLine($invoice, $line);
+            }
+        });
+    }
+
+    private function autoClassifyLine(ReceivedInvoice $invoice, ReceivedInvoiceLine $line): void
+    {
+        // ACCOUNTING auto: set conto_id default if missing
+        if ($line->accounting_mode === 'auto' && config('features.accounting')) {
+            try {
+                $company = \App\Models\CompanySetting::active();
+                $piano = \App\Models\PianoDeiConti::defaultFor($company);
+                $svc = new AccountingService();
+                $contoCosto = $svc->getOrCreateSystemAccount($piano, 'purchases_expense');
+                if (!$line->conto_id) {
+                    $line->conto_id = $contoCosto->id;
+                    $line->save();
+                }
+            } catch (\Throwable $e) {
+                // ignore
+            }
+        }
+
+        // INVENTORY auto: try match product by code and enable movement if integer qty
+        if ($line->inventory_mode === 'auto') {
+            $changed = false;
+
+            if (!$line->product_id) {
+                $code = trim((string) ($line->product_code ?? ''));
+                if ($code !== '') {
+                    $product = Product::query()->where('sku', $code)->first();
+                    if (!$product) {
+                        $product = Product::query()->where('barcode', $code)->first();
+                    }
+                    if ($product) {
+                        $line->product_id = $product->id;
+                        $changed = true;
+                    }
+                }
+            }
+
+            $qty = $line->quantita !== null ? (float) $line->quantita : null;
+            if ($qty !== null && abs($qty - round($qty)) < 0.00001 && $qty > 0) {
+                $line->inventory_qty = (int) round($qty);
+                // Auto-enable only if product matched
+                $line->inventory_enabled = (bool) $line->product_id;
+                $changed = true;
+            } else {
+                $line->inventory_qty = null;
+                $line->inventory_enabled = false;
+                $changed = true;
+            }
+
+            if ($changed) {
+                $line->save();
+            }
+        }
+    }
+
+    /**
+     * Applica i movimenti di magazzino (carico) per le righe abilitate.
+     * I movimenti sono idempotenti: una riga genera al massimo un movimento.
+     */
+    public function applyInventoryMovementsForReceivedInvoice(ReceivedInvoice $invoice): array
+    {
+        $lines = $invoice->lines()->where('inventory_enabled', true)->get();
+
+        $created = 0;
+        $skipped = 0;
+
+        DB::transaction(function () use ($invoice, $lines, &$created, &$skipped) {
+            foreach ($lines as $line) {
+                if (!$line->product_id || !$line->inventory_qty || $line->inventory_qty <= 0) {
+                    $skipped++;
+                    continue;
+                }
+
+                // unique constraint on received_invoice_line_id prevents duplicates
+                if (StockMovement::query()->where('received_invoice_line_id', $line->id)->exists()) {
+                    $skipped++;
+                    continue;
+                }
+
+                $product = Product::lockForUpdate()->find($line->product_id);
+                if (!$product) {
+                    $skipped++;
+                    continue;
+                }
+
+                StockMovement::create([
+                    'product_id' => $product->id,
+                    'received_invoice_id' => $invoice->id,
+                    'received_invoice_line_id' => $line->id,
+                    'direction' => 'in',
+                    'quantity' => (int) $line->inventory_qty,
+                    'reason' => 'received_invoice',
+                    'meta' => [
+                        'fatturapa_key' => $invoice->fatturapa_key,
+                        'invoice_number' => $invoice->invoice_number,
+                    ],
+                ]);
+
+                $product->stock = (int) $product->stock + (int) $line->inventory_qty;
+                $product->save();
+
+                $created++;
+            }
+        });
+
+        return [
+            'created' => $created,
+            'skipped' => $skipped,
+        ];
+    }
+
     private function xpathFirstText(SimpleXMLElement $xml, string $expression): ?string
     {
         $nodes = $xml->xpath($expression);
@@ -597,6 +904,16 @@ class PassiveInvoiceService
             try {
                 // Esegui le operazioni di processing
                 // Ad esempio: validazione, categorizzazione, ecc.
+
+                // Magazzino (se abilitato riga-per-riga)
+                try {
+                    $this->applyInventoryMovementsForReceivedInvoice($invoice);
+                } catch (\Throwable $e) {
+                    Log::warning('Applicazione magazzino (batch) fallita', [
+                        'invoice_id' => $invoice->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
 
                 $invoice->markAsProcessed();
                 $processed++;
@@ -654,6 +971,30 @@ class PassiveInvoiceService
         }
 
         return Storage::disk('local')->get($invoice->xml_file_path);
+    }
+
+    /**
+     * Ricarica l'XML dal file salvato e sincronizza le righe DettaglioLinee.
+     */
+    public function syncLinesFromStoredXml(ReceivedInvoice $invoice): void
+    {
+        $xmlContent = $this->downloadXmlFile($invoice);
+        $xmlContent = $this->normalizeXmlContent($xmlContent);
+
+        $prev = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $xml = simplexml_load_string($xmlContent);
+        $errors = libxml_get_errors();
+        libxml_clear_errors();
+        libxml_use_internal_errors($prev);
+
+        if (!$xml) {
+            $first = $errors[0] ?? null;
+            $details = $first ? (trim((string) $first->message) . ' (line ' . (int) $first->line . ')') : 'errore sconosciuto';
+            throw new Exception('Impossibile parsare il file XML: ' . $details);
+        }
+
+        $this->syncReceivedInvoiceLinesFromXml($invoice, $xml);
     }
 
     /**

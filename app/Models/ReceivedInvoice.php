@@ -15,6 +15,7 @@ class ReceivedInvoice extends Model
 
     protected $fillable = [
         'customer_id',
+        'supplier_id',
         'fatturapa_key',
         'invoice_number',
         'invoice_date',
@@ -55,6 +56,11 @@ class ReceivedInvoice extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
     public function serials(): HasMany
     {
         return $this->hasMany(ProductSerial::class);
@@ -63,6 +69,26 @@ class ReceivedInvoice extends Model
     public function fatturapaNotifications(): HasMany
     {
         return $this->hasMany(FatturapaNotification::class);
+    }
+
+    public function primaNote(): HasMany
+    {
+        return $this->hasMany(PrimaNota::class);
+    }
+
+    public function scadenze(): HasMany
+    {
+        return $this->hasMany(Scadenza::class);
+    }
+
+    public function pagamenti(): HasMany
+    {
+        return $this->hasMany(Pagamento::class);
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(ReceivedInvoiceLine::class);
     }
 
     /**

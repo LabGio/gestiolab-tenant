@@ -10,6 +10,9 @@ class CompanySetting extends Model
 {
     use HasFactory;
 
+    public const REGIME_SEMPLIFICATA = 'semplificata';
+    public const REGIME_ORDINARIA = 'ordinaria';
+
     protected $fillable = [
         'company_name',
         'vat_number',
@@ -35,6 +38,7 @@ class CompanySetting extends Model
         'quote_footer',
         'payment_terms',
         'notes',
+        'regime_contabile',
         'is_active',
     ];
 
@@ -43,6 +47,14 @@ class CompanySetting extends Model
         'in_liquidation' => 'boolean',
         'is_active' => 'boolean',
     ];
+
+    public function getRegimeContabileAttribute($value): string
+    {
+        // Fallback sicuro: se il DB non ha ancora il valore, usa default da config.
+        $value = is_string($value) && $value !== '' ? $value : null;
+        $default = (string) config('accounting.default_regime', self::REGIME_SEMPLIFICATA);
+        return $value ?: $default;
+    }
 
     /**
      * Get all addresses for this company.

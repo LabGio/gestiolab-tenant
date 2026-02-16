@@ -1,0 +1,211 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CompanySetting;
+use App\Models\CreditNote;
+use Exception;
+
+class CreditNoteFatturaPaXmlGenerator
+{
+    public function __construct(private CreditNote $creditNote)
+    {
+        $this->creditNote = $creditNote->loadMissing('customer', 'items.product', 'invoice');
+    }
+
+    /**
+     * @return array{xml:string,filename:string}
+     */
+    public function generate(): array
+    {
+        $creditNote = $this->creditNote;
+
+        // helper: sanitize VAT (remove IT prefix and non-digits)
+        $sanitizeVat = function ($vat) {
+            if (!$vat) return null;
+            $vat = trim((string) $vat);
+            $vat = preg_replace('/^IT/i', '', $vat);
+            $digits = preg_replace('/[^0-9]/', '', $vat);
+            return $digits ?: null;
+        };
+
+        $company = CompanySetting::active() ?? CompanySetting::first();
+        if (!$company) {
+            throw new Exception('Configurazione aziendale non trovata');
+        }
+
+        $idTrasmittente = $company->sdi_code ? preg_replace('/[^A-Za-z0-9]/', '', (string) $company->sdi_code) : null;
+        $sellerVat = $sanitizeVat($company->vat_number);
+        $sellerAddress = $company->legalAddress() ?? $company->defaultAddress();
+        $sellerAddressLine = $sellerAddress ? trim((string) ($sellerAddress->address ?? '')) : null;
+        $sellerCap = $sellerAddress ? ($sellerAddress->postal_code ?? null) : null;
+        $sellerCity = $sellerAddress ? ($sellerAddress->city ?? null) : null;
+        $sellerProvince = $sellerAddress ? ($sellerAddress->province ?? null) : null;
+        $sellerCountry = $sellerAddress ? ($sellerAddress->country ?? 'IT') : null;
+
+        $codiceDestinatario = optional($creditNote->customer)->sdi_code
+            ?? config('fatturapa.xml.default_codice_destinatario', '0000000');
+
+        $xmlVersione = config('fatturapa.xml.versione', 'FPR12');
+        $sistema = (string) config('fatturapa.xml.sistema_emittente', '');
+        $rootAttrs = $sistema
+            ? ' versione="' . $xmlVersione . '" SistemaEmittente="' . $sistema . '"'
+            : ' versione="' . $xmlVersione . '"';
+
+        $rootXml = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<FatturaElettronica' . $rootAttrs . ' xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#"></FatturaElettronica>';
+        $xml = new \SimpleXMLElement($rootXml);
+
+        // Header
+        $header = $xml->addChild('FatturaElettronicaHeader');
+        $header->addAttribute('xmlns', '');
+
+        $datiTrasmissione = $header->addChild('DatiTrasmissione');
+        $idTrasm = $datiTrasmissione->addChild('IdTrasmittente');
+        $idTrasm->addChild('IdPaese', 'IT');
+        $idTrasm->addChild('IdCodice', (string) $idTrasmittente);
+        $datiTrasmissione->addChild('ProgressivoInvio', (string) config('fatturapa.xml.progressivo_invio', '00001'));
+        $datiTrasmissione->addChild('FormatoTrasmissione', $xmlVersione);
+        $datiTrasmissione->addChild('CodiceDestinatario', (string) $codiceDestinatario);
+        if ($company && $company->email) {
+            $ct = $datiTrasmissione->addChild('ContattiTrasmittente');
+            $ct->addChild('Email', (string) $company->email);
+        }
+
+        // CedentePrestatore
+        $cedente = $header->addChild('CedentePrestatore');
+        $datiAnagrafici = $cedente->addChild('DatiAnagrafici');
+        $idFisc = $datiAnagrafici->addChild('IdFiscaleIVA');
+        $idFisc->addChild('IdPaese', 'IT');
+        if ($sellerVat) {
+            $idFisc->addChild('IdCodice', $sellerVat);
+        }
+        $anagrafica = $datiAnagrafici->addChild('Anagrafica');
+        $anagrafica->addChild('Denominazione', (string) ($company->company_name ?? ''));
+        if ($company && $company->email) {
+            $cont = $cedente->addChild('Contatti');
+            $cont->addChild('Email', (string) $company->email);
+            if ($company->phone) $cont->addChild('Telefono', (string) $company->phone);
+        }
+        $sede = $cedente->addChild('Sede');
+        if (!empty($sellerAddressLine)) $sede->addChild('Indirizzo', $sellerAddressLine);
+        if (!empty($sellerCap)) $sede->addChild('CAP', (string) $sellerCap);
+        if (!empty($sellerCity)) $sede->addChild('Comune', (string) $sellerCity);
+        if (!empty($sellerProvince)) $sede->addChild('Provincia', (string) $sellerProvince);
+        if (!empty($sellerCountry)) $sede->addChild('Nazione', (string) $sellerCountry);
+
+        // CessionarioCommittente
+        $cessionario = $header->addChild('CessionarioCommittente');
+        $datiAn = $cessionario->addChild('DatiAnagrafici');
+        $customer = $creditNote->customer;
+        $customerAddress = null;
+        if ($customer) {
+            $customerAddress = $customer->addresses()->where('is_default', true)->first() ?? $customer->addresses()->first();
+        }
+        $customerVat = $sanitizeVat(optional($customer)->vat_number ?? null);
+        if ($customer && $customerVat) {
+            $idF = $datiAn->addChild('IdFiscaleIVA');
+            $idF->addChild('IdPaese', 'IT');
+            $idF->addChild('IdCodice', $customerVat);
+        } elseif ($customer && !empty($customer->tax_code)) {
+            $datiAn->addChild('CodiceFiscale', (string) $customer->tax_code);
+        }
+        $an = $datiAn->addChild('Anagrafica');
+        $an->addChild('Denominazione', (string) (optional($customer)->company_name ?? ''));
+        $sedeC = $cessionario->addChild('Sede');
+        $customerStreet = $customerAddress ? trim((string) (($customerAddress->street ?? '') . ' ' . ($customerAddress->street_number ?? ''))) : '';
+        $customerCap = $customerAddress ? ($customerAddress->zip_code ?? $customerAddress->postal_code ?? '') : '';
+        $customerCity = $customerAddress ? ($customerAddress->city ?? '') : '';
+        $customerProvince = $customerAddress ? ($customerAddress->province ?? '') : '';
+        $customerCountry = $customerAddress ? ($customerAddress->country_code ?? 'IT') : 'IT';
+        if (!empty($customerStreet)) $sedeC->addChild('Indirizzo', $customerStreet);
+        if (!empty($customerCap)) $sedeC->addChild('CAP', (string) $customerCap);
+        if (!empty($customerCity)) $sedeC->addChild('Comune', (string) $customerCity);
+        if (!empty($customerProvince)) $sedeC->addChild('Provincia', (string) $customerProvince);
+        if (!empty($customerCountry)) $sedeC->addChild('Nazione', (string) $customerCountry);
+
+        // Body
+        $body = $xml->addChild('FatturaElettronicaBody');
+        $body->addAttribute('xmlns', '');
+
+        $datiGenerali = $body->addChild('DatiGenerali');
+        $datiDoc = $datiGenerali->addChild('DatiGeneraliDocumento');
+        $datiDoc->addChild('TipoDocumento', 'TD04');
+        $datiDoc->addChild('Divisa', 'EUR');
+        $datiDoc->addChild('Data', $creditNote->credit_note_date ? $creditNote->credit_note_date->format('Y-m-d') : now()->format('Y-m-d'));
+        $datiDoc->addChild('Numero', $creditNote->credit_note_number ?: (string) $creditNote->id);
+
+        // Riferimento fattura collegata (se presente)
+        if ($creditNote->invoice) {
+            $col = $datiGenerali->addChild('DatiFattureCollegate');
+            $col->addChild('IdDocumento', (string) ($creditNote->invoice->invoice_number ?: $creditNote->invoice->id));
+            if ($creditNote->invoice->invoice_date) {
+                $col->addChild('Data', $creditNote->invoice->invoice_date->format('Y-m-d'));
+            }
+        }
+
+        $datiBeni = $body->addChild('DatiBeniServizi');
+
+        $ivaSummary = [];
+        $sumImponibile = 0.0;
+        $sumImposta = 0.0;
+
+        // Nota di credito: importi negativi
+        $sign = -1.0;
+
+        foreach ($creditNote->items as $item) {
+            $line = $datiBeni->addChild('DettaglioLinee');
+            $line->addChild('Descrizione', (string) ($item->product_name ?? optional($item->product)->name ?? ''));
+            $qta = is_numeric($item->quantity) ? (float) $item->quantity : 0.0;
+            $line->addChild('Quantita', number_format($qta, 2, '.', ''));
+
+            $unit = $sign * (is_numeric($item->price) ? (float) $item->price : 0.0);
+            $tot = $sign * (is_numeric($item->subtotal) ? (float) $item->subtotal : 0.0);
+
+            $line->addChild('PrezzoUnitario', number_format($unit, 2, '.', ''));
+            $line->addChild('PrezzoTotale', number_format($tot, 2, '.', ''));
+
+            $aliquota = $item->vat_rate ?? optional($item->product)->vat_rate ?? 22.0;
+            $aliquotaFmt = number_format((float) $aliquota, 2, '.', '');
+            $line->addChild('AliquotaIVA', $aliquotaFmt);
+            if ((float) $aliquota == 0.0) {
+                $line->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
+            }
+
+            $taxKey = $aliquotaFmt;
+            $imponibile = $tot;
+            $imposta = round($imponibile * ((float) $aliquota / 100), 2);
+            $sumImponibile += $imponibile;
+            $sumImposta += $imposta;
+
+            if (!isset($ivaSummary[$taxKey])) {
+                $ivaSummary[$taxKey] = ['imponibile' => 0.0, 'imposta' => 0.0];
+            }
+            $ivaSummary[$taxKey]['imponibile'] += $imponibile;
+            $ivaSummary[$taxKey]['imposta'] += $imposta;
+        }
+
+        foreach ($ivaSummary as $aliquota => $vals) {
+            $ri = $datiBeni->addChild('DatiRiepilogo');
+            $ri->addChild('AliquotaIVA', (string) $aliquota);
+            if ((float) $aliquota == 0.0) {
+                $ri->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
+            }
+            $ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
+            $ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));
+        }
+
+        $calculatedTotal = round($sumImponibile + $sumImposta, 2);
+        $datiDoc->addChild('ImportoTotaleDocumento', number_format($calculatedTotal, 2, '.', ''));
+
+        $xmlString = $xml->asXML();
+
+        $vat = (string) ($company->vat_number ?? 'IT00000000000');
+        $vat = preg_replace('/^IT/i', '', $vat);
+        $vat = preg_replace('/[^0-9]/', '', $vat) ?: '00000000000';
+        $cnNumber = str_replace('-', '', (string) ($creditNote->credit_note_number ?? $creditNote->id));
+        $fileName = sprintf('IT%s_%s.xml', $vat, $cnNumber);
+
+        return ['xml' => $xmlString, 'filename' => $fileName];
+    }
+}
