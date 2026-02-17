@@ -717,12 +717,77 @@ class PassiveInvoiceController extends Controller
                     return redirect()->back()->with('error', 'Per creare un nuovo prodotto devi indicare una quantità di magazzino (o avere Quantità intera in XML).');
                 }
 
-                $baseName = trim((string) ($row['new_product_name'] ?? ''));
+                // Nome e descrizione: partono dalla descrizione della riga XML.
+                $baseName = trim((string) ($line->descrizione ?? ''));
                 if ($baseName === '') {
-                    $baseName = trim((string) ($line->descrizione ?? ''));
+                    // Fallback (se XML non ha descrizione): usa input manuale o default.
+                    $baseName = trim((string) ($row['new_product_name'] ?? ''));
                 }
                 if ($baseName === '') {
                     $baseName = 'Prodotto da fattura ' . ($invoice->invoice_number ?: ('ID ' . $invoice->id));
+                }
+
+                $description = $baseName;
+
+                // Accoda CodiceArticolo (se presente). Se ci sono più codici, usiamo meta.
+                $codes = [];
+                if (!empty($line->product_code)) {
+                    $codes[] = trim((string) (($line->product_code_type ? ($line->product_code_type . ' ') : '') . $line->product_code));
+                }
+                $meta = is_array($line->meta ?? null) ? $line->meta : [];
+                $metaCodes = $meta['codici_articolo'] ?? [];
+                if (is_array($metaCodes)) {
+                    foreach ($metaCodes as $c) {
+                        if (!is_array($c)) {
+                            continue;
+                        }
+                        $t = trim((string) ($c['tipo'] ?? ''));
+                        $v = trim((string) ($c['valore'] ?? ''));
+                        $label = trim($t . ' ' . $v);
+                        if ($label !== '') {
+                            $codes[] = $label;
+                        }
+                    }
+                }
+                $codes = array_values(array_unique(array_filter($codes, fn ($v) => $v !== '')));
+                if (!empty($codes)) {
+                    $description .= "\nCodiceArticolo: " . implode(', ', $codes);
+                }
+
+                // Accoda AltriDatiGestionali (se presenti)
+                $agd = $meta['altri_dati_gestionali'] ?? [];
+                $agdLines = [];
+                if (is_array($agd)) {
+                    foreach ($agd as $a) {
+                        if (!is_array($a)) {
+                            continue;
+                        }
+                        $tipo = trim((string) ($a['tipo_dato'] ?? ''));
+                        $rt = trim((string) ($a['riferimento_testo'] ?? ''));
+                        $rn = trim((string) ($a['riferimento_numero'] ?? ''));
+                        $rd = trim((string) ($a['riferimento_data'] ?? ''));
+
+                        $parts = [];
+                        if ($tipo !== '') {
+                            $parts[] = $tipo;
+                        }
+                        if ($rt !== '') {
+                            $parts[] = 'Testo=' . $rt;
+                        }
+                        if ($rn !== '') {
+                            $parts[] = 'Numero=' . $rn;
+                        }
+                        if ($rd !== '') {
+                            $parts[] = 'Data=' . $rd;
+                        }
+
+                        if (!empty($parts)) {
+                            $agdLines[] = implode(' · ', $parts);
+                        }
+                    }
+                }
+                if (!empty($agdLines)) {
+                    $description .= "\nAltriDatiGestionali: " . implode('; ', $agdLines);
                 }
 
                 $costPrice = 0.0;
@@ -749,7 +814,7 @@ class PassiveInvoiceController extends Controller
                     'sku' => $sku,
                     'barcode' => $barcode,
                     'name' => Str::limit($baseName, 190, ''),
-                    'description' => 'Creato automaticamente da fattura passiva ' . ($invoice->invoice_number ?: $invoice->id),
+                    'description' => $description,
                     'cost_price' => $costPrice,
                     'selling_price' => $costPrice,
                     'vat_rate' => $vatRate,

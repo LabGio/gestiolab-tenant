@@ -731,6 +731,39 @@ class PassiveInvoiceService
             $codeType = $this->xpathFirstText($node, "./*[local-name()='CodiceArticolo'][1]/*[local-name()='CodiceTipo']");
             $codeVal = $this->xpathFirstText($node, "./*[local-name()='CodiceArticolo'][1]/*[local-name()='CodiceValore']");
 
+            // Codici articolo (tutti)
+            $codiciArticolo = [];
+            $codeNodes = $node->xpath("./*[local-name()='CodiceArticolo']") ?: [];
+            foreach ($codeNodes as $cn) {
+                $t = $this->xpathFirstText($cn, "./*[local-name()='CodiceTipo']");
+                $v = $this->xpathFirstText($cn, "./*[local-name()='CodiceValore']");
+                if ((string) $t !== '' || (string) $v !== '') {
+                    $codiciArticolo[] = [
+                        'tipo' => $t,
+                        'valore' => $v,
+                    ];
+                }
+            }
+
+            // Altri dati gestionali (tutti)
+            $altriDatiGestionali = [];
+            $agdNodes = $node->xpath("./*[local-name()='AltriDatiGestionali']") ?: [];
+            foreach ($agdNodes as $an) {
+                $tipoDato = $this->xpathFirstText($an, "./*[local-name()='TipoDato']");
+                $rifTesto = $this->xpathFirstText($an, "./*[local-name()='RiferimentoTesto']");
+                $rifNumero = $this->xpathFirstText($an, "./*[local-name()='RiferimentoNumero']");
+                $rifData = $this->xpathFirstText($an, "./*[local-name()='RiferimentoData']");
+
+                if ((string) $tipoDato !== '' || (string) $rifTesto !== '' || (string) $rifNumero !== '' || (string) $rifData !== '') {
+                    $altriDatiGestionali[] = [
+                        'tipo_dato' => $tipoDato,
+                        'riferimento_testo' => $rifTesto,
+                        'riferimento_numero' => $rifNumero,
+                        'riferimento_data' => $rifData,
+                    ];
+                }
+            }
+
             $row = [
                 'line_no' => is_string($lineNo) && $lineNo !== '' ? (int) $lineNo : null,
                 'descrizione' => $descrizione,
@@ -750,6 +783,8 @@ class PassiveInvoiceService
                 'product_code_type' => $codeType,
                 'product_code' => $codeVal,
                 'meta' => [
+                    'codici_articolo' => $codiciArticolo,
+                    'altri_dati_gestionali' => $altriDatiGestionali,
                     'raw' => [
                         'NumeroLinea' => $lineNo,
                         'Descrizione' => $descrizione,
