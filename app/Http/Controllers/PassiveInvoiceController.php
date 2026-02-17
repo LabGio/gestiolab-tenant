@@ -6,7 +6,6 @@ use App\Jobs\PollFatturapaNotifications;
 use App\Jobs\DownloadPoolNotificationFiles;
 use App\Models\ReceivedInvoice;
 use App\Models\FatturapaNotification;
-use App\Models\Customer;
 use App\Models\Supplier;
 use App\Models\Product;
 use App\Models\CompanySetting;
@@ -62,7 +61,6 @@ class PassiveInvoiceController extends Controller
 
         $recentInvoices = ReceivedInvoice::latest('received_at')
             ->limit(10)
-            ->with('customer')
             ->get();
 
         return view('passive-invoices.dashboard', compact('stats', 'recentInvoices'));
@@ -78,7 +76,7 @@ class PassiveInvoiceController extends Controller
         $search = $request->get('search', null);
         $supplierId = $request->get('supplier_id', null);
 
-        $query = ReceivedInvoice::with(['customer', 'supplier']);
+        $query = ReceivedInvoice::with(['supplier']);
 
         if ($status) {
             $query->where('status', $status);
@@ -250,7 +248,6 @@ class PassiveInvoiceController extends Controller
     {
         $invoice->loadMissing([
             'serials.product',
-            'customer',
             'supplier',
             'primaNote.movimenti.conto',
             'scadenze',
@@ -264,10 +261,6 @@ class PassiveInvoiceController extends Controller
             ->latest('received_at')
             ->limit(50)
             ->get();
-
-        $customers = Customer::query()
-            ->orderBy('company_name')
-            ->get(['id', 'company_name', 'vat_number']);
 
         $products = Product::query()
             ->orderBy('name')
@@ -283,7 +276,7 @@ class PassiveInvoiceController extends Controller
                 ->get(['id', 'code', 'name']);
         }
 
-        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'customers', 'products', 'conti'));
+        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'products', 'conti'));
     }
 
     /**
@@ -899,34 +892,6 @@ class PassiveInvoiceController extends Controller
             return redirect()
                 ->back()
                 ->with('error', 'Errore nell\'archiviazione delle fatture');
-        }
-    }
-
-    /**
-     * Collega una fattura ricevuta a un cliente
-     */
-    public function linkCustomer(Request $request, ReceivedInvoice $invoice): RedirectResponse
-    {
-        try {
-            $request->validate([
-                'customer_id' => 'required|exists:customers,id',
-            ]);
-
-            $invoice->update(['customer_id' => $request->customer_id]);
-
-            return redirect()
-                ->back()
-                ->with('success', 'Fattura collegata al cliente');
-
-        } catch (\Exception $e) {
-            Log::error('Errore nel collegamento della fattura', [
-                'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return redirect()
-                ->back()
-                ->with('error', 'Errore nel collegamento della fattura');
         }
     }
 

@@ -122,7 +122,7 @@ class DashboardController extends Controller
             ->with('invoice')
             ->get();
 
-        $recentReceivedInvoices = ReceivedInvoice::with('customer')
+        $recentReceivedInvoices = ReceivedInvoice::query()
             ->latest('received_at')
             ->limit(5)
             ->get();

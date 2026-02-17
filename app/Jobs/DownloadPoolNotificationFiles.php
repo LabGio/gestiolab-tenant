@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
 
 class DownloadPoolNotificationFiles implements ShouldQueue
 {
@@ -62,6 +63,7 @@ class DownloadPoolNotificationFiles implements ShouldQueue
         $downloaded = 0;
         $skipped = 0;
         $failed = 0;
+        $converted = 0;
 
         foreach ($notifications as $notification) {
             $data = $notification->notification_data;
@@ -79,8 +81,48 @@ class DownloadPoolNotificationFiles implements ShouldQueue
             $fileName = $this->sanitizeFileName($fileName);
             $path = 'fatturapa/pool/' . $fileName;
 
+            $isP7m = (bool) preg_match('/\.p7m$/iu', $fileName);
+            $xmlFileName = null;
+            $xmlPath = null;
+            if ($isP7m) {
+                $xmlFileName = preg_replace('/\.p7m$/iu', '', $fileName) ?: ('pool_' . $notification->id);
+                if (!preg_match('/\.xml$/iu', $xmlFileName)) {
+                    $xmlFileName .= '.xml';
+                }
+                $xmlFileName = $this->sanitizeFileName($xmlFileName);
+                $xmlPath = 'fatturapa/pool/' . $xmlFileName;
+            }
+
             if (Storage::disk('local')->exists($path)) {
-                $notification->update(['file_path' => $path]);
+                // If we already have the .xml extracted from a previously downloaded .p7m, point to it.
+                if ($isP7m && is_string($xmlPath) && is_string($xmlFileName) && Storage::disk('local')->exists($xmlPath)) {
+                    $notification->update([
+                        'file_path' => $xmlPath,
+                        'file_name' => $xmlFileName,
+                    ]);
+                    $skipped++;
+                    continue;
+                }
+
+                // Otherwise, try to extract XML now.
+                if ($isP7m && is_string($xmlPath) && is_string($xmlFileName)) {
+                    $ok = $this->tryConvertStoredP7mToXml($path, $xmlPath);
+                    if ($ok) {
+                        $notification->update([
+                            'file_path' => $xmlPath,
+                            'file_name' => $xmlFileName,
+                        ]);
+                        $converted++;
+                        $skipped++;
+                        continue;
+                    }
+                }
+
+                $updates = ['file_path' => $path];
+                if (empty($notification->file_name)) {
+                    $updates['file_name'] = $fileName;
+                }
+                $notification->update($updates);
                 $skipped++;
                 continue;
             }
@@ -98,7 +140,36 @@ class DownloadPoolNotificationFiles implements ShouldQueue
             }
 
             Storage::disk('local')->put($path, $content);
-            $notification->update(['file_path' => $path]);
+
+            // If downloaded file is a .p7m, try to extract the inner XML and store it as .xml.
+            if ($isP7m && is_string($xmlPath) && is_string($xmlFileName)) {
+                if (Storage::disk('local')->exists($xmlPath)) {
+                    $notification->update([
+                        'file_path' => $xmlPath,
+                        'file_name' => $xmlFileName,
+                    ]);
+                    $converted++;
+                    $downloaded++;
+                    continue;
+                }
+
+                $ok = $this->tryConvertStoredP7mToXml($path, $xmlPath);
+                if ($ok) {
+                    $notification->update([
+                        'file_path' => $xmlPath,
+                        'file_name' => $xmlFileName,
+                    ]);
+                    $converted++;
+                    $downloaded++;
+                    continue;
+                }
+            }
+
+            $updates = ['file_path' => $path];
+            if (empty($notification->file_name)) {
+                $updates['file_name'] = $fileName;
+            }
+            $notification->update($updates);
             $downloaded++;
         }
 
@@ -106,8 +177,76 @@ class DownloadPoolNotificationFiles implements ShouldQueue
             'downloaded' => $downloaded,
             'skipped' => $skipped,
             'failed' => $failed,
+            'converted' => $converted,
             'limit' => $this->limit,
         ]);
+    }
+
+    private function tryConvertStoredP7mToXml(string $p7mStoragePath, string $xmlStoragePath): bool
+    {
+        if (!Storage::disk('local')->exists($p7mStoragePath)) {
+            return false;
+        }
+
+        Storage::disk('local')->makeDirectory('tmp');
+
+        $inputFull = Storage::disk('local')->path($p7mStoragePath);
+        $tmpRel = 'tmp/pool_extract_' . uniqid('', true) . '.xml';
+        $outputFull = Storage::disk('local')->path($tmpRel);
+
+        // Explicit command list (array-args) to avoid shell parsing.
+        $runs = [
+            ['openssl', 'cms', '-verify', '-inform', 'DER', '-in', $inputFull, '-noverify', '-out', $outputFull],
+            ['openssl', 'smime', '-verify', '-inform', 'DER', '-in', $inputFull, '-noverify', '-out', $outputFull],
+            ['openssl', 'cms', '-verify', '-inform', 'PEM', '-in', $inputFull, '-noverify', '-out', $outputFull],
+            ['openssl', 'smime', '-verify', '-inform', 'PEM', '-in', $inputFull, '-noverify', '-out', $outputFull],
+        ];
+
+        $xmlContent = null;
+
+        foreach ($runs as $args) {
+            try {
+                @unlink($outputFull);
+                $p = new Process($args);
+                $p->setTimeout(25);
+                $p->run();
+
+                if (!$p->isSuccessful()) {
+                    continue;
+                }
+
+                if (!is_file($outputFull) || filesize($outputFull) <= 0) {
+                    continue;
+                }
+
+                $out = file_get_contents($outputFull);
+                if (!is_string($out) || trim($out) === '') {
+                    continue;
+                }
+
+                $trim = ltrim($out);
+                if (!str_starts_with($trim, '<') && !str_starts_with($trim, '<?xml')) {
+                    continue;
+                }
+                if (!str_contains($out, 'FatturaElettronica')) {
+                    continue;
+                }
+
+                $xmlContent = $out;
+                break;
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        Storage::disk('local')->delete($tmpRel);
+
+        if (!is_string($xmlContent) || trim($xmlContent) === '') {
+            return false;
+        }
+
+        Storage::disk('local')->put($xmlStoragePath, $xmlContent);
+        return true;
     }
 
     private function safeUriForLogs(string $uri): string

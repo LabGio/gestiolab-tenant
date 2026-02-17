@@ -112,36 +112,46 @@
                                     $isPurchaseReceipt = ((string) $dir === 'Acquisto' && (string) $tipo === 'Ricezione');
                                     $tipoLabel = ($isPurchaseReceipt && $meta) ? 'Ricezione + MetaDati' : $tipo;
 
-                                    $metaNomeFile = $meta ? (data_get($meta->notification_data, 'NomeFile') ?? data_get($meta->notification_data, 'nome_file') ?? $meta->file_name) : null;
-                                    $metaFormato = $meta ? (data_get($meta->notification_data, 'Formato') ?? data_get($meta->notification_data, 'formato')) : null;
-                                    $metaHash = $meta ? (data_get($meta->notification_data, 'Hash') ?? data_get($meta->notification_data, 'hash')) : null;
+                                    $ri = $n->receivedInvoice;
+                                    $parsed = is_array($n->parsed_document ?? null) ? $n->parsed_document : null;
+
+                                    $fornitore = $ri
+                                        ? ($ri->supplier_name ?: (optional($ri->supplier)->company_name ?: '-'))
+                                        : (data_get($parsed, 'supplier_name') ?: '-');
+
+                                    $numeroDocumento = $ri
+                                        ? ($ri->invoice_number ?: ('#' . $ri->id))
+                                        : (data_get($parsed, 'invoice_number') ?: '-');
+
+                                    $parsedTot = data_get($parsed, 'total');
+                                    $totaleDocumento = $ri
+                                        ? ('€ ' . number_format((float) ($ri->total ?? 0), 2, ',', '.'))
+                                        : (is_numeric($parsedTot) ? ('€ ' . number_format((float) $parsedTot, 2, ',', '.')) : '-');
 
                                     $hasFilePath = !empty($n->file_path);
                                     $uri = data_get($n->notification_data, 'URI');
                                     $hasUri = is_string($uri) && trim($uri) !== '';
                                     $alreadyLinked = !empty($n->received_invoice_id);
+
+                                    $hasSummary = ($fornitore !== '-' && $numeroDocumento !== '-' && $totaleDocumento !== '-');
                                 @endphp
                                 <tr>
                                     <td>
-                                        <div class="fw-semibold">{{ $n->description ?: 'Notifica' }}</div>
-                                        <div class="text-muted small">ID: {{ $n->fatturapa_notification_id ?? '-' }}</div>
-                                        @if(!empty($n->file_name))
-                                            <div class="text-muted small">File: {{ $n->file_name }}</div>
-                                        @endif
+                                        <div class="fw-semibold">
+                                            {{ $isPurchaseReceipt ? 'Documento Ricevuto' : ($n->description ?: 'Notifica') }}
+                                            @if($isPurchaseReceipt && !$hasSummary)
+                                                <i class="bi bi-info-circle ms-2 text-muted"
+                                                   title="I dati (Fornitore, N. documento, Totale) vengono letti dal file della fattura: saranno disponibili dopo lo scaricamento dal Pool (URI). Se il file è .p7m viene convertito in XML automaticamente."></i>
+                                            @endif
+                                        </div>
+                                        <div class="text-muted small">Fornitore: {{ $fornitore }}</div>
+                                        <div class="text-muted small">N. documento: {{ $numeroDocumento }}</div>
+                                        <div class="text-muted small">Totale Documento: {{ $totaleDocumento }}</div>
 
                                         @if($isPurchaseReceipt && $meta)
                                             <div class="text-muted small mt-1">
-                                                <span class="badge bg-light text-dark border">MetaDati</span>
-                                                @if(!empty($metaNomeFile))
-                                                    <span class="ms-1">{{ $metaNomeFile }}</span>
-                                                @endif
-                                                @if(!empty($metaFormato))
-                                                    <span class="ms-2">{{ $metaFormato }}</span>
-                                                @endif
-                                                @if(!empty($metaHash))
-                                                    <span class="ms-2">Hash: {{ \Illuminate\Support\Str::limit(preg_replace('/\s+/', '', (string) $metaHash), 18, '…') }}</span>
-                                                @endif
-                                                <a class="ms-2 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio MetaDati">
+                                                Metadati
+                                                <a class="ms-1 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio MetaDati">
                                                     Dettaglio
                                                 </a>
                                             </div>

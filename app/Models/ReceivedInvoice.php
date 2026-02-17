@@ -14,7 +14,6 @@ class ReceivedInvoice extends Model
     use HasFactory;
 
     protected $fillable = [
-        'customer_id',
         'supplier_id',
         'fatturapa_key',
         'invoice_number',
@@ -47,14 +46,6 @@ class ReceivedInvoice extends Model
         'vat_amount' => 'decimal:2',
         'total' => 'decimal:2',
     ];
-
-    /**
-     * Relazione con il cliente
-     */
-    public function customer(): BelongsTo
-    {
-        return $this->belongsTo(Customer::class);
-    }
 
     public function supplier(): BelongsTo
     {

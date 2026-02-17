@@ -159,37 +159,6 @@
                 </div>
             @endif
 
-            <div class="card shadow-sm">
-                <div class="card-header bg-white fw-semibold">Collega a cliente</div>
-                <div class="card-body">
-                    @if($invoice->customer)
-                        <div class="mb-2">
-                            <div class="text-muted small">Attualmente collegata a</div>
-                            <div class="fw-semibold">
-                                <a href="{{ route('customers.show', $invoice->customer) }}" class="text-decoration-none">
-                                    {{ $invoice->customer->company_name }}
-                                </a>
-                            </div>
-                        </div>
-                    @endif
-
-                    <form method="POST" action="{{ route('passive-invoices.link-customer', $invoice) }}">
-                        @csrf
-                        <label class="form-label">Cliente</label>
-                        <select name="customer_id" class="form-select" required>
-                            <option value="" disabled selected>Seleziona...</option>
-                            @foreach(($customers ?? []) as $customer)
-                                <option value="{{ $customer->id }}" {{ (int)$invoice->customer_id === (int)$customer->id ? 'selected' : '' }}>
-                                    {{ $customer->company_name }}{{ $customer->vat_number ? ' — ' . $customer->vat_number : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                        <button type="submit" class="btn btn-primary mt-2">
-                            <i class="bi bi-link-45deg"></i> Collega
-                        </button>
-                    </form>
-                </div>
-            </div>
         </div>
     </div>
 
@@ -212,7 +181,7 @@
             </div>
         </div>
         <div class="card-body">
-            @php($lines = $invoice->lines ?? collect())
+            @php($lines = ($invoice->lines ?? collect())->filter(fn($l) => abs((float)($l->imponibile ?? 0)) >= 0.00001))
 
             @if($lines->isEmpty())
                 <div class="text-muted">Nessuna riga salvata. Usa “Sync da XML” per importare DettaglioLinee.</div>
@@ -294,11 +263,15 @@
                                                 <div class="form-text">Se ordinaria, ripartisce i costi per conto.</div>
                                             </td>
                                             <td>
-                                                <select name="lines[{{ $line->id }}][accounting_mode]" class="form-select form-select-sm mb-1">
+                                                <select name="lines[{{ $line->id }}][accounting_mode]" class="form-select form-select-sm mb-1"
+                                                    data-bs-toggle="tooltip" data-bs-placement="left"
+                                                    title="Contabilità — AUTO: il sistema può aggiornare automaticamente il conto durante ‘Sync da XML’. MANUAL: mantiene il conto scelto da te e non lo sovrascrive.">
                                                     <option value="auto" {{ ($line->accounting_mode ?? 'auto') === 'auto' ? 'selected' : '' }}>AUTO</option>
                                                     <option value="manual" {{ ($line->accounting_mode ?? 'auto') === 'manual' ? 'selected' : '' }}>MANUAL</option>
                                                 </select>
-                                                <select name="lines[{{ $line->id }}][inventory_mode]" class="form-select form-select-sm">
+                                                <select name="lines[{{ $line->id }}][inventory_mode]" class="form-select form-select-sm"
+                                                    data-bs-toggle="tooltip" data-bs-placement="left"
+                                                    title="Magazzino — AUTO: prova ad agganciare prodotto/qty (se quantità intera) durante ‘Sync da XML’. MANUAL: mantiene prodotto, carico e quantità impostati da te.">
                                                     <option value="auto" {{ ($line->inventory_mode ?? 'auto') === 'auto' ? 'selected' : '' }}>AUTO</option>
                                                     <option value="manual" {{ ($line->inventory_mode ?? 'auto') === 'manual' ? 'selected' : '' }}>MANUAL</option>
                                                 </select>
@@ -498,16 +471,13 @@
 
 @section('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    try {
-        const el = document.querySelector('select[name="customer_id"]');
-        if (el && window.TomSelect && !el.classList.contains('ts-initialized')) {
-            new TomSelect(el, { create: false, allowEmptyOption: true, maxOptions: 1000 });
-            el.classList.add('ts-initialized');
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof bootstrap === 'undefined' || !bootstrap.Tooltip) {
+            return;
         }
-    } catch (e) {
-        // ignore
-    }
-});
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+            new bootstrap.Tooltip(el);
+        });
+    });
 </script>
 @endsection

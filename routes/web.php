@@ -243,7 +243,6 @@ Route::middleware('auth')->group(function () {
         Route::post('{invoice}/process', [PassiveInvoiceController::class, 'process'])->name('process');
         Route::post('{invoice}/archive', [PassiveInvoiceController::class, 'archive'])->name('archive');
         Route::post('archive-all', [PassiveInvoiceController::class, 'archiveAll'])->name('archive-all');
-        Route::post('{invoice}/link-customer', [PassiveInvoiceController::class, 'linkCustomer'])->name('link-customer');
 
         // Statistiche
         Route::get('statistics', [PassiveInvoiceController::class, 'statistics'])->name('statistics');

@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\ReceivedInvoice;
 use App\Models\ReceivedInvoiceLine;
 use App\Models\FatturapaNotification;
-use App\Models\Customer;
 use App\Models\Supplier;
 use App\Models\Product;
 use App\Models\StockMovement;
@@ -469,14 +468,6 @@ class PassiveInvoiceService
                 'downloaded_at' => now()->toIso8601String(),
             ]);
 
-            // Cerca il cliente per VAT
-            if (!empty($invoiceData['supplier_vat'])) {
-                $customer = Customer::where('vat_number', $invoiceData['supplier_vat'])
-                    ->orWhere('company_name', $invoiceData['supplier_name'])
-                    ->first();
-                $invoiceData['customer_id'] = $customer?->id;
-            }
-
             // Risolvi/crea il fornitore e collega supplier_id (modulo fornitori)
             $supplierVat = trim((string) ($invoiceData['supplier_vat'] ?? ''));
             $supplierName = trim((string) ($invoiceData['supplier_name'] ?? ''));
@@ -655,6 +646,70 @@ class PassiveInvoiceService
     }
 
     /**
+     * Best-effort: estrae un riassunto (fornitore/numero/totale) da un contenuto XML già scaricato.
+     *
+     * Nota: se il contenuto non è XML puro (es. .p7m binario), ritorna null.
+     *
+     * @return array{supplier_name:string,invoice_number:string,total:float}|null
+     */
+    public function extractInvoiceSummaryFromXmlContent(string $content): ?array
+    {
+        $xmlString = $this->tryExtractXmlString($content);
+        if (!$xmlString) {
+            return null;
+        }
+
+        $prev = libxml_use_internal_errors(true);
+        try {
+            $xml = simplexml_load_string($xmlString);
+            if (!$xml instanceof SimpleXMLElement) {
+                return null;
+            }
+
+            $data = $this->extractInvoiceData($xml);
+
+            return [
+                'supplier_name' => (string) ($data['supplier_name'] ?? ''),
+                'invoice_number' => (string) ($data['invoice_number'] ?? ''),
+                'total' => (float) ($data['total'] ?? 0),
+            ];
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($prev);
+        }
+    }
+
+    private function tryExtractXmlString(string $content): ?string
+    {
+        $content = trim($content);
+        if ($content === '') {
+            return null;
+        }
+
+        // Fast-path: looks like XML already.
+        if (str_starts_with($content, '<?xml') || str_starts_with($content, '<')) {
+            return $content;
+        }
+
+        // Some sources may prepend garbage; try to find an XML prolog or root.
+        $pos = strpos($content, '<?xml');
+        if ($pos === false) {
+            $pos = strpos($content, '<FatturaElettronica');
+        }
+        if ($pos === false) {
+            $pos = strpos($content, '<p:FatturaElettronica');
+        }
+
+        if ($pos === false) {
+            return null;
+        }
+
+        return substr($content, $pos);
+    }
+
+    /**
      * Estrae le righe DettaglioLinee (DatiBeniServizi) in formato normalizzato.
      */
     private function extractInvoiceLines(SimpleXMLElement $xml): array
@@ -683,7 +738,13 @@ class PassiveInvoiceService
                 'unita_misura' => $unita,
                 'prezzo_unitario' => is_string($prezzoUnit) && $prezzoUnit !== '' ? (float) $prezzoUnit : null,
                 // in FatturaPA spesso è imponibile linea (netto IVA)
-                'imponibile' => is_string($prezzoTot) && $prezzoTot !== '' ? (float) $prezzoTot : 0.0,
+                'imponibile' => is_string($prezzoTot) && $prezzoTot !== ''
+                    ? (float) $prezzoTot
+                    : (
+                        (is_string($quantita) && $quantita !== '' && is_string($prezzoUnit) && $prezzoUnit !== '')
+                            ? ((float) $quantita) * ((float) $prezzoUnit)
+                            : 0.0
+                    ),
                 'aliquota_iva' => is_string($aliquota) && $aliquota !== '' ? (float) $aliquota : null,
                 'natura_iva' => $natura,
                 'product_code_type' => $codeType,
@@ -717,6 +778,12 @@ class PassiveInvoiceService
                 (string) ($row['product_code'] ?? ''),
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
+            // Escludi righe a imponibile zero dalla gestione.
+            // Usiamo tolleranza per evitare problemi di floating.
+            if (abs((float) ($row['imponibile'] ?? 0.0)) < 0.00001) {
+                continue;
+            }
+
             $lines[] = $row;
         }
 
@@ -730,11 +797,18 @@ class PassiveInvoiceService
     {
         $rows = $this->extractInvoiceLines($xml);
 
-        if (empty($rows)) {
-            return;
-        }
-
         DB::transaction(function () use ($invoice, $rows) {
+            // Pulizia: rimuove eventuali righe già salvate con imponibile=0.
+            // Serve sia per storico, sia perché ora le escludiamo dall'import.
+            ReceivedInvoiceLine::query()
+                ->where('received_invoice_id', $invoice->id)
+                ->where('imponibile', 0)
+                ->delete();
+
+            if (empty($rows)) {
+                return;
+            }
+
             foreach ($rows as $row) {
                 /** @var ReceivedInvoiceLine $line */
                 $line = ReceivedInvoiceLine::query()->firstOrNew([
@@ -831,7 +905,10 @@ class PassiveInvoiceService
      */
     public function applyInventoryMovementsForReceivedInvoice(ReceivedInvoice $invoice): array
     {
-        $lines = $invoice->lines()->where('inventory_enabled', true)->get();
+        $lines = $invoice->lines()
+            ->where('inventory_enabled', true)
+            ->where('imponibile', '<>', 0)
+            ->get();
 
         $created = 0;
         $skipped = 0;

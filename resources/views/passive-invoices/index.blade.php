@@ -80,7 +80,6 @@
                             <th style="width: 120px;">Data</th>
                             <th style="width: 140px;">Totale</th>
                             <th style="width: 120px;">Stato</th>
-                            <th style="width: 200px;">Cliente</th>
                             <th style="width: 280px;" class="text-end">Azioni</th>
                         </tr>
                     </thead>
@@ -112,15 +111,6 @@
                                     @endphp
                                     <span class="badge {{ $badge }}">{{ strtoupper($invoice->status ?? 'N/A') }}</span>
                                 </td>
-                                <td>
-                                    @if($invoice->customer)
-                                        <a href="{{ route('customers.show', $invoice->customer) }}" class="text-decoration-none">
-                                            {{ $invoice->customer->company_name }}
-                                        </a>
-                                    @else
-                                        <span class="text-muted">Non collegato</span>
-                                    @endif
-                                </td>
                                 <td class="text-end">
                                     <a href="{{ route('passive-invoices.show', $invoice) }}" class="btn btn-sm btn-outline-primary">
                                         <i class="bi bi-eye"></i> Dettaglio
@@ -150,7 +140,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="text-center text-muted p-4">Nessuna fattura trovata.</td>
+                                <td colspan="7" class="text-center text-muted p-4">Nessuna fattura trovata.</td>
                             </tr>
                         @endforelse
                     </tbody>
