@@ -219,8 +219,8 @@
                                         <td class="fw-semibold">€ {{ number_format((float)$line->imponibile, 2, ',', '.') }}</td>
                                         <td class="text-muted">{{ $line->aliquota_iva !== null ? number_format((float)$line->aliquota_iva, 2, ',', '.') : '—' }}</td>
                                         <td>
-                                            <select name="lines[{{ $line->id }}][product_id]" class="form-select form-select-sm js-product-select" data-line-id="{{ $line->id }}">
-                                                <option value="">—</option>
+                                            <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select" data-line-id="{{ $line->id }}">
+                                                <option value="">-- Seleziona un prodotto --</option>
                                                 <option value="__new__">+ Nuovo prodotto (auto)</option>
                                                 @foreach(($products ?? []) as $p)
                                                     <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
@@ -426,6 +426,10 @@
 @endsection
 
 @push('scripts')
+<!-- Tom Select for searchable select (prevent creating new options) -->
+<link href="https://cdn.jsdelivr.net/npm/tom-select/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
+
 <script>
     (function () {
         function updateRow(lineId, selectedValue) {
@@ -449,6 +453,21 @@
         }
 
         function init() {
+            // Make product selects searchable (same UX as customer select in orders)
+            if (typeof TomSelect !== 'undefined') {
+                document.querySelectorAll('.js-product-select').forEach(function (sel) {
+                    if (sel.tomselect) {
+                        return;
+                    }
+                    new TomSelect(sel, {
+                        create: false,
+                        allowEmptyOption: true,
+                        maxOptions: 1000,
+                        placeholder: '-- Seleziona un prodotto --'
+                    });
+                });
+            }
+
             var selects = document.querySelectorAll('.js-product-select');
             selects.forEach(function (sel) {
                 var lineId = sel.getAttribute('data-line-id');

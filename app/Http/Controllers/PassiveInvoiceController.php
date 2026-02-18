@@ -13,6 +13,7 @@ use App\Models\PianoDeiConti;
 use App\Models\ReceivedInvoiceLine;
 use App\Services\Accounting\AccountingService;
 use App\Services\PassiveInvoiceService;
+use App\Services\ProductMatchingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
@@ -852,6 +853,23 @@ class PassiveInvoiceController extends Controller
             }
 
             $line->save();
+
+                // Confirm manual product match by creating/updating supplier alias.
+                if ($invoice->supplier_id && $line->product_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
+                    try {
+                        app(ProductMatchingService::class)->confirmMatch(
+                            (int) $invoice->supplier_id,
+                            (string) $line->descrizione,
+                            (int) $line->product_id,
+                            [
+                                'received_invoice_id' => $invoice->id,
+                                'received_invoice_line_id' => $line->id,
+                            ]
+                        );
+                    } catch (\Throwable $e) {
+                        // ignore: never block save on alias issues
+                    }
+                }
             $updated++;
         }
 

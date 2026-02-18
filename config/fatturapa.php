@@ -93,6 +93,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Product Matching (passive invoices)
+    |--------------------------------------------------------------------------
+    |
+    | Soglia di confidence (0-100) per creare automaticamente un alias
+    | fornitore->prodotto tramite fuzzy matching.
+    |
+    */
+    'product_matching' => [
+        'threshold' => (float) env('FATTURAPA_PRODUCT_MATCH_THRESHOLD', 80),
+        'cache_ttl_seconds' => (int) env('FATTURAPA_PRODUCT_MATCH_CACHE_TTL', 300),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Email Notifications
     |--------------------------------------------------------------------------
     |

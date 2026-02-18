@@ -8,6 +8,7 @@ use App\Models\FatturapaNotification;
 use App\Models\Supplier;
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Services\ProductMatchingService;
 use App\Services\Accounting\AccountingService;
 use SimpleXMLElement;
 use Illuminate\Support\Facades\Log;
@@ -913,6 +914,26 @@ class PassiveInvoiceService
                         $line->product_id = $product->id;
                         $changed = true;
                     }
+                }
+            }
+
+            // Fallback: supplier-specific alias matching based on line description
+            if (!$line->product_id && $invoice->supplier_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
+                try {
+                    $svc = app(ProductMatchingService::class);
+                    $matchId = $svc->findOrCreateMatch((int) $invoice->supplier_id, (string) $line->descrizione, [
+                        'received_invoice_id' => $invoice->id,
+                        'received_invoice_line_id' => $line->id,
+                        'invoice_number' => $invoice->invoice_number,
+                        'product_code' => $line->product_code,
+                        'product_code_type' => $line->product_code_type,
+                    ]);
+                    if ($matchId) {
+                        $line->product_id = $matchId;
+                        $changed = true;
+                    }
+                } catch (\Throwable $e) {
+                    // ignore: never block sync on matching errors
                 }
             }
 
