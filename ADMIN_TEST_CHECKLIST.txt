@@ -1,0 +1,346 @@
+GESTIOLAB — CHECKLIST TEST APPROFONDITA (UTENTE ADMIN)
+Data: 2026-02-19
+
+Obiettivo
+- Verificare in modo sistematico i flussi principali del gestionale (anagrafiche, documenti, PDF/email, WorkOrder, FatturaPA, assistenza, contabilità, statistiche, audit log).
+- Eseguire questi test con un account con ruolo "admin".
+
+Legenda
+[ ] = da fare   [OK] = completato   [KO] = problema rilevato   [NOTE] = annotazioni
+
+
+0) PREREQUISITI TECNICI (UNA TANTUM)
+[ ] Ambiente configurato (.env, DB, storage)
+    - DB raggiungibile + migrations eseguite.
+    - Se usi moduli asincroni: queue attiva.
+[ ] Verifica feature flags (da .env) per capire cosa aspettarsi in UI
+    - FEATURE_WORKORDER (default true)
+    - FEATURE_ASSISTANCE (default true)
+    - FEATURE_ACCOUNTING (default true)
+    - FEATURE_FATTURAPA_SEND (default true)
+[ ] Storage pubblico collegato (necessario per firme WorkOrder e asset):
+    - comando: php artisan storage:link
+[ ] Mail configurata (anche solo driver log) per test invii:
+    - verificare config/mail e .env
+
+
+1) ACCESSO / SICUREZZA / SESSIONE
+[ ] Login admin da /login
+[ ] Accesso a / (homepage) dopo login
+[ ] Logout e verifica che /dashboard o /customers richiedano login
+[ ] Password reset (flusso guest)
+    - /forgot-password: invio richiesta
+    - /reset-password/{token}: cambio password (in ambiente test)
+[ ] Rate limit su azioni “fetch file” notifiche (throttle:10,1)
+    - ripetere rapidamente l’azione e verificare risposta coerente (blocchi/limiti)
+
+
+2) PROFILO UTENTE
+[ ] Apri /profile
+[ ] Modifica dati profilo (campo testuale) e salva
+[ ] Verifica persistenza dopo refresh e nuovo login
+
+
+3) GESTIONE UTENTI (SOLO ADMIN)
+Percorso: /users
+[ ] Lista utenti: caricamento e paginazione (se presente)
+[ ] Crea utente non-admin
+    - verifica validazioni (email unica, campi obbligatori)
+[ ] Modifica utente
+[ ] Disabilitazione/limitazioni (se previste dall’interfaccia)
+[ ] Invia “password reset” dall’admin: azione users/{user}/send-password-reset
+[ ] Verifica che un utente non-admin NON possa accedere a /users (403/redirect)
+
+
+4) ANAGRAFICHE: CLIENTI / CONTATTI / INDIRIZZI
+4.1 Clienti
+Percorso: /customers
+[ ] Crea cliente con dati minimi
+[ ] Compila campi “fiscali” (P.IVA / C.F.) e verifica formati/validazioni
+[ ] Modifica cliente e verifica storico/persistenza
+[ ] Soft delete cliente
+[ ] Restore cliente (PATCH customers/{customer}/restore)
+
+4.2 Contatti cliente
+Percorso: /customer_contacts
+[ ] Crea contatto collegato a cliente
+[ ] Modifica contatto
+[ ] Elimina contatto
+
+4.3 Indirizzi
+Percorso: /addresses
+[ ] Crea indirizzo (fatturazione/spedizione, se presenti come campi)
+[ ] Associa indirizzo a cliente
+[ ] Test API locations (solo autenticati)
+    - /locations/provinces/{countryCode}
+    - /locations/cities/{provinceCode}
+    - /locations/postal-codes/{cityId}
+    - verifica che le select/lookup in UI si popolino correttamente
+
+
+5) FORNITORI
+Percorso: /suppliers
+[ ] Crea fornitore con dati minimi
+[ ] Soft delete fornitore
+[ ] Restore fornitore (PATCH suppliers/{supplier}/restore)
+
+
+6) PRODOTTI / CATEGORIE / SERIALI
+6.1 Categorie
+Percorso: /product-categories
+[ ] Crea categoria
+[ ] Modifica categoria
+[ ] Elimina categoria
+
+6.2 Prodotti
+Percorso: /products
+[ ] Crea prodotto con categoria
+[ ] Modifica prezzo/descrizione e verifica riflessi su documenti nuovi
+[ ] Soft delete prodotto
+[ ] Restore prodotto (PATCH products/{product}/restore)
+
+6.3 Seriali prodotto
+Percorso: /products/{product}/serials
+[ ] Aggiungi seriale al prodotto
+[ ] Modifica seriale
+[ ] Elimina seriale
+[ ] Verifica vincoli: seriali duplicati (se bloccati) e messaggi d’errore
+
+
+7) PREVENTIVI (QUOTES) + PDF + EMAIL
+Percorso: /quotes
+[ ] Crea preventivo per cliente
+[ ] Inserisci voci preventivo (quantità, prezzi, IVA se presente)
+[ ] Genera PDF preventivo: GET quotes/{quote}/pdf
+[ ] Invia PDF via email: POST quotes/{quote}/send-pdf-email
+    - verifica esito UI + mail inviata (log/mailhog/smtp)
+[ ] Modifica preventivo dopo generazione PDF e rigenera PDF
+[ ] Test error handling: invio email senza email cliente (se possibile) -> messaggio chiaro
+
+
+8) ORDINI (ORDERS) + PDF + DDT/INVOICE DA ORDINE
+Percorso: /orders
+[ ] Crea ordine da zero per cliente
+[ ] Verifica numerazione ordine (progressivo)
+[ ] Inserisci voci ordine
+[ ] Genera PDF ordine: GET orders/{order}/pdf
+[ ] Crea DDT da ordine: POST orders/{order}/ddts
+    - verifica che il DDT venga creato e collegato correttamente
+[ ] Crea fattura da ordine: POST orders/{order}/invoices
+
+
+9) DDT (DOCUMENTI DI TRASPORTO) + PDF
+Percorso: /ddts
+[ ] Crea DDT manuale
+[ ] Se presente: recupero indirizzi spedizione cliente (ddts/customer-shipping-addresses)
+[ ] Genera PDF DDT: GET ddts/{ddt}/pdf
+[ ] DDT “from orders”: POST ddts/from-orders (creazione da ordini multipli)
+
+
+10) WORKORDER (SE FEATURE_WORKORDER=true)
+10.1 Setup Admin (backoffice)
+Percorsi: /workers e /work-teams
+[ ] Crea operaio attivo (email+password)
+[ ] Crea team e assegna operai
+[ ] Verifica che solo admin possa accedere a /workers e /work-teams
+
+10.2 Aggancio WorkOrder dal DDT
+[ ] Apri un DDT e vai su “Gestisci WorkOrder”
+    - endpoint: GET ddts/{ddt}/work-order
+[ ] Salva WorkOrder con:
+    - descrizione lavoro, note cliente, note interne
+    - pianificazione (inizio/fine)
+    - team assegnato e/o operai specifici
+[ ] Verifica persistenza e che la WorkOrder sia 1:1 col DDT (non duplicabile)
+
+10.3 Portale operaio (/wo)
+[ ] Login operaio: /wo/login
+[ ] Lista “work-orders” visibile solo se assegnato direttamente o via team
+[ ] Avvio timer: POST /wo/work-orders/{workOrder}/time/start
+[ ] Stop timer: POST /wo/work-orders/{workOrder}/time/stop
+[ ] Vincolo: impedire due timer aperti contemporaneamente per stesso operaio su stessa WO
+[ ] Firma cliente (mobile):
+    - GET /wo/work-orders/{workOrder}/signature
+    - POST /wo/work-orders/{workOrder}/signature (salva PNG)
+[ ] Verifica visibilità firma in backoffice e nel PDF DDT (se previsto)
+
+
+11) FATTURE (INVOICES) + PDF + XML
+Percorso: /invoices
+[ ] Crea fattura per cliente
+[ ] Aggiungi righe, totali, eventuali riferimenti
+[ ] Genera PDF fattura: GET invoices/{invoice}/pdf
+[ ] Genera XML fattura (non invio): GET invoices/{invoice}/xml
+[ ] Crea fattura “from DDTs”: POST invoices/from-ddts
+[ ] Crea DDT da fattura: POST /invoices/{invoice}/ddts (consentito solo se FEATURE_DDT_FROM_INVOICE=true)
+
+
+12) NOTE DI CREDITO (CREDIT NOTES) + PDF + XML
+Percorso: /credit-notes
+[ ] Crea nota di credito da fattura: GET invoices/{invoice}/credit-notes/create
+[ ] Genera PDF nota di credito: GET credit-notes/{credit_note}/pdf
+[ ] Genera XML nota di credito (non invio): GET credit-notes/{credit_note}/xml
+
+
+13) FATTURAPA — INVIO (ATTIVO) (SE FEATURE_FATTURAPA_SEND=true)
+Percorsi: /fatturapa/*
+Nota: queste azioni possono inviare documenti reali. In ambiente test usa chiavi e canali di prova.
+
+[ ] Apri dashboard: /fatturapa
+[ ] Lista “da inviare”: /fatturapa/to-send
+[ ] Lista inviate: /fatturapa/list
+[ ] Dettaglio fattura FatturaPA: /fatturapa/show/{invoice}
+[ ] Check status: POST /fatturapa/check-status/{invoice}
+[ ] Download XML e ricevuta (se presenti):
+    - GET /fatturapa/{invoice}/download-xml
+    - GET /fatturapa/{invoice}/download-receipt
+
+Test consigliati “safe” da CLI (senza invio reale, se supportato):
+[ ] php artisan fatturapa:test
+[ ] php artisan fatturapa:simulate --list
+[ ] php artisan fatturapa:simulate {INVOICE_ID} --dry-run
+
+Note di credito su FatturaPA:
+[ ] Invia nota di credito: POST /fatturapa/credit-notes/send/{credit_note}
+[ ] Check status nota di credito: POST /fatturapa/credit-notes/check-status/{credit_note}
+[ ] Download xml/ricevuta nota di credito
+
+
+14) NOTIFICHE (POOL) — PAGINA DEDICATA
+Percorso: /notifications
+[ ] Apri elenco notifiche
+[ ] Apri dettaglio notifica
+[ ] Fetch file from pool (se disponibile): POST /notifications/{notification}/fetch-file
+[ ] Download file salvato: GET /notifications/{notification}/download-file
+[ ] Mark processed: POST /notifications/{notification}/mark-processed
+
+
+15) FATTURAPA — PASSIVO (RICEZIONE) + WORKFLOW COMPLETO
+Percorso: /passive-invoices
+[ ] Dashboard passivo
+[ ] Scarica notifiche (Pool): POST /passive-invoices/download-notifications
+[ ] Notifiche: verifica redirect GET /passive-invoices/notifications e dettaglio
+[ ] Bulk download file da Pool URI (max 10 per click): POST /passive-invoices/download-notification-files
+[ ] Lista fatture ricevute: /passive-invoices/list
+[ ] Dettaglio fattura ricevuta + download XML: GET /passive-invoices/{invoice}/download-xml
+
+Gestione righe e magazzino (ibrido)
+[ ] Sync lines: POST /passive-invoices/{invoice}/lines/sync
+[ ] Update lines: POST /passive-invoices/{invoice}/lines/update
+[ ] Apply inventory: POST /passive-invoices/{invoice}/inventory/apply
+
+Seriali su fatture ricevute
+[ ] Aggiungi seriale ricevuto: POST /passive-invoices/{invoice}/serials
+[ ] Elimina seriale: DELETE /passive-invoices/{invoice}/serials/{serial}
+
+Process / Archive
+[ ] Process singola: POST /passive-invoices/{invoice}/process
+[ ] Process all: POST /passive-invoices/process-all
+[ ] Archive singola: POST /passive-invoices/{invoice}/archive
+[ ] Archive all: POST /passive-invoices/archive-all
+
+Statistiche passivo
+[ ] /passive-invoices/statistics
+
+Import manuale da notifica
+[ ] POST /notifications/{notification}/import-received-invoice
+    - verifica che crei/agganci una received_invoice corretta
+
+
+16) DATI AZIENDALI (COMPANY SETTINGS) (SOLO ADMIN)
+Percorso: /company
+[ ] Visualizza company settings
+[ ] Modifica dati aziendali principali e salva
+[ ] Verifica che i dati compaiano in PDF (fattura/preventivo/DDT) e/o XML
+
+Indirizzi aziendali
+[ ] Crea indirizzo azienda: /company/addresses/create
+[ ] Imposta default: POST /company/addresses/{address}/default
+[ ] Modifica indirizzo azienda
+[ ] Elimina indirizzo azienda
+[ ] Verifica vincolo: un solo default
+
+
+17) ASSISTENZA (SE FEATURE_ASSISTANCE=true)
+Abbonamenti / Ticket (monte ore)
+Percorsi indicativi: /subscriptions, /customer-subscriptions, /tickets
+[ ] Crea subscription
+[ ] Crea customer-subscription per un cliente
+[ ] Crea fattura da customer-subscription: POST /customer-subscriptions/{customerSubscription}/invoice
+[ ] Ticket: crea ticket
+[ ] Aggiungi work-log a ticket: POST /tickets/{ticket}/work-logs
+[ ] Crea fattura da ticket: POST /tickets/{ticket}/invoice
+[ ] Close and invoice: POST /tickets/{ticket}/close-and-invoice
+
+Verifica scheduling comandi assistenza (se usati in ambiente):
+[ ] php artisan schedule:work (dev) o schedule:run (prod)
+[ ] Verifica che girino:
+    - assistance:notify-subscriptions (08:00)
+    - assistance:expire-subscriptions (07:50)
+
+
+18) CONTABILITÀ (SE FEATURE_ACCOUNTING=true) (SOLO ROLE:admin)
+Percorso: /accounting
+[ ] Dashboard contabilità
+[ ] Prima nota (index + show)
+[ ] Scadenze: lista e paga una scadenza (POST /accounting/scadenze/{scadenza}/pay)
+[ ] Pagamenti: lista
+[ ] Piano dei conti: lista
+[ ] Crea conto: /accounting/conti/create + POST /accounting/conti
+[ ] Modifica conto: /accounting/conti/{conto}/edit + PUT
+[ ] Verifica che utenti non-admin ricevano 403
+
+
+19) STATISTICHE (SOLO ADMIN)
+Percorso: /statistiche
+[ ] Apertura pagina statistiche
+[ ] Verifica coerenza numeri con DB (almeno sanity check su 2-3 metriche)
+
+
+20) AUDIT LOG (SOLO ADMIN)
+Percorso: /audit-logs
+[ ] Visualizza elenco audit logs
+[ ] Visualizza vista detailed: /audit-logs/detailed
+[ ] Verifica che le operazioni CRUD generino nuove entry (es. crea cliente, modifica prodotto)
+[ ] Cancella tutti gli audit logs: DELETE /audit-logs
+    - conferma che l’azione sia protetta e richieda conferma (se presente)
+
+
+21) JOB / QUEUE / SCHEDULER (OPERATIVO)
+Questa sezione verifica che i processi automatici funzionino.
+
+Queue worker (se QUEUE_CONNECTION=database o simile)
+[ ] Avvia worker: php artisan queue:work
+[ ] Esegui un’azione che dispatcha job (es. polling in queue se previsto) e verifica esecuzione
+
+Scheduler
+[ ] In dev: php artisan schedule:work
+[ ] Verifica esecuzione job PollFatturapaNotifications secondo intervallo configurato
+
+Runner unico per shared hosting (FatturaPA)
+[ ] Esecuzione manuale: php cron/fatturapa.php
+    - atteso: config:clear, fatturapa:poll, fatturapa:pool-download-files
+
+
+22) CHECK ERRORI / LOG
+[ ] Controlla storage/logs/* dopo flussi principali
+[ ] Verifica che errori mostrati in UI siano chiari e non espongano segreti (API key / SAS URL)
+
+
+23) REGRESSION RAPIDA (DOPO FIX)
+Ripetere rapidamente:
+[ ] Login/logout
+[ ] Crea cliente + pdf preventivo
+[ ] Crea ordine + pdf ordine
+[ ] Crea DDT + pdf DDT
+[ ] Se attivo: WorkOrder timer + firma
+[ ] Se attivo: Passive invoices download-notifications + download-notification-files
+
+
+SPAZIO NOTE
+- Problemi trovati:
+  - 
+- Dati usati (cliente/prodotto/ticket ecc.):
+  - 
+- Esito finale:
+  - 
