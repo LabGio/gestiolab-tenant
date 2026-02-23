@@ -21,6 +21,9 @@ class Ddt extends Model
         'ddt_date',
         'total',
         'status',
+        'ddt_type',
+        'inbound_ddt_id',
+        'principal_customer_id',
         'notes',
     ];
 
@@ -51,6 +54,16 @@ class Ddt extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    public function inboundDdt(): BelongsTo
+    {
+        return $this->belongsTo(InboundDdt::class, 'inbound_ddt_id');
+    }
+
+    public function principalCustomer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'principal_customer_id');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(DdtItem::class);
@@ -59,6 +72,16 @@ class Ddt extends Model
     public function workOrder(): HasOne
     {
         return $this->hasOne(WorkOrder::class);
+    }
+
+    public function scopeType($query, string $type)
+    {
+        return $query->where('ddt_type', $type);
+    }
+
+    public function isThirdPartyOutbound(): bool
+    {
+        return $this->ddt_type === 'third_party_outbound';
     }
 
     protected static function booted()

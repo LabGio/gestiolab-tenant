@@ -66,6 +66,7 @@ class CustomerController extends Controller
             'tax_code' => 'nullable|string|max:16',
             'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
             'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
+            'is_third_party_principal' => 'nullable|boolean',
             'payment_terms' => 'nullable|integer',
             'credit_limit' => 'nullable|numeric',
             'currency_code' => 'nullable|string|max:3',
@@ -75,8 +76,9 @@ class CustomerController extends Controller
         ]);
 
         $data = $request->only([
-            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by'
+            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
         ]);
+        $data['is_third_party_principal'] = $request->boolean('is_third_party_principal');
 
         Customer::create($data);
 
@@ -129,6 +131,7 @@ class CustomerController extends Controller
             'tax_code' => 'nullable|string|max:16',
             'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
             'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
+            'is_third_party_principal' => 'nullable|boolean',
             'payment_terms' => 'nullable|integer',
             'credit_limit' => 'nullable|numeric',
             'currency_code' => 'nullable|string|max:3',
@@ -138,8 +141,9 @@ class CustomerController extends Controller
         ]);
 
         $data = $request->only([
-            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by'
+            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
         ]);
+        $data['is_third_party_principal'] = $request->boolean('is_third_party_principal');
 
         $customer->update($data);
 

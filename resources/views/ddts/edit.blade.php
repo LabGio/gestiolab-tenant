@@ -61,7 +61,49 @@
                     <option value="">Caricamento indirizzi...</option>
                 </select>
             </div>
+            @if(config('features.third_party'))
+            <div class="col-md-3">
+                <label class="form-label d-block">Tipo DDT</label>
+                @php $ddtTypeValue = old('ddt_type', $ddt->ddt_type ?? 'normal'); @endphp
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="ddt_type" id="ddt_type_normal" value="normal" {{ $ddtTypeValue === 'normal' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="ddt_type_normal">Normale</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="ddt_type" id="ddt_type_third_party" value="third_party_outbound" {{ $ddtTypeValue === 'third_party_outbound' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="ddt_type_third_party">Scarico Conto Terzi</label>
+                </div>
+            </div>
+            <div class="col-md-3 third-party-only" style="display:none;">
+                <label for="principal_customer_id">Committente</label>
+                <select id="principal_customer_id" name="principal_customer_id" class="form-control">
+                    <option value="">-- Seleziona committente --</option>
+                    @foreach($principalCustomers as $principal)
+                        <option value="{{ $principal->id }}" {{ (string) old('principal_customer_id', $ddt->principal_customer_id) === (string) $principal->id ? 'selected' : '' }}>{{ $principal->company_name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            @endif
         </div>
+
+        @if(config('features.third_party'))
+        <div class="row g-3 mt-1 third-party-only" style="display:none;">
+            <div class="col-md-6">
+                <label for="inbound_ddt_id">DDT Carico di riferimento</label>
+                <select id="inbound_ddt_id" name="inbound_ddt_id" class="form-control">
+                    <option value="">-- Seleziona DDT carico --</option>
+                    @foreach($openInboundDdts as $inbound)
+                        <option value="{{ $inbound->id }}" data-principal-id="{{ $inbound->principal_customer_id }}" {{ (string) old('inbound_ddt_id', $ddt->inbound_ddt_id) === (string) $inbound->id ? 'selected' : '' }}>
+                            {{ $inbound->document_number }} - {{ optional($inbound->document_date)->format('d/m/Y') }} - {{ $inbound->principalCustomer?->company_name }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-6">
+                <small class="text-muted d-block mt-4" id="thirdPartyAvailabilityHint">Seleziona un DDT carico per vedere le disponibilità residue.</small>
+            </div>
+        </div>
+        @endif
 
         <div class="form-group">
             <div>
@@ -142,6 +184,20 @@
                                     <div class="col-md-2">
                                         <label class="form-label mb-1">IVA (%)</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][vat_rate]" value="{{ old('items.'.$i.'.vat_rate', $item->vat_rate ?? 22.00) }}">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label mb-1">Lavorazione</label>
+                                        <select class="form-control" name="items[{{ $i }}][processing_type_id]">
+                                            <option value="">Generica</option>
+                                            @foreach($processingTypes as $processingType)
+                                                <option value="{{ $processingType->id }}" {{ (string) old('items.'.$i.'.processing_type_id', $item->processing_type_id) === (string) $processingType->id ? 'selected' : '' }}>
+                                                    {{ $processingType->name }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <input type="hidden" name="items[{{ $i }}][processing_type]" value="{{ old('items.'.$i.'.processing_type', $item->processing_type) }}">
+                                        <input type="hidden" name="items[{{ $i }}][third_party_price_list_id]" value="{{ old('items.'.$i.'.third_party_price_list_id', $item->third_party_price_list_id) }}">
+                                        <input type="hidden" name="items[{{ $i }}][price_manually_overridden]" value="{{ old('items.'.$i.'.price_manually_overridden', $item->price_manually_overridden ? 1 : 0) }}">
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label mb-1">Subtotale</label>

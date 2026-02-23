@@ -47,6 +47,12 @@
                 <option value="SUSPENDED">Sospeso</option>
             </select>
         </div>
+        <div class="form-check mb-3 mt-2">
+            <input class="form-check-input" type="checkbox" value="1" id="is_third_party_principal" name="is_third_party_principal" {{ old('is_third_party_principal') ? 'checked' : '' }}>
+            <label class="form-check-label" for="is_third_party_principal">
+                Cliente abilitato come committente conto terzi
+            </label>
+        </div>
         <div class="form-group">
             <label for="payment_terms">Termini di pagamento (giorni)</label>
             <input type="number" class="form-control" id="payment_terms" name="payment_terms" value="30">

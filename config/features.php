@@ -24,4 +24,7 @@ return [
 
     // Enable/disable sending invoices to FatturaPA (UI links + send endpoints)
     'fatturapa_send' => (bool) env('FEATURE_FATTURAPA_SEND', true),
+
+    // Enable/disable the whole Third-Party Processing module (price lists, inbound DDTS, third-party outbound logic)
+    'third_party' => (bool) env('FEATURE_THIRD_PARTY', false),
 ];

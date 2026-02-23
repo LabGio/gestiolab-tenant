@@ -32,6 +32,10 @@ use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
 use App\Http\Controllers\WorkTeamController;
 use App\Http\Controllers\AdvanceInvoiceController;
+use App\Http\Controllers\InboundDdtController;
+use App\Http\Controllers\ProcessingTypeController;
+use App\Http\Controllers\ThirdPartyController;
+use App\Http\Controllers\ThirdPartyPriceListController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +150,25 @@ Route::middleware('auth')->group(function () {
     Route::resource('ddts', DdtController::class);
     Route::post('ddts/from-orders', [DdtController::class, 'storeFromOrders'])->name('ddts.from_orders');
     Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
+
+    // Conto Terzi
+    if (config('features.third_party')) {
+        Route::resource('processing-types', ProcessingTypeController::class)->except(['show']);
+
+        Route::resource('third-party-price-lists', ThirdPartyPriceListController::class)->except(['show']);
+        Route::get('third-party-price-lists-export', [ThirdPartyPriceListController::class, 'exportCsv'])->name('third-party-price-lists.export');
+        Route::post('third-party-price-lists-import', [ThirdPartyPriceListController::class, 'importCsv'])->name('third-party-price-lists.import');
+
+        Route::resource('inbound-ddts', InboundDdtController::class)->only(['index', 'create', 'store', 'show']);
+
+        Route::prefix('third-party')->name('third-party.')->group(function () {
+            Route::get('open-inbounds', [ThirdPartyController::class, 'openInboundDdts'])->name('open-inbounds');
+            Route::get('inbound/{inboundDdt}/availability', [ThirdPartyController::class, 'inboundAvailability'])->name('inbound-availability');
+            Route::post('suggest-price', [ThirdPartyController::class, 'suggestPrice'])->name('suggest-price');
+            Route::get('reports/availability', [ThirdPartyController::class, 'availabilityReport'])->name('reports.availability');
+            Route::get('reports/movements', [ThirdPartyController::class, 'movementsReport'])->name('reports.movements');
+        });
+    }
 
     // WorkOrder: unico aggancio dal DDT
     if (config('features.workorder')) {

@@ -20,6 +20,13 @@
         productModalFormId: "ddtProductModalForm",
         productModalErrorId: "ddtProductModalError",
         productModalSaveBtnId: "ddtProductModalSaveBtn",
+        processingTypes: @json(($processingTypes ?? collect())->map(fn($t) => ['id' => $t->id, 'name' => $t->name])->values()),
+        thirdPartyOpenInboundsUrl: "{{ \Illuminate\Support\Facades\Route::has('third-party.open-inbounds') ? route('third-party.open-inbounds') : '' }}",
+        thirdPartyInboundAvailabilityUrlTemplate: "{{ \Illuminate\Support\Facades\Route::has('third-party.inbound-availability') ? route('third-party.inbound-availability', ['inboundDdt' => '__INBOUND_ID__']) : '' }}",
+        thirdPartySuggestPriceUrl: "{{ \Illuminate\Support\Facades\Route::has('third-party.suggest-price') ? route('third-party.suggest-price') : '' }}",
+        initialDdtType: "{{ old('ddt_type', isset($ddt) ? ($ddt->ddt_type ?? 'normal') : 'normal') }}",
+        initialPrincipalCustomerId: "{{ old('principal_customer_id', isset($ddt) ? ($ddt->principal_customer_id ?? '') : '') }}",
+        initialInboundDdtId: "{{ old('inbound_ddt_id', isset($ddt) ? ($ddt->inbound_ddt_id ?? '') : '') }}",
     };
 </script>
 

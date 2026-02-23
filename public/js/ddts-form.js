@@ -3,6 +3,7 @@
 
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
+    const processingTypes = Array.isArray(DATA.processingTypes) ? DATA.processingTypes : [];
 
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
     // and moving focus there (instead of allowing duplicates).
@@ -348,17 +349,27 @@
                     </div>
                     <div class="col-md-2">
                         <label class="form-label mb-1">Quantità</label>
-                        <input type="number" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
+                        <input type="number" step="0.01" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label mb-1">IVA (%)</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][vat_rate]" value="${vat_rate}">
                     </div>
                     <div class="col-md-2">
+                        <label class="form-label mb-1">Lavorazione</label>
+                        <select class="form-control" name="items[${index}][processing_type_id]">
+                            <option value="">Generica</option>
+                            ${processingTypes.map((t) => `<option value="${t.id}">${(t.name || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</option>`).join('')}
+                        </select>
+                        <input type="hidden" name="items[${index}][processing_type]" value="">
+                        <input type="hidden" name="items[${index}][third_party_price_list_id]" value="">
+                        <input type="hidden" name="items[${index}][price_manually_overridden]" value="0">
+                    </div>
+                    <div class="col-md-1">
                         <label class="form-label mb-1">Subtotale</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal]" value="${subtotal}" required readonly>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-md-1">
                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal_with_vat]" value="" readonly>
                     </div>
@@ -553,6 +564,18 @@
         const vatInput = rowForDetails.querySelector('input[name*="[vat_rate]"]');
         if (vatInput) vatInput.value = '';
 
+        const processingInput = rowForDetails.querySelector('input[name*="[processing_type]"]');
+        if (processingInput) processingInput.value = '';
+
+        const processingTypeIdInput = rowForDetails.querySelector('select[name*="[processing_type_id]"]');
+        if (processingTypeIdInput) processingTypeIdInput.value = '';
+
+        const listinoInput = rowForDetails.querySelector('input[name*="[third_party_price_list_id]"]');
+        if (listinoInput) listinoInput.value = '';
+
+        const overriddenInput = rowForDetails.querySelector('input[name*="[price_manually_overridden]"]');
+        if (overriddenInput) overriddenInput.value = '0';
+
         const subtotalInput = rowForDetails.querySelector('input[name*="[subtotal]"]');
         if (subtotalInput) subtotalInput.value = '';
 
@@ -568,10 +591,223 @@
             if (row && row.classList.contains('ddt-item-row-top')) {
                 row = getBottomRowForTopRow(row);
             }
+
+            if (e.target.matches('input[name*="[price]"]')) {
+                const overrideInput = (row || e.target.closest('tr')).querySelector('input[name*="[price_manually_overridden]"]');
+                if (overrideInput) overrideInput.value = '1';
+            }
+
             updateRowSubtotals(row);
             updateDdtTotal();
         }
     });
+
+    let thirdPartyAvailabilityByProductId = Object.create(null);
+
+    function applyThirdPartyProductAvailabilityFilters() {
+        if (!isThirdPartyMode()) return;
+
+        const allowedIds = Object.keys(thirdPartyAvailabilityByProductId).filter((pid) => {
+            const row = thirdPartyAvailabilityByProductId[pid];
+            const available = row ? parseFloat(row.available_quantity || 0) : 0;
+            return available > 0;
+        });
+
+        document.querySelectorAll('tr.ddt-item-row-top').forEach((topRow) => {
+            const selectEl = topRow.querySelector('select[name*="[product_id]"]');
+            if (!selectEl) return;
+
+            const current = (selectEl.value || '').toString();
+
+            Array.from(selectEl.options).forEach((opt) => {
+                if (!opt.value) {
+                    opt.disabled = false;
+                    return;
+                }
+                const keepCurrent = current && opt.value === current;
+                const enabled = keepCurrent || allowedIds.includes(opt.value);
+                opt.disabled = !enabled;
+            });
+
+            if (selectEl._tom) {
+                selectEl._tom.refreshOptions(false);
+            }
+        });
+    }
+
+    function isThirdPartyMode() {
+        const checked = document.querySelector('input[name="ddt_type"]:checked');
+        return checked && checked.value === 'third_party_outbound';
+    }
+
+    function updateThirdPartySectionsVisibility() {
+        const show = isThirdPartyMode();
+        document.querySelectorAll('.third-party-only').forEach((el) => {
+            el.style.display = show ? '' : 'none';
+        });
+    }
+
+    function inboundAvailabilityUrl(inboundId) {
+        const tpl = DATA.thirdPartyInboundAvailabilityUrlTemplate || '';
+        return tpl.replace('__INBOUND_ID__', encodeURIComponent(String(inboundId || '')));
+    }
+
+    async function refreshInboundOptionsByPrincipal() {
+        const principalEl = document.getElementById('principal_customer_id');
+        const inboundEl = document.getElementById('inbound_ddt_id');
+        if (!principalEl || !inboundEl || !DATA.thirdPartyOpenInboundsUrl) return;
+
+        const principalId = (principalEl.value || '').toString();
+        if (!principalId) return;
+
+        const url = new URL(String(DATA.thirdPartyOpenInboundsUrl), window.location.origin);
+        url.searchParams.set('principal_customer_id', principalId);
+
+        const res = await fetch(url.toString(), {
+            method: 'GET',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+
+        if (!res.ok) return;
+        const payload = await res.json().catch(() => null);
+        const inbounds = payload && Array.isArray(payload.inbounds) ? payload.inbounds : [];
+
+        const currentValue = (inboundEl.value || '').toString();
+        inboundEl.innerHTML = '<option value="">-- Seleziona DDT carico --</option>';
+        inbounds.forEach((inb) => {
+            const opt = document.createElement('option');
+            opt.value = String(inb.id);
+            opt.textContent = `${inb.document_number} - ${inb.document_date || ''}`;
+            opt.dataset.principalId = principalId;
+            inboundEl.appendChild(opt);
+        });
+
+        if (currentValue && inboundEl.querySelector(`option[value="${cssEscape(currentValue)}"]`)) {
+            inboundEl.value = currentValue;
+        }
+    }
+
+    async function refreshInboundAvailability() {
+        const inboundEl = document.getElementById('inbound_ddt_id');
+        const hintEl = document.getElementById('thirdPartyAvailabilityHint');
+        thirdPartyAvailabilityByProductId = Object.create(null);
+
+        if (!inboundEl || !inboundEl.value) {
+            if (hintEl) hintEl.textContent = 'Seleziona un DDT carico per vedere le disponibilità residue.';
+            return;
+        }
+
+        const url = inboundAvailabilityUrl(inboundEl.value);
+        const res = await fetch(url, {
+            method: 'GET',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+
+        if (!res.ok) {
+            if (hintEl) hintEl.textContent = 'Errore nel caricamento disponibilità.';
+            return;
+        }
+
+        const payload = await res.json().catch(() => null);
+        const rows = payload && Array.isArray(payload.rows) ? payload.rows : [];
+        rows.forEach((r) => {
+            thirdPartyAvailabilityByProductId[String(r.product_id)] = r;
+        });
+
+        applyThirdPartyProductAvailabilityFilters();
+
+        if (hintEl) {
+            hintEl.textContent = rows.length
+                ? `Disponibilità caricata: ${rows.length} articoli nel carico selezionato.`
+                : 'Nessuna disponibilità residua sul DDT carico selezionato.';
+            hintEl.classList.remove('text-danger');
+        }
+    }
+
+    function updateAvailabilityHintForRow(bottomRow) {
+        if (!isThirdPartyMode() || !bottomRow) return;
+        const topRow = bottomRow.previousElementSibling;
+        const productId = topRow ? (topRow.querySelector('select[name*="[product_id]"]')?.value || '') : '';
+        const qty = parseFloat(bottomRow.querySelector('input[name*="[quantity]"]')?.value || '0') || 0;
+        if (!productId) return;
+
+        const availability = thirdPartyAvailabilityByProductId[String(productId)];
+        if (!availability) return;
+
+        const hintEl = document.getElementById('thirdPartyAvailabilityHint');
+        if (!hintEl) return;
+
+        const available = parseFloat(availability.available_quantity || 0) || 0;
+        hintEl.textContent = `Residuo articolo selezionato: ${available.toFixed(2)} (richiesti ${qty.toFixed(2)}).`;
+        hintEl.classList.toggle('text-danger', qty > available);
+        hintEl.classList.toggle('text-muted', qty <= available);
+    }
+
+    async function maybeSuggestThirdPartyPrice(topRow) {
+        if (!isThirdPartyMode() || !topRow || !DATA.thirdPartySuggestPriceUrl) return;
+
+        const inboundId = (document.getElementById('inbound_ddt_id')?.value || '').toString();
+        if (!inboundId) return;
+
+        const bottomRow = getBottomRowForTopRow(topRow);
+        if (!bottomRow) return;
+
+        const processingSelect = bottomRow.querySelector('select[name*="[processing_type_id]"]');
+        const processingHidden = bottomRow.querySelector('input[name*="[processing_type]"]');
+        if (processingHidden) {
+            const selected = processingSelect ? processingSelect.options[processingSelect.selectedIndex] : null;
+            processingHidden.value = selected && selected.value ? (selected.textContent || '').trim() : '';
+        }
+
+        const productId = (topRow.querySelector('select[name*="[product_id]"]')?.value || '').toString();
+        const quantity = parseFloat(bottomRow.querySelector('input[name*="[quantity]"]')?.value || '0') || 0;
+        const processingTypeId = parseInt((bottomRow.querySelector('select[name*="[processing_type_id]"]')?.value || '0'), 10) || null;
+        const processingHidden = bottomRow.querySelector('input[name*="[processing_type]"]');
+        const selectedProcessingLabel = bottomRow.querySelector('select[name*="[processing_type_id]"] option:checked')?.textContent || '';
+        if (processingHidden) {
+            processingHidden.value = processingTypeId ? selectedProcessingLabel.trim() : '';
+        }
+        const date = (document.getElementById('ddt_date')?.value || '').toString();
+        if (!productId || quantity <= 0) return;
+
+        const csrf = DATA.csrfToken || (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
+        const res = await fetch(DATA.thirdPartySuggestPriceUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {})
+            },
+            body: JSON.stringify({
+                inbound_ddt_id: Number(inboundId),
+                product_id: Number(productId),
+                quantity,
+                processing_type_id: processingTypeId,
+                date: date || null,
+            })
+        });
+
+        const payload = await res.json().catch(() => null);
+        if (!res.ok || !payload) {
+            const message = payload && payload.message ? payload.message : 'Prezzo non disponibile o quantità non valida.';
+            showActionToast(message);
+            return;
+        }
+
+        const priceInput = bottomRow.querySelector('input[name*="[price]"]');
+        const listinoInput = bottomRow.querySelector('input[name*="[third_party_price_list_id]"]');
+        const overrideInput = bottomRow.querySelector('input[name*="[price_manually_overridden]"]');
+        if (priceInput && payload.price != null) {
+            priceInput.value = Number(payload.price).toFixed(2);
+            if (overrideInput) overrideInput.value = '0';
+        }
+        if (listinoInput) listinoInput.value = payload.third_party_price_list_id || '';
+
+        updateRowSubtotals(bottomRow);
+        updateDdtTotal();
+        updateAvailabilityHintForRow(bottomRow);
+    }
 
     function handleProductSelectChange(e) {
         if (!e.target.matches('select[name*="[product_id]"]')) return;
@@ -634,6 +870,8 @@
 
         if (bottomRow) updateRowSubtotals(bottomRow);
         updateDdtTotal();
+        if (bottomRow) updateAvailabilityHintForRow(bottomRow);
+        maybeSuggestThirdPartyPrice(topRow).catch(() => {});
 
         e.target.dataset.prevValue = selectedId;
     }
@@ -751,6 +989,33 @@
                 refreshShippingAddressSelect();
             });
         }
+
+        const ddtTypeEls = document.querySelectorAll('input[name="ddt_type"]');
+        ddtTypeEls.forEach((el) => {
+            el.addEventListener('change', () => {
+                updateThirdPartySectionsVisibility();
+                refreshInboundAvailability().catch(() => {});
+            });
+        });
+
+        const principalEl = document.getElementById('principal_customer_id');
+        if (principalEl) {
+            principalEl.addEventListener('change', () => {
+                refreshInboundOptionsByPrincipal().then(() => refreshInboundAvailability()).catch(() => {});
+            });
+        }
+
+        const inboundEl = document.getElementById('inbound_ddt_id');
+        if (inboundEl) {
+            inboundEl.addEventListener('change', function () {
+                const selected = inboundEl.options[inboundEl.selectedIndex];
+                const principalId = selected && selected.dataset ? (selected.dataset.principalId || '') : '';
+                if (principalId && principalEl && !principalEl.value) {
+                    principalEl.value = principalId;
+                }
+                refreshInboundAvailability().catch(() => {});
+            });
+        }
         // Initial load (create/edit with preselected customer)
         refreshShippingAddressSelect();
 
@@ -759,6 +1024,10 @@
             initProductSelect(sel);
             if (sel.value) sel.dispatchEvent(new Event('change', { bubbles: true }));
         });
+
+        updateThirdPartySectionsVisibility();
+        refreshInboundAvailability().catch(() => {});
+        applyThirdPartyProductAvailabilityFilters();
 
         // Modal: quick-create product
         const modalEl = document.getElementById(DATA.productModalId || 'ddtProductModal');
@@ -878,6 +1147,18 @@
         // initialize totals and recalculate existing rows
         document.querySelectorAll('#itemsBody tr.ddt-item-row-bottom').forEach(row => updateRowSubtotals(row));
         updateDdtTotal();
+    });
+
+    document.addEventListener('change', function (e) {
+        if (e.target.matches('input[name*="[quantity]"]') || e.target.matches('select[name*="[processing_type_id]"]')) {
+            const row = e.target.closest('tr');
+            const bottomRow = row && row.classList.contains('ddt-item-row-top') ? getBottomRowForTopRow(row) : row;
+            if (!bottomRow) return;
+
+            const topRow = bottomRow.previousElementSibling;
+            updateAvailabilityHintForRow(bottomRow);
+            maybeSuggestThirdPartyPrice(topRow).catch(() => {});
+        }
     });
 
     const dateEl = document.getElementById('ddt_date');

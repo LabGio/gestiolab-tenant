@@ -27,6 +27,7 @@ class Customer extends Model
         'tax_code',
         'customer_type',
         'status',
+        'is_third_party_principal',
         'payment_terms',
         'credit_limit',
         'currency_code',
@@ -59,5 +60,15 @@ class Customer extends Model
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);
+    }
+
+    public function thirdPartyPriceLists(): HasMany
+    {
+        return $this->hasMany(ThirdPartyPriceList::class, 'principal_customer_id');
+    }
+
+    public function inboundDdts(): HasMany
+    {
+        return $this->hasMany(InboundDdt::class, 'principal_customer_id');
     }
 }

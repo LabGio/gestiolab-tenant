@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Ddt;
 use App\Models\Address;
 use App\Models\Customer;
+use App\Models\InboundDdt;
 use App\Models\Order;
+use App\Models\ProcessingType;
 use App\Models\Product;
 use App\Services\CompanyService;
+use App\Services\ContoTerziService;
 use App\Services\CreateDdtFromOrders;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
@@ -17,11 +20,13 @@ use Illuminate\Validation\ValidationException;
 class DdtController extends Controller
 {
     private CompanyService $companyService;
+    private ContoTerziService $contoTerziService;
 
-    public function __construct(CompanyService $companyService)
+    public function __construct(CompanyService $companyService, ContoTerziService $contoTerziService)
     {
         $this->middleware('auth');
         $this->companyService = $companyService;
+        $this->contoTerziService = $contoTerziService;
     }
 
     public function index()
@@ -73,7 +78,7 @@ class DdtController extends Controller
             }
         }
 
-        $ddts = $query->with('customer')->paginate($perPage)->appends(request()->query());
+        $ddts = $query->with('customer', 'principalCustomer')->paginate($perPage)->appends(request()->query());
 
         return view('ddts.index', compact('ddts'));
     }
@@ -122,7 +127,28 @@ class DdtController extends Controller
             $ddtSeqs[$y][] = $s;
         }
 
-        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs'));
+        $principalCustomers = Customer::query()
+            ->when((bool) config('features.third_party'), function ($query) {
+                $query->where('is_third_party_principal', true);
+            }, function ($query) {
+                $query->whereRaw('1 = 0');
+            })
+            ->orderBy('company_name')
+            ->get();
+
+        $openInboundDdts = InboundDdt::query()
+            ->with('principalCustomer')
+            ->when((bool) config('features.third_party'), function ($query) {
+                $query->open();
+            }, function ($query) {
+                $query->whereRaw('1 = 0');
+            })
+            ->orderByDesc('document_date')
+            ->get();
+
+        $processingTypes = ProcessingType::query()->where('is_active', true)->orderBy('name')->get();
+
+        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes'));
     }
 
     public function customerShippingAddresses(Request $request)
@@ -176,15 +202,22 @@ class DdtController extends Controller
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
+            'ddt_type' => 'nullable|in:normal,third_party_outbound',
+            'inbound_ddt_id' => 'nullable|integer|exists:inbound_ddts,id',
+            'principal_customer_id' => 'nullable|integer|exists:customers,id',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
             'items.*.sku' => 'nullable|string|max:255',
             'items.*.barcode' => 'nullable|string|max:255',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.price' => 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
             'items.*.subtotal' => 'required|numeric|min:0',
+            'items.*.processing_type' => 'nullable|string|max:255',
+            'items.*.processing_type_id' => 'nullable|integer|exists:processing_types,id',
+            'items.*.third_party_price_list_id' => 'nullable|integer|exists:third_party_price_lists,id',
+            'items.*.price_manually_overridden' => 'nullable|boolean',
         ]);
 
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
@@ -204,12 +237,65 @@ class DdtController extends Controller
             }
         }
 
+        $thirdPartyEnabled = (bool) config('features.third_party');
+        $ddtType = $request->input('ddt_type', 'normal');
+
+        if (!$thirdPartyEnabled && $ddtType === 'third_party_outbound') {
+            throw ValidationException::withMessages([
+                'ddt_type' => 'La gestione conto terzi è disattivata.',
+            ]);
+        }
+
+        if ($thirdPartyEnabled && $ddtType === 'third_party_outbound') {
+            $request->validate([
+                'inbound_ddt_id' => 'required|integer|exists:inbound_ddts,id',
+                'principal_customer_id' => 'required|integer|exists:customers,id',
+            ]);
+
+            $rows = collect((array) $request->items)->map(function ($item) use ($request) {
+                return [
+                    'product_id' => (int) ($item['product_id'] ?? 0),
+                    'quantity' => (float) ($item['quantity'] ?? 0),
+                    'price' => $item['price'] ?? null,
+                    'processing_type_id' => isset($item['processing_type_id']) ? (int) $item['processing_type_id'] : null,
+                    'processing_type' => $item['processing_type'] ?? null,
+                    'description' => $item['description'] ?? null,
+                    'sku' => $item['sku'] ?? null,
+                    'barcode' => $item['barcode'] ?? null,
+                    'vat_rate' => $item['vat_rate'] ?? null,
+                ];
+            })->values()->all();
+
+            $ddt = $this->contoTerziService->registraScarico(
+                (int) $request->inbound_ddt_id,
+                (int) $customer->id,
+                $request->ddt_date,
+                $rows,
+                [
+                    'status' => $request->status,
+                    'notes' => $request->notes ?? null,
+                    'shipping_address_id' => $shippingAddressId,
+                ],
+                false
+            );
+
+            if ($request->filled('ddt_number')) {
+                $ddt->ddt_number = $request->ddt_number;
+                $ddt->saveQuietly();
+            }
+
+            return redirect()->route('ddts.index')->with('success', 'DDT scarico conto terzi creato con successo.');
+        }
+
         $ddt = Ddt::create([
             'customer_id' => $customer->id,
             'shipping_address_id' => $shippingAddressId,
             'ddt_date' => $request->ddt_date,
             'total' => $request->total,
             'status' => $request->status,
+            'ddt_type' => $ddtType,
+            'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
+            'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
             'notes' => $request->notes ?? null,
         ]);
 
@@ -229,6 +315,10 @@ class DdtController extends Controller
                 $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
                 $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
                 $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
+                $itemData['processing_type'] = $itemData['processing_type'] ?? null;
+                $itemData['processing_type_id'] = $itemData['processing_type_id'] ?? null;
+                $itemData['third_party_price_list_id'] = $itemData['third_party_price_list_id'] ?? null;
+                $itemData['price_manually_overridden'] = (bool) ($itemData['price_manually_overridden'] ?? false);
                 $ddt->items()->create($itemData);
             }
         }
@@ -253,8 +343,11 @@ class DdtController extends Controller
     {
 		$ddt = Ddt::with(
             'customer',
+        'principalCustomer',
+        'inboundDdt',
             'shippingAddress',
             'items.product',
+        'items.thirdPartyPriceList',
             'items.orderItem.order',
             'order',
             'invoice',
@@ -268,9 +361,27 @@ class DdtController extends Controller
 
     public function edit(string $id)
     {
-		$ddt = Ddt::with('customer', 'items.product')->findOrFail($id);
+		$ddt = Ddt::with('customer', 'principalCustomer', 'inboundDdt', 'items.product', 'items.processingTypeModel')->findOrFail($id);
         $customers = Customer::all();
         $products = Product::with(['serials:id,product_id,serial_number'])->get();
+        $principalCustomers = Customer::query()
+            ->when((bool) config('features.third_party'), function ($query) {
+                $query->where('is_third_party_principal', true);
+            }, function ($query) {
+                $query->whereRaw('1 = 0');
+            })
+            ->orderBy('company_name')
+            ->get();
+        $openInboundDdts = InboundDdt::query()
+            ->with('principalCustomer')
+            ->when((bool) config('features.third_party'), function ($query) {
+                $query->open();
+            }, function ($query) {
+                $query->whereRaw('1 = 0');
+            })
+            ->orderByDesc('document_date')
+            ->get();
+        $processingTypes = ProcessingType::query()->where('is_active', true)->orderBy('name')->get();
 
         $productCatalog = $products->map(function ($p) {
             return [
@@ -315,7 +426,7 @@ class DdtController extends Controller
             }
         }
 
-        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs'));
+        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes'));
     }
 
     public function update(Request $request, string $id)
@@ -326,15 +437,22 @@ class DdtController extends Controller
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
+            'ddt_type' => 'nullable|in:normal,third_party_outbound',
+            'inbound_ddt_id' => 'nullable|integer|exists:inbound_ddts,id',
+            'principal_customer_id' => 'nullable|integer|exists:customers,id',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
             'items.*.sku' => 'nullable|string|max:255',
             'items.*.barcode' => 'nullable|string|max:255',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.price' => 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
             'items.*.subtotal' => 'required|numeric|min:0',
+            'items.*.processing_type' => 'nullable|string|max:255',
+            'items.*.processing_type_id' => 'nullable|integer|exists:processing_types,id',
+            'items.*.third_party_price_list_id' => 'nullable|integer|exists:third_party_price_lists,id',
+            'items.*.price_manually_overridden' => 'nullable|boolean',
         ]);
 
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
@@ -355,12 +473,31 @@ class DdtController extends Controller
         }
 
         $ddt = Ddt::findOrFail($id);
+        $thirdPartyEnabled = (bool) config('features.third_party');
+        $ddtType = $request->input('ddt_type', 'normal');
+
+        if (!$thirdPartyEnabled && $ddtType === 'third_party_outbound') {
+            throw ValidationException::withMessages([
+                'ddt_type' => 'La gestione conto terzi è disattivata.',
+            ]);
+        }
+
+        if ($thirdPartyEnabled && $ddtType === 'third_party_outbound') {
+            $request->validate([
+                'inbound_ddt_id' => 'required|integer|exists:inbound_ddts,id',
+                'principal_customer_id' => 'required|integer|exists:customers,id',
+            ]);
+        }
+
         $ddt->update([
             'customer_id' => $customer->id,
             'shipping_address_id' => $shippingAddressId,
             'ddt_date' => $request->ddt_date,
             'total' => $request->total,
             'status' => $request->status,
+            'ddt_type' => $ddtType,
+            'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
+            'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
             'notes' => $request->notes ?? null,
         ]);
 
@@ -383,8 +520,16 @@ class DdtController extends Controller
                 $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
                 $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
                 $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
+                $itemData['processing_type'] = $itemData['processing_type'] ?? null;
+                $itemData['processing_type_id'] = $itemData['processing_type_id'] ?? null;
+                $itemData['third_party_price_list_id'] = $itemData['third_party_price_list_id'] ?? null;
+                $itemData['price_manually_overridden'] = (bool) ($itemData['price_manually_overridden'] ?? false);
                 $ddt->items()->create($itemData);
             }
+        }
+
+        if ($ddtType === 'third_party_outbound' && $ddt->inbound_ddt_id) {
+            $this->contoTerziService->aggiornaStatoCaricoSeCompletato((int) $ddt->inbound_ddt_id);
         }
 
         return redirect()->route('ddts.index')->with('success', 'DDT aggiornato con successo.');

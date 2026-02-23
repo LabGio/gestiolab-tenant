@@ -23,6 +23,18 @@ class DdtItem extends Model
         'price',
         'vat_rate',
         'subtotal',
+        'processing_type',
+        'processing_type_id',
+        'third_party_price_list_id',
+        'price_manually_overridden',
+    ];
+
+    protected $casts = [
+        'quantity' => 'decimal:2',
+        'price' => 'decimal:2',
+        'subtotal' => 'decimal:2',
+        'vat_rate' => 'decimal:2',
+        'price_manually_overridden' => 'boolean',
     ];
 
     public function ddt(): BelongsTo
@@ -43,5 +55,15 @@ class DdtItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function thirdPartyPriceList(): BelongsTo
+    {
+        return $this->belongsTo(ThirdPartyPriceList::class, 'third_party_price_list_id');
+    }
+
+    public function processingTypeModel(): BelongsTo
+    {
+        return $this->belongsTo(ProcessingType::class, 'processing_type_id');
     }
 }

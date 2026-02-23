@@ -88,7 +88,10 @@
                                 || request()->routeIs('ddts.*')
                                 || request()->routeIs('invoices.*')
                                 || request()->routeIs('credit-notes.*')
-                                || request()->routeIs('passive-invoices.*');
+                                || request()->routeIs('passive-invoices.*')
+                                || request()->routeIs('third-party-price-lists.*')
+                                || request()->routeIs('inbound-ddts.*')
+                                || request()->routeIs('third-party.*');
                         @endphp
                         <a class="nav-link dropdown-toggle {{ $documentsActive ? 'active' : '' }}" href="#" id="documentsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-folder2-open"></i> Documenti
@@ -109,6 +112,33 @@
                                     <i class="bi bi-truck me-2"></i> DDT
                                 </a>
                             </li>
+                            @if(config('features.third_party'))
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('inbound-ddts.*') ? 'active' : '' }}" href="{{ route('inbound-ddts.index') }}">
+                                        <i class="bi bi-box-arrow-in-down me-2"></i> DDT Carico C/T
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('third-party-price-lists.*') ? 'active' : '' }}" href="{{ route('third-party-price-lists.index') }}">
+                                        <i class="bi bi-tags me-2"></i> Listini C/T
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('processing-types.*') ? 'active' : '' }}" href="{{ route('processing-types.index') }}">
+                                        <i class="bi bi-tools me-2"></i> Lavorazioni C/T
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('third-party.reports.availability') ? 'active' : '' }}" href="{{ route('third-party.reports.availability') }}">
+                                        <i class="bi bi-clipboard-data me-2"></i> Verifica C/T
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('third-party.reports.movements') ? 'active' : '' }}" href="{{ route('third-party.reports.movements') }}">
+                                        <i class="bi bi-bar-chart-line me-2"></i> Report C/T
+                                    </a>
+                                </li>
+                            @endif
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <a class="dropdown-item {{ request()->routeIs('invoices.*') ? 'active' : '' }}" href="{{ route('invoices.index') }}">

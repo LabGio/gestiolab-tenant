@@ -85,6 +85,7 @@
                         @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                     @endif
                 </th>
+                <th style="width: 150px;">Tipo</th>
                 <th style="width: 250px;text-align: right;">Azioni</th>
             </tr>
         </thead>
@@ -105,6 +106,13 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     <i class="bi bi-circle-fill me-1 {{ $status_color[$ddt->status] ?? 'text-secondary' }}" style="font-size: .55rem; vertical-align: middle;"></i>
                     {{ $status_it[$ddt->status] ?? $ddt->status }}
+                </td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    @if(($ddt->ddt_type ?? 'normal') === 'third_party_outbound')
+                        Scarico C/T @if($ddt->principalCustomer) · {{ $ddt->principalCustomer->company_name }} @endif
+                    @else
+                        Normale
+                    @endif
                 </td>
                 <td style="text-align: right;">
                     <div class="dropdown">

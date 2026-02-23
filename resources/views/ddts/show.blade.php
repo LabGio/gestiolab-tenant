@@ -32,6 +32,17 @@
             @endphp
             <p class="card-text"><strong>Indirizzo spedizione:</strong> {{ $shipLine ?: '-' }}</p>
             <p class="card-text"><strong>Data:</strong> {{ $ddt->ddt_date ? $ddt->ddt_date->format('d/m/Y') : '' }}</p>
+            <p class="card-text"><strong>Tipo DDT:</strong> {{ ($ddt->ddt_type ?? 'normal') === 'third_party_outbound' ? 'Scarico Conto Terzi' : 'Normale' }}</p>
+            @if(($ddt->ddt_type ?? 'normal') === 'third_party_outbound')
+                <p class="card-text"><strong>Committente:</strong> {{ optional($ddt->principalCustomer)->company_name ?: '-' }}</p>
+                <p class="card-text"><strong>DDT Carico:</strong>
+                    @if($ddt->inboundDdt)
+                        <a href="{{ route('inbound-ddts.show', $ddt->inboundDdt) }}">{{ $ddt->inboundDdt->document_number }}</a>
+                    @else
+                        -
+                    @endif
+                </p>
+            @endif
             <p class="card-text"><strong>Totale:</strong>
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($ddt->total, 2, ',', '.') }}</span>
             </p>
@@ -75,6 +86,7 @@
                 <th>Prodotto</th>
                 <th>Quantità</th>
                 <th>Prezzo</th>
+                <th>Lavorazione</th>
                 <th>Subtotale</th>
             </tr>
         </thead>
@@ -84,6 +96,7 @@
                 <td>{{ optional($item->product)->name }}</td>
                 <td>{{ $item->quantity }}</td>
                 <td>€ {{ number_format($item->price, 2, ',', '.') }}</td>
+                <td>{{ $item->processing_type ?: '-' }}</td>
                 <td>€ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
             </tr>
             @endforeach
