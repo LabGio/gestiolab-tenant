@@ -16,10 +16,12 @@
         <div class="form-group">
             <label for="vat_number">Partita IVA</label>
             <input type="text" class="form-control" id="vat_number" name="vat_number">
+            <div class="invalid-feedback"></div>
         </div>
         <div class="form-group">
             <label for="tax_code">Codice Fiscale</label>
             <input type="text" class="form-control" id="tax_code" name="tax_code">
+            <div class="invalid-feedback"></div>
         </div>
         <div class="form-group">
             <label for="email">Email</label>
@@ -65,4 +67,6 @@
         <a href="{{ route('customers.index') }}" class="btn btn-secondary">Annulla</a>
     </form>
 </div>
+
+@include('partials.it_taxid_validation')
 @endsection

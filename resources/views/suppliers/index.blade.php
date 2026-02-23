@@ -42,12 +42,37 @@
     <table class="table table-striped mt-3" style="table-layout: fixed;">
         <thead>
             <tr>
-                <th style="width: 60px;">ID</th>
-                <th>Ragione Sociale</th>
-                <th style="width: 160px;">P.IVA</th>
+                <th style="width: 50px;">
+                    <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'id','direction' => (request('sort')=='id' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">ID</a>
+                    @if(request('sort') == 'id')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 200px;">
+                    <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'company_name','direction' => (request('sort')=='company_name' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Ragione Sociale</a>
+                    @if(request('sort') == 'company_name')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 150px;">
+                    <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'vat_number','direction' => (request('sort')=='vat_number' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Partita IVA</a>
+                    @if(request('sort') == 'vat_number')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
                 <th style="width: 170px;">Codice Fiscale</th>
-                <th style="width: 220px;">Email</th>
-                <th style="width: 110px;">Stato</th>
+                <th style="width: 220px;">
+                    <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'email','direction' => (request('sort')=='email' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Email</a>
+                    @if(request('sort') == 'email')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
+                <th style="width: 120px;">
+                    <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'phone','direction' => (request('sort')=='phone' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Telefono</a>
+                    @if(request('sort') == 'phone')
+                        @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                    @endif
+                </th>
                 <th style="width: 200px; text-align: right;">Azioni</th>
             </tr>
         </thead>
@@ -59,9 +84,7 @@
                     <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $supplier->vat_number ?: '—' }}</td>
                     <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $supplier->tax_code ?: '—' }}</td>
                     <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $supplier->email ?: '—' }}</td>
-                    <td>
-                        <span class="badge {{ $supplier->status === 'ACTIVE' ? 'bg-success' : 'bg-secondary' }}">{{ $supplier->status }}</span>
-                    </td>
+                    <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $supplier->phone ?: '—' }}</td>
                     <td style="text-align: right;">
                         <div class="dropdown">
                             <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -112,6 +135,6 @@
         </tbody>
     </table>
 
-    <div class="d-flex justify-content-center mt-3">{{ $suppliers->links('pagination::bootstrap-5') }}</div>
+    <div class="d-flex justify-content-center mt-3">{{ $suppliers->appends(request()->query())->links('pagination::bootstrap-5') }}</div>
 </div>
 @endsection

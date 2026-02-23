@@ -15,6 +15,10 @@ class SupplierController extends Controller
         $perPage = (int) ($request->input('per_page') ?: 10);
         $perPage = in_array($perPage, [5, 10, 25, 50], true) ? $perPage : 10;
 
+        $sort = (string) $request->input('sort', '');
+        $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
+        $allowedSorts = ['id', 'company_name', 'vat_number', 'email', 'phone'];
+
         $query = Supplier::query();
         if ($trashed) {
             $query->onlyTrashed();
@@ -29,8 +33,13 @@ class SupplierController extends Controller
             });
         }
 
+        if (in_array($sort, $allowedSorts, true)) {
+            $query->orderBy($sort, $direction);
+        } else {
+            $query->orderByDesc('id');
+        }
+
         $suppliers = $query
-            ->orderByDesc('id')
             ->paginate($perPage)
             ->appends($request->query());
 

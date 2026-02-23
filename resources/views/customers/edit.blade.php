@@ -2,6 +2,21 @@
 
 @section('content')
 <div class="container">
+    @php
+        $addressTypeLabels = [
+            'BILLING' => 'Fatturazione',
+            'SHIPPING' => 'Spedizione',
+            'LEGAL' => 'Legale',
+            'OPERATIVE' => 'Operativa',
+        ];
+
+        $contactTypeLabels = [
+            'PRIMARY' => 'Principale',
+            'SECONDARY' => 'Secondario',
+            'BILLING' => 'Fatturazione',
+            'TECHNICAL' => 'Tecnico',
+        ];
+    @endphp
     <ul class="nav nav-tabs" id="customerTabs" role="tablist">
       <li class="nav-item" role="presentation">
                 <button class="nav-link active" id="edit-tab" data-bs-toggle="tab" data-bs-target="#edit" type="button" role="tab" aria-controls="edit" aria-selected="true">Dati Cliente</button>
@@ -31,10 +46,12 @@
             <div class="form-group">
                 <label for="vat_number">Partita IVA</label>
                 <input type="text" class="form-control" id="vat_number" name="vat_number" value="{{ $customer->vat_number }}">
+                <div class="invalid-feedback"></div>
             </div>
             <div class="form-group">
                 <label for="tax_code">Codice Fiscale</label>
                 <input type="text" class="form-control" id="tax_code" name="tax_code" value="{{ $customer->tax_code }}">
+                <div class="invalid-feedback"></div>
             </div>
             <div class="form-group">
                 <label for="email">Email</label>
@@ -92,7 +109,7 @@
                 @foreach($customer->addresses as $addr)
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <div>
-                            <strong>{{ $addr->address_type }}</strong>
+                            <strong>{{ $addr->address_type ? ($addressTypeLabels[$addr->address_type] ?? $addr->address_type) : '' }}</strong>
                             @if(!empty($addr->recipient_name))
                                 — <span class="text-muted">{{ $addr->recipient_name }}</span>
                             @endif
@@ -132,7 +149,7 @@
                             @if($c->mobile)
                                 — Cell: {{ $c->mobile }}
                             @endif
-                            — {{ $c->contact_type }}
+                            — {{ $c->contact_type ? ($contactTypeLabels[$c->contact_type] ?? $c->contact_type) : '' }}
                             @if($c->is_default)
                                 — <span class="badge bg-success">Predefinito</span>
                             @endif
@@ -152,4 +169,6 @@
       </div>
     </div>
 </div>
+
+@include('partials.it_taxid_validation')
 @endsection

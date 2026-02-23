@@ -2,6 +2,14 @@
 
 @section('content')
 <div class="container">
+    @php
+        $addressTypeLabels = [
+            'BILLING' => 'Fatturazione',
+            'SHIPPING' => 'Spedizione',
+            'LEGAL' => 'Legale',
+            'OPERATIVE' => 'Operativa',
+        ];
+    @endphp
     <h1>Indirizzi</h1>
     <a href="{{ route('addresses.create') }}" class="btn btn-primary">Aggiungi Indirizzo</a>
     <table class="table mt-3">
@@ -21,7 +29,7 @@
             <tr>
                 <td>{{ $address->address_id }}</td>
                 <td>{{ optional($address->customer)->company_name ?? $address->customer_id }}</td>
-                <td>{{ $address->address_type }}</td>
+                <td>{{ $address->address_type ? ($addressTypeLabels[$address->address_type] ?? $address->address_type) : '' }}</td>
                 <td>{{ $address->recipient_name ?: '-' }}</td>
                 <td>{{ $address->street }} {{ $address->street_number }}</td>
                 <td>

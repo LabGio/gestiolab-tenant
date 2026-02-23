@@ -10,11 +10,13 @@
 
     <div class="col-12 col-md-4">
         <label class="form-label">Partita IVA</label>
-        <input type="text" name="vat_number" class="form-control" value="{{ old('vat_number', $supplier?->vat_number) }}">
+        <input type="text" id="vat_number" name="vat_number" class="form-control" value="{{ old('vat_number', $supplier?->vat_number) }}">
+        <div class="invalid-feedback"></div>
     </div>
     <div class="col-12 col-md-4">
         <label class="form-label">Codice Fiscale</label>
-        <input type="text" name="tax_code" class="form-control" value="{{ old('tax_code', $supplier?->tax_code) }}">
+        <input type="text" id="tax_code" name="tax_code" class="form-control" value="{{ old('tax_code', $supplier?->tax_code) }}">
+        <div class="invalid-feedback"></div>
     </div>
     <div class="col-12 col-md-4">
         <label class="form-label">Termini pagamento (giorni)</label>
@@ -49,3 +51,5 @@
         <textarea name="notes" class="form-control" rows="3">{{ old('notes', $supplier?->notes) }}</textarea>
     </div>
 </div>
+
+@include('partials.it_taxid_validation')

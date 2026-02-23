@@ -2,11 +2,19 @@
 
 @section('content')
 <div class="container">
+    @php
+        $addressTypeLabels = [
+            'BILLING' => 'Fatturazione',
+            'SHIPPING' => 'Spedizione',
+            'LEGAL' => 'Legale',
+            'OPERATIVE' => 'Operativa',
+        ];
+    @endphp
     <h1>Dettaglio Indirizzo</h1>
     <div class="card">
         <div class="card-body">
             <p><strong>Cliente:</strong> {{ optional($address->customer)->company_name ?? $address->customer_id }}</p>
-            <p><strong>Tipo:</strong> {{ $address->address_type }}</p>
+            <p><strong>Tipo:</strong> {{ $address->address_type ? ($addressTypeLabels[$address->address_type] ?? $address->address_type) : '' }}</p>
             <p><strong>Destinatario:</strong> {{ $address->recipient_name ?: '-' }}</p>
             <p><strong>Via:</strong> {{ $address->street }} {{ $address->street_number }}</p>
             <p><strong>CAP:</strong> {{ $address->zip_code }}</p>

@@ -80,6 +80,13 @@
             </tr>
         </thead>
         <tbody>
+            @php
+                $customerTypeLabels = [
+                    'COMPANY' => 'Azienda',
+                    'FREELANCE' => 'Libero Professionista',
+                    'PRIVATE' => 'Privato',
+                ];
+            @endphp
             @foreach($customers as $customer)
             <tr>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->id }}</td>
@@ -88,7 +95,7 @@
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->vat_number }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->email }}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->phone }}</td>
-                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->customer_type }}</td>
+                <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ $customer->customer_type ? ($customerTypeLabels[$customer->customer_type] ?? $customer->customer_type) : '' }}</td>
                 <td style="text-align: right;">
                     <div class="dropdown">
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">

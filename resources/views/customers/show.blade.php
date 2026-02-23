@@ -2,6 +2,33 @@
 
 @section('content')
 <div class="container">
+    @php
+        $customerTypeLabels = [
+            'COMPANY' => 'Azienda',
+            'FREELANCE' => 'Libero Professionista',
+            'PRIVATE' => 'Privato',
+        ];
+
+        $customerStatusLabels = [
+            'ACTIVE' => 'Attivo',
+            'INACTIVE' => 'Inattivo',
+            'SUSPENDED' => 'Sospeso',
+        ];
+
+        $addressTypeLabels = [
+            'BILLING' => 'Fatturazione',
+            'SHIPPING' => 'Spedizione',
+            'LEGAL' => 'Legale',
+            'OPERATIVE' => 'Operativa',
+        ];
+
+        $contactTypeLabels = [
+            'PRIMARY' => 'Principale',
+            'SECONDARY' => 'Secondario',
+            'BILLING' => 'Fatturazione',
+            'TECHNICAL' => 'Tecnico',
+        ];
+    @endphp
     <ul class="nav nav-tabs" id="customerTabs" role="tablist">
       <li class="nav-item" role="presentation">
         <button class="nav-link active" id="data-tab" data-bs-toggle="tab" data-bs-target="#data" type="button" role="tab" aria-controls="data" aria-selected="true">Dati Cliente</button>
@@ -32,8 +59,8 @@
                 <p class="card-text"><strong>Codice Fiscale:</strong> {{ $customer->tax_code }}</p>
                 <p class="card-text"><strong>Email:</strong> {{ $customer->email }}</p>
                 <p class="card-text"><strong>Telefono:</strong> {{ $customer->phone }}</p>
-                <p class="card-text"><strong>Tipo:</strong> {{ $customer->customer_type }}</p>
-                <p class="card-text"><strong>Stato:</strong> {{ $customer->status }}</p>
+                <p class="card-text"><strong>Tipo:</strong> {{ $customer->customer_type ? ($customerTypeLabels[$customer->customer_type] ?? $customer->customer_type) : '' }}</p>
+                <p class="card-text"><strong>Stato:</strong> {{ $customer->status ? ($customerStatusLabels[$customer->status] ?? $customer->status) : '' }}</p>
                 <p class="card-text"><strong>Termini pagamento:</strong> {{ $customer->payment_terms }}</p>
                 <p class="card-text"><strong>Fido:</strong> {{ $customer->credit_limit }}</p>
                 <p class="card-text"><strong>Valuta:</strong> {{ $customer->currency_code }}</p>
@@ -58,7 +85,7 @@
                 @foreach($customer->addresses as $addr)
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <div>
-                            <strong>{{ $addr->address_type }}</strong>
+                            <strong>{{ $addr->address_type ? ($addressTypeLabels[$addr->address_type] ?? $addr->address_type) : '' }}</strong>
                             @if(!empty($addr->recipient_name))
                                 — <span class="text-muted">{{ $addr->recipient_name }}</span>
                             @endif
@@ -95,7 +122,7 @@
                             @if($c->mobile)
                                 — Cell: {{ $c->mobile }}
                             @endif
-                            — {{ $c->contact_type }}
+                            — {{ $c->contact_type ? ($contactTypeLabels[$c->contact_type] ?? $c->contact_type) : '' }}
                             @if($c->is_default)
                                 — <span class="badge bg-success">Predefinito</span>
                             @endif

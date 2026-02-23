@@ -79,6 +79,13 @@ document.addEventListener('DOMContentLoaded', function(){
     const citySelect = document.getElementById('city');
     const zipInput = document.getElementById('zip_code');
 
+    let provincesController = null;
+    let citiesController = null;
+    let postalCodesController = null;
+    let provincesRequestId = 0;
+    let citiesRequestId = 0;
+    let postalCodesRequestId = 0;
+
     const existingCountryCode = @json(old('country_code', $address->country_code ?? 'IT'));
     const existingProvince = @json(old('province', $address->province));
     const existingCity = @json(old('city', $address->city));
@@ -86,19 +93,36 @@ document.addEventListener('DOMContentLoaded', function(){
     const normalize = (value) => (value ?? '').toString().trim().toLowerCase();
 
     async function loadProvinces(countryCode, selectProvince) {
+        const requestId = ++provincesRequestId;
+        if (provincesController) {
+            provincesController.abort();
+        }
+        provincesController = new AbortController();
+
         provinceSelect.innerHTML = '<option value="">-- Seleziona Provincia --</option>';
         citySelect.innerHTML = '<option value="">-- Seleziona Comune --</option>';
         zipInput.value = '';
         if (!countryCode) return;
-        const res = await fetch(`/locations/provinces/${countryCode}`);
-        if (!res.ok) return;
-        const provinces = await res.json();
-        provinces.forEach(p => {
-            const opt = document.createElement('option');
-            opt.value = p.code;
-            opt.textContent = `${p.name} (${p.code})`;
-            provinceSelect.appendChild(opt);
-        });
+        try {
+            const res = await fetch(`/locations/provinces/${encodeURIComponent(countryCode)}`, {
+                signal: provincesController.signal,
+            });
+            if (!res.ok || requestId !== provincesRequestId) return;
+            const provinces = await res.json();
+            if (requestId !== provincesRequestId) return;
+
+            provinces.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.code;
+                opt.textContent = `${p.name} (${p.code})`;
+                provinceSelect.appendChild(opt);
+            });
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Errore caricamento province:', error);
+            }
+        }
+
         if (selectProvince) {
             provinceSelect.value = selectProvince;
             await loadCities(selectProvince, existingCity);
@@ -106,20 +130,37 @@ document.addEventListener('DOMContentLoaded', function(){
     }
 
     async function loadCities(provinceCode, selectCityName) {
+        const requestId = ++citiesRequestId;
+        if (citiesController) {
+            citiesController.abort();
+        }
+        citiesController = new AbortController();
+
         citySelect.innerHTML = '<option value="">-- Seleziona Comune --</option>';
         zipInput.value = '';
         if (!provinceCode) return;
-        const res = await fetch(`/locations/cities/${provinceCode}`);
-        if (!res.ok) return;
-        const cities = await res.json();
-        cities.forEach(c => {
-            const opt = document.createElement('option');
-            // Salviamo nel DB il nome del comune (value), ma teniamo l'ID per il lookup dei CAP.
-            opt.value = c.name;
-            opt.dataset.id = c.id;
-            opt.textContent = c.name;
-            citySelect.appendChild(opt);
-        });
+        try {
+            const res = await fetch(`/locations/cities/${encodeURIComponent(provinceCode)}`, {
+                signal: citiesController.signal,
+            });
+            if (!res.ok || requestId !== citiesRequestId) return;
+            const cities = await res.json();
+            if (requestId !== citiesRequestId) return;
+
+            cities.forEach(c => {
+                const opt = document.createElement('option');
+                // Salviamo nel DB il nome del comune (value), ma teniamo l'ID per il lookup dei CAP.
+                opt.value = c.name;
+                opt.dataset.id = c.id;
+                opt.textContent = c.name;
+                citySelect.appendChild(opt);
+            });
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Errore caricamento comuni:', error);
+            }
+        }
+
         if (selectCityName) {
             // select first option matching the name
             for (const opt of citySelect.options) {
@@ -133,15 +174,31 @@ document.addEventListener('DOMContentLoaded', function(){
     }
 
     async function loadPostalCodes(cityId) {
+        const requestId = ++postalCodesRequestId;
+        if (postalCodesController) {
+            postalCodesController.abort();
+        }
+        postalCodesController = new AbortController();
+
         zipInput.value = '';
         if (!cityId) return;
-        const res = await fetch(`/locations/postal-codes/${cityId}`);
-        if (!res.ok) return;
-        const codes = await res.json();
-        if (codes.length) {
-            zipInput.value = codes[0].code;
-        } else {
-            zipInput.value = '';
+        try {
+            const res = await fetch(`/locations/postal-codes/${encodeURIComponent(cityId)}`, {
+                signal: postalCodesController.signal,
+            });
+            if (!res.ok || requestId !== postalCodesRequestId) return;
+            const codes = await res.json();
+            if (requestId !== postalCodesRequestId) return;
+
+            if (codes.length) {
+                zipInput.value = codes[0].code;
+            } else {
+                zipInput.value = '';
+            }
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Errore caricamento CAP:', error);
+            }
         }
     }
 

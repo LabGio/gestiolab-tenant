@@ -35,10 +35,10 @@
             <label for="contact_type">Tipo contatto</label>
             @php($ct = old('contact_type', $contact->contact_type))
             <select name="contact_type" id="contact_type" class="form-select">
-                <option value="PRIMARY" {{ $ct === 'PRIMARY' ? 'selected' : '' }}>PRIMARY</option>
-                <option value="SECONDARY" {{ $ct === 'SECONDARY' ? 'selected' : '' }}>SECONDARY</option>
-                <option value="BILLING" {{ $ct === 'BILLING' ? 'selected' : '' }}>BILLING</option>
-                <option value="TECHNICAL" {{ $ct === 'TECHNICAL' ? 'selected' : '' }}>TECHNICAL</option>
+                <option value="PRIMARY" {{ $ct === 'PRIMARY' ? 'selected' : '' }}>Principale</option>
+                <option value="SECONDARY" {{ $ct === 'SECONDARY' ? 'selected' : '' }}>Secondario</option>
+                <option value="BILLING" {{ $ct === 'BILLING' ? 'selected' : '' }}>Fatturazione</option>
+                <option value="TECHNICAL" {{ $ct === 'TECHNICAL' ? 'selected' : '' }}>Tecnico</option>
             </select>
         </div>
 

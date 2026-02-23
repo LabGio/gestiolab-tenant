@@ -412,5 +412,7 @@
             </button>
         </div>
     </form>
+
+    @include('partials.it_taxid_validation')
 </div>
 @endsection

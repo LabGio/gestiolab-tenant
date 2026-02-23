@@ -2,6 +2,12 @@
 
 @section('content')
 <div class="container">
+    @php
+        $supplierStatusLabels = [
+            'ACTIVE' => 'Attivo',
+            'INACTIVE' => 'Inattivo',
+        ];
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h1 class="mb-0"><i class="bi bi-truck me-2"></i>{{ $supplier->company_name }}</h1>
@@ -24,7 +30,7 @@
                 <div class="card-body">
                     <div class="mb-2">
                         <div class="text-muted small">Stato</div>
-                        <span class="badge {{ $supplier->status === 'ACTIVE' ? 'bg-success' : 'bg-secondary' }}">{{ $supplier->status }}</span>
+                        <span class="badge {{ $supplier->status === 'ACTIVE' ? 'bg-success' : 'bg-secondary' }}">{{ $supplier->status ? ($supplierStatusLabels[$supplier->status] ?? $supplier->status) : '' }}</span>
                     </div>
                     <div class="mb-2">
                         <div class="text-muted small">Email</div>
