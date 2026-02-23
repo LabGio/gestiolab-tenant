@@ -20,6 +20,9 @@
         productModalFormId: "invoiceProductModalForm",
         productModalErrorId: "invoiceProductModalError",
         productModalSaveBtnId: "invoiceProductModalSaveBtn",
+        isAdvanceInitial: {{ old('is_advance', isset($invoice) ? (bool) $invoice->is_advance : false) ? 'true' : 'false' }},
+        isFinalInitial: {{ old('is_final_invoice', isset($invoice) ? $invoice->advanceInvoices->isNotEmpty() : false) ? 'true' : 'false' }},
+        advanceAmountInitial: "{{ old('advance_amount', isset($invoice) ? ($invoice->advance_amount ?? '') : '') }}",
     };
 </script>
 

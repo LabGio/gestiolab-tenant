@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -21,6 +22,9 @@ class Invoice extends Model
         'invoice_date',
         'total',
         'status',
+        'is_advance',
+        'advance_amount',
+        'final_invoice_id',
         'notes',
 
         // FatturaPA (attivo)
@@ -42,6 +46,8 @@ class Invoice extends Model
     protected $casts = [
         'invoice_date' => 'date',
         'total' => 'decimal:2',
+        'is_advance' => 'boolean',
+        'advance_amount' => 'decimal:2',
 
         'fatturapa_sent_at' => 'datetime',
         'fatturapa_accepted_at' => 'datetime',
@@ -69,6 +75,46 @@ class Invoice extends Model
         return $this->belongsTo(Order::class);
     }
 
+    public function finalInvoice(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'final_invoice_id');
+    }
+
+    public function advancesLinkedToFinal(): HasMany
+    {
+        return $this->hasMany(self::class, 'final_invoice_id');
+    }
+
+    public function advanceInvoices(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            self::class,
+            'advance_invoice_relations',
+            'final_invoice_id',
+            'advance_invoice_id'
+        )->withPivot('amount_used')->withTimestamps();
+    }
+
+    public function finalInvoices(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            self::class,
+            'advance_invoice_relations',
+            'advance_invoice_id',
+            'final_invoice_id'
+        )->withPivot('amount_used')->withTimestamps();
+    }
+
+    public function advanceRelations(): HasMany
+    {
+        return $this->hasMany(AdvanceInvoiceRelation::class, 'final_invoice_id');
+    }
+
+    public function usedInAdvanceRelations(): HasMany
+    {
+        return $this->hasMany(AdvanceInvoiceRelation::class, 'advance_invoice_id');
+    }
+
     public function ddts(): HasMany
     {
         return $this->hasMany(Ddt::class);
@@ -77,6 +123,66 @@ class Invoice extends Model
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Pagamento::class);
+    }
+
+    public function isAdvance(): bool
+    {
+        return (bool) $this->is_advance;
+    }
+
+    public function isFinal(): bool
+    {
+        if ($this->isAdvance()) {
+            return false;
+        }
+
+        if ($this->relationLoaded('advanceRelations')) {
+            return $this->advanceRelations->isNotEmpty();
+        }
+
+        return $this->advanceRelations()->exists();
+    }
+
+    public function getTotalWithAdvances(): float
+    {
+        $total = (float) $this->total;
+
+        if (!$this->isFinal()) {
+            return round($total, 2);
+        }
+
+        $advances = (float) $this->advanceRelations()->sum('amount_used');
+        return round($total + $advances, 2);
+    }
+
+    public function getResidualAmount(): float
+    {
+        if ($this->isAdvance()) {
+            $base = (float) ($this->advance_amount ?? $this->total ?? 0);
+            $paid = (float) $this->payments()->sum('importo');
+            return round(max(0, $base - $paid), 2);
+        }
+
+        if ($this->isFinal()) {
+            $usedAdvances = (float) $this->advanceRelations()->sum('amount_used');
+            return round(max(0, (float) $this->total - $usedAdvances), 2);
+        }
+
+        return round((float) $this->total, 2);
+    }
+
+    public function canBeDeleted(): bool
+    {
+        if ($this->isAdvance()) {
+            return !$this->usedInAdvanceRelations()->exists() && !$this->advancesLinkedToFinal()->exists();
+        }
+
+        return !$this->advanceRelations()->exists();
     }
 
     /**

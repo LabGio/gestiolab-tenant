@@ -148,7 +148,7 @@ return [
         'versione' => env('FATTURAPA_XML_VERSIONE', 'FPR12'),
         'progressivo_invio' => env('FATTURAPA_XML_PROGRESSIVO_INVIO', '00001'),
         'default_codice_destinatario' => env('FATTURAPA_XML_CODICE_DESTINATARIO', '0000000'),
-        'natura_when_zero' => env('FATTURAPA_XML_NATURA_ZERO', 'N2'),
+        'natura_when_zero' => env('FATTURAPA_XML_NATURA_ZERO', 'N2.2'),
         'sistema_emittente' => env('FATTURAPA_XML_SISTEMA_EMITTENTE', ''),
     ],
 ];

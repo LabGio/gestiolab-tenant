@@ -33,7 +33,33 @@
             <p class="card-text"><strong>Totale:</strong>
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($invoice->total, 2, ',', '.') }}</span>
             </p>
+            <p class="card-text"><strong>Tipo documento:</strong> {{ $invoice->isAdvance() ? 'TD02 - Acconto' : 'TD01 - Fattura' }}</p>
             <p class="card-text"><strong>Stato:</strong> {{ $status_it[$invoice->status] ?? $invoice->status }}</p>
+
+            @if($invoice->isAdvance())
+                <p class="card-text"><strong>Importo acconto:</strong> € {{ number_format($invoice->advance_amount ?? $invoice->total, 2, ',', '.') }}</p>
+                <p class="card-text"><strong>Residuo da incassare:</strong> € {{ number_format($invoice->getResidualAmount(), 2, ',', '.') }}</p>
+            @elseif($invoice->isFinal())
+                <p class="card-text"><strong>Totale fornitura (con acconti):</strong> € {{ number_format($invoice->getTotalWithAdvances(), 2, ',', '.') }}</p>
+                <p class="card-text"><strong>Residuo fatturato:</strong> € {{ number_format($invoice->getResidualAmount(), 2, ',', '.') }}</p>
+            @endif
+
+            @if($invoice->isAdvance() && $invoice->finalInvoice)
+                <p class="card-text"><strong>Fattura finale collegata:</strong>
+                    <a href="{{ route('invoices.show', $invoice->finalInvoice) }}">{{ $invoice->finalInvoice->invoice_number ?: ('#'.$invoice->finalInvoice->id) }}</a>
+                </p>
+            @endif
+
+            @if($invoice->advanceInvoices && $invoice->advanceInvoices->count())
+                <p class="card-text"><strong>Acconti compensati:</strong>
+                    @foreach($invoice->advanceInvoices as $adv)
+                        <a class="btn btn-sm btn-outline-primary" href="{{ route('invoices.show', $adv) }}">
+                            {{ $adv->invoice_number ?: ('#'.$adv->id) }}
+                            (€ {{ number_format($adv->pivot->amount_used ?? 0, 2, ',', '.') }})
+                        </a>
+                    @endforeach
+                </p>
+            @endif
 
             @if($invoice->order)
                 <p class="card-text"><strong>Ordine collegato:</strong>
@@ -52,6 +78,40 @@
             @endif
         </div>
     </div>
+
+    @if($invoice->isAdvance())
+        <div class="card mt-4 mb-3">
+            <div class="card-body">
+                <h5 class="card-title">Registra pagamento acconto</h5>
+                <form method="POST" action="{{ route('invoices.advance-payments.store', $invoice) }}" class="row g-3 align-items-end">
+                    @csrf
+                    <div class="col-md-3">
+                        <label for="payment_amount" class="form-label">Importo</label>
+                        <input id="payment_amount" name="payment_amount" type="number" step="0.01" min="0.01" class="form-control" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="payment_date" class="form-label">Data pagamento</label>
+                        <input id="payment_date" name="payment_date" type="date" class="form-control" value="{{ now()->toDateString() }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="payment_method" class="form-label">Metodo</label>
+                        <input id="payment_method" name="payment_method" type="text" class="form-control" placeholder="Bonifico, contanti...">
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-primary">Registra</button>
+                    </div>
+                    <div class="col-md-12">
+                        <label for="payment_reference" class="form-label">Riferimento</label>
+                        <input id="payment_reference" name="payment_reference" type="text" class="form-control">
+                    </div>
+                    <div class="col-md-12">
+                        <label for="payment_note" class="form-label">Note</label>
+                        <textarea id="payment_note" name="payment_note" class="form-control" rows="2"></textarea>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     <h3 class="mt-4">Elementi Fattura</h3>
     <table class="table table-striped">

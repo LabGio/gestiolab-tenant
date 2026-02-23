@@ -2,322 +2,254 @@
 
 namespace App\Services;
 
-use App\Models\Invoice;
 use App\Models\CompanySetting;
-use DOMDocument;
-use DOMElement;
+use App\Models\Invoice;
 use Exception;
-use Illuminate\Support\Carbon;
 
-/**
- * Generatore di XML per fatture nel formato FatturaPA
- * Conforme al formato digitale standard italiano
- */
 class FatturaXmlGenerator
 {
     private Invoice $invoice;
-    private CompanySetting $companySetting;
-    private DOMDocument $xml;
+    private CompanySetting $company;
 
     public function __construct(Invoice $invoice)
     {
-        $this->invoice = $invoice->load('customer', 'items');
-        $this->companySetting = CompanySetting::first() ?? throw new Exception('Configurazione aziendale non trovata');
-        $this->xml = new DOMDocument('1.0', 'UTF-8');
-        $this->xml->formatOutput = true;
+        $this->invoice = $invoice->loadMissing([
+            'customer',
+            'customer.addresses',
+            'items.product',
+            'advanceInvoices',
+        ]);
+
+        $this->company = CompanySetting::active() ?? CompanySetting::first()
+            ?? throw new Exception('Configurazione aziendale non trovata');
     }
 
-    /**
-     * Genera il file XML della fattura
-     */
     public function generate(): string
     {
-        $root = $this->xml->createElement('p:FatturaElettronicaBody');
-        $root->setAttribute('xmlns:p', 'http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2');
-        $root->setAttribute('xmlns:ds', 'http://www.w3.org/2000/09/xmldsig#');
-        $root->setAttribute('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance');
-        $root->setAttribute('xsi:schemaLocation', 'http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2 http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2/Schema_del_file_xml_FatturaPA_v1.2.xsd');
+        $xmlVersione = (string) config('fatturapa.xml.versione', 'FPR12');
+        $sistema = (string) config('fatturapa.xml.sistema_emittente', '');
 
-        $this->xml->appendChild($root);
+        $rootAttrs = $sistema !== ''
+            ? ' versione="' . $xmlVersione . '" SistemaEmittente="' . $sistema . '"'
+            : ' versione="' . $xmlVersione . '"';
 
-        // Dati di trasmissione
-        $root->appendChild($this->generateFattureMetaData());
+        $rootXml = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<FatturaElettronica' . $rootAttrs . ' xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#"></FatturaElettronica>';
 
-        // Dati della fattura
-        $root->appendChild($this->generateFatturaBody());
+        $xml = new \SimpleXMLElement($rootXml);
 
-        return $this->xml->saveXML();
-    }
+        $sanitizeVat = function ($vat): ?string {
+            if (!$vat) {
+                return null;
+            }
+            $vat = trim((string) $vat);
+            $vat = preg_replace('/^IT/i', '', $vat);
+            $digits = preg_replace('/[^0-9]/', '', $vat);
+            return $digits ?: null;
+        };
 
-    /**
-     * Genera la sezione di metadati della trasmissione
-     */
-    private function generateFattureMetaData(): DOMElement
-    {
-        $element = $this->xml->createElement('FattureMetaData');
-
-        // Versione del formato
-        $versioneFormatoElement = $this->xml->createElement('Versione', '1.2');
-        $element->appendChild($versioneFormatoElement);
-
-        // Identificativo SDI
-        $idSdiElement = $this->xml->createElement('IdSDI', '420');
-        $element->appendChild($idSdiElement);
-
-        return $element;
-    }
-
-    /**
-     * Genera il corpo della fattura
-     */
-    private function generateFatturaBody(): DOMElement
-    {
-        $element = $this->xml->createElement('FatturaBody');
-
-        // Dati di trasmissione
-        $element->appendChild($this->generateDatiTrasmissione());
-
-        // Dati della fattura
-        $element->appendChild($this->generateDatiFattura());
-
-        return $element;
-    }
-
-    /**
-     * Genera i dati di trasmissione
-     */
-    private function generateDatiTrasmissione(): DOMElement
-    {
-        $element = $this->xml->createElement('DatiTrasmissione');
-
-        // Identificativo trasmittente
-        $idTrasmittente = $this->xml->createElement('IdTrasmittente');
-        $this->addElement($idTrasmittente, 'IdPaese', $this->companySetting->company_country_code ?? 'IT');
-        $this->addElement($idTrasmittente, 'IdCodice', $this->companySetting->company_vat ?? '');
-        $element->appendChild($idTrasmittente);
-
-        // Progressivo invio
-        $progressivoInvio = $this->xml->createElement('ProgressivoInvio', (string)($this->invoice->id ?? '1'));
-        $element->appendChild($progressivoInvio);
-
-        // Data e ora trasmissione
-        $dataOraTrasmissione = $this->xml->createElement(
-            'DataOraTrasmissione',
-            Carbon::now()->toIso8601String()
-        );
-        $element->appendChild($dataOraTrasmissione);
-
-        // Causale trasmissione
-        $causaleTrasmissione = $this->xml->createElement('CausaleTrasmissione', 'TD01');
-        $element->appendChild($causaleTrasmissione);
-
-        // Formato trasmissione
-        $formattoTrasmissione = $this->xml->createElement('FormatoTrasmissione', 'FPR12');
-        $element->appendChild($formattoTrasmissione);
-
-        // Codifica caratteri
-        $codificaCaratteri = $this->xml->createElement('CodificaCaratteri', 'UTF-8');
-        $element->appendChild($codificaCaratteri);
-
-        return $element;
-    }
-
-    /**
-     * Genera i dati della fattura
-     */
-    private function generateDatiFattura(): DOMElement
-    {
-        $element = $this->xml->createElement('DatiFattura');
-
-        // Tipo documento
-        $tipoDocumento = $this->xml->createElement('TipoDocumento', 'TD01');
-        $element->appendChild($tipoDocumento);
-
-        // Divisa
-        $divisa = $this->xml->createElement('Divisa', 'EUR');
-        $element->appendChild($divisa);
-
-        // Data fattura
-        $dataFattura = $this->xml->createElement(
-            'DataFattura',
-            $this->invoice->invoice_date->format('Y-m-d')
-        );
-        $element->appendChild($dataFattura);
-
-        // Numero fattura
-        $numeroFattura = $this->xml->createElement('NumeroFattura', $this->invoice->invoice_number ?? '1');
-        $element->appendChild($numeroFattura);
-
-        // Dati mittente
-        $element->appendChild($this->generateDatiMittente());
-
-        // Dati ricevente
-        $element->appendChild($this->generateDatiRicevente());
-
-        // Totali documento
-        $element->appendChild($this->generateTotaliDocumento());
-
-        // Linee di dettaglio
-        $element->appendChild($this->generateDettaglioLinee());
-
-        return $element;
-    }
-
-    /**
-     * Genera i dati del mittente (azienda)
-     */
-    private function generateDatiMittente(): DOMElement
-    {
-        $element = $this->xml->createElement('DatiMittente');
-
-        // Dati anagrafici mittente
-        $datiAnagrafici = $this->xml->createElement('DatiAnagraficiMittente');
-
-        $idFiscaleIVA = $this->xml->createElement('IdFiscaleIVA');
-        $this->addElement($idFiscaleIVA, 'IdPaese', $this->companySetting->company_country_code ?? 'IT');
-        $this->addElement($idFiscaleIVA, 'IdCodice', $this->companySetting->company_vat ?? '');
-        $datiAnagrafici->appendChild($idFiscaleIVA);
-
-        // Anagrafica
-        $anagrafica = $this->xml->createElement('Anagrafica');
-        $this->addElement($anagrafica, 'Denominazione', $this->companySetting->company_name ?? 'Azienda');
-        $datiAnagrafici->appendChild($anagrafica);
-
-        $element->appendChild($datiAnagrafici);
-
-        // Indirizzo mittente
-        $indirizzo = $this->xml->createElement('IndirizzMittente');
-        $this->addElement($indirizzo, 'Indirizzo', $this->companySetting->address ?? '');
-        $this->addElement($indirizzo, 'CAP', $this->companySetting->postal_code ?? '');
-        $this->addElement($indirizzo, 'Comune', $this->companySetting->city ?? '');
-        $this->addElement($indirizzo, 'Provincia', $this->companySetting->province ?? '');
-        $this->addElement($indirizzo, 'Nazione', $this->companySetting->company_country_code ?? 'IT');
-        $element->appendChild($indirizzo);
-
-        return $element;
-    }
-
-    /**
-     * Genera i dati del ricevente (cliente)
-     */
-    private function generateDatiRicevente(): DOMElement
-    {
-        $element = $this->xml->createElement('DatiRicevente');
-
-        // Dati anagrafici ricevente
-        $datiAnagrafici = $this->xml->createElement('DatiAnagraficiRicevente');
-
-        if ($this->invoice->customer->vat_number) {
-            $idFiscaleIVA = $this->xml->createElement('IdFiscaleIVA');
-            $this->addElement($idFiscaleIVA, 'IdPaese', $this->invoice->customer->country ?? 'IT');
-            $this->addElement($idFiscaleIVA, 'IdCodice', $this->invoice->customer->vat_number);
-            $datiAnagrafici->appendChild($idFiscaleIVA);
-        } else {
-            $codiceFiscale = $this->xml->createElement('CodiceFiscale', $this->invoice->customer->tax_code ?? '');
-            $datiAnagrafici->appendChild($codiceFiscale);
+        $sellerVat = $sanitizeVat($this->company->vat_number);
+        if (empty($sellerVat)) {
+            throw new Exception('Partita IVA aziendale non valida per XML FatturaPA');
         }
 
-        // Anagrafica
-        $anagrafica = $this->xml->createElement('Anagrafica');
-        $this->addElement($anagrafica, 'Denominazione', $this->invoice->customer->company_name);
-        $datiAnagrafici->appendChild($anagrafica);
-
-        $element->appendChild($datiAnagrafici);
-
-        // Indirizzo ricevente
-        $indirizzo = $this->xml->createElement('IndirizzRicevente');
-        $this->addElement($indirizzo, 'Indirizzo', $this->invoice->customer->address ?? 'N/A');
-        $this->addElement($indirizzo, 'CAP', $this->invoice->customer->postal_code ?? '');
-        $this->addElement($indirizzo, 'Comune', $this->invoice->customer->city ?? '');
-        $this->addElement($indirizzo, 'Provincia', $this->invoice->customer->province ?? '');
-        $this->addElement($indirizzo, 'Nazione', $this->invoice->customer->country ?? 'IT');
-        $element->appendChild($indirizzo);
-
-        return $element;
-    }
-
-    /**
-     * Genera il dettaglio delle linee della fattura
-     */
-    private function generateDettaglioLinee(): DOMElement
-    {
-        $element = $this->xml->createElement('DettaglioLinee');
-
-        foreach ($this->invoice->items as $index => $item) {
-            $linea = $this->xml->createElement('LineavDettaglio');
-            $linea->setAttribute('numero', (string)($index + 1));
-
-            // Descrizione
-            $this->addElement($linea, 'Descrizione', $item->product_name ?? $item->product->name);
-
-            // Quantità
-            $this->addElement($linea, 'Quantita', (string)$item->quantity);
-
-            // Unità di misura
-            $this->addElement($linea, 'UnitaMisura', $item->unit ?? 'PZ');
-
-            // Prezzo unitario
-            $this->addElement($linea, 'PrezzoUnitario', number_format($item->price, 2, '.', ''));
-
-            // Importo
-            $this->addElement($linea, 'ImportoLinea', number_format($item->subtotal, 2, '.', ''));
-
-            // Aliquota IVA
-            $aliquotaIva = $item->vat_rate ?? 22;
-            $this->addElement($linea, 'AliquotaIVA', (string)$aliquotaIva);
-
-            $element->appendChild($linea);
+        $sellerAddress = $this->company->legalAddress() ?? $this->company->defaultAddress();
+        if (!$sellerAddress) {
+            throw new Exception('Sede legale aziendale mancante per XML FatturaPA');
         }
 
-        return $element;
-    }
-
-    /**
-     * Genera i totali del documento
-     */
-    private function generateTotaliDocumento(): DOMElement
-    {
-        $element = $this->xml->createElement('TotaliDocumento');
-
-        // Imponibile
-        $totalItemsSubtotal = $this->invoice->items->sum('subtotal');
-        $this->addElement($element, 'Imponibile', number_format($totalItemsSubtotal, 2, '.', ''));
-
-        // Aliquota IVA (semplificato, assumendo un'aliquota singola)
-        $aliquotaMedia = 22; // Default
-        if ($this->invoice->items->count() > 0) {
-            $aliquotaMedia = $this->invoice->items->avg('vat_rate') ?? 22;
+        $customer = $this->invoice->customer;
+        if (!$customer) {
+            throw new Exception('Cliente mancante in fattura');
         }
-        $this->addElement($element, 'AliquotaIVA', (string)$aliquotaMedia);
 
-        // Importo IVA
-        $importoIva = $totalItemsSubtotal * ($aliquotaMedia / 100);
-        $this->addElement($element, 'ImportoIVA', number_format($importoIva, 2, '.', ''));
+        $customerAddress = $customer->addresses->firstWhere('is_default', true)
+            ?? $customer->addresses->first();
 
-        // Importo totale
-        $totalAmount = $totalItemsSubtotal + $importoIva;
-        $this->addElement($element, 'ImportoTotale', number_format($totalAmount, 2, '.', ''));
+        $codiceDestinatario = (string) (optional($customer)->sdi_code
+            ?? config('fatturapa.xml.default_codice_destinatario', '0000000'));
 
-        return $element;
+        $progressivoInvio = $this->getProgressivoInvio();
+
+        $header = $xml->addChild('FatturaElettronicaHeader');
+        $header->addAttribute('xmlns', '');
+
+        $datiTrasmissione = $header->addChild('DatiTrasmissione');
+        $idTrasm = $datiTrasmissione->addChild('IdTrasmittente');
+        $idTrasm->addChild('IdPaese', 'IT');
+        $idTrasm->addChild('IdCodice', $sellerVat);
+        $datiTrasmissione->addChild('ProgressivoInvio', $progressivoInvio);
+        $datiTrasmissione->addChild('FormatoTrasmissione', $xmlVersione);
+        $datiTrasmissione->addChild('CodiceDestinatario', $codiceDestinatario);
+
+        if (!empty($this->company->email)) {
+            $ct = $datiTrasmissione->addChild('ContattiTrasmittente');
+            $ct->addChild('Email', (string) $this->company->email);
+        }
+
+        $cedente = $header->addChild('CedentePrestatore');
+        $datiAnagrafici = $cedente->addChild('DatiAnagrafici');
+        $idFisc = $datiAnagrafici->addChild('IdFiscaleIVA');
+        $idFisc->addChild('IdPaese', 'IT');
+        $idFisc->addChild('IdCodice', $sellerVat);
+
+        $anagrafica = $datiAnagrafici->addChild('Anagrafica');
+        $anagrafica->addChild('Denominazione', (string) ($this->company->company_name ?? ''));
+
+        if (!empty($this->company->email) || !empty($this->company->phone)) {
+            $cont = $cedente->addChild('Contatti');
+            if (!empty($this->company->phone)) {
+                $cont->addChild('Telefono', (string) $this->company->phone);
+            }
+            if (!empty($this->company->email)) {
+                $cont->addChild('Email', (string) $this->company->email);
+            }
+        }
+
+        $sede = $cedente->addChild('Sede');
+        $sede->addChild('Indirizzo', (string) ($sellerAddress->address ?? ''));
+        $sede->addChild('CAP', (string) ($sellerAddress->postal_code ?? ''));
+        $sede->addChild('Comune', (string) ($sellerAddress->city ?? ''));
+        if (!empty($sellerAddress->province)) {
+            $sede->addChild('Provincia', (string) $sellerAddress->province);
+        }
+        $sede->addChild('Nazione', (string) ($sellerAddress->country ?? 'IT'));
+
+        $cessionario = $header->addChild('CessionarioCommittente');
+        $datiAn = $cessionario->addChild('DatiAnagrafici');
+        $customerVat = $sanitizeVat($customer->vat_number ?? null);
+        if ($customerVat) {
+            $idF = $datiAn->addChild('IdFiscaleIVA');
+            $idF->addChild('IdPaese', 'IT');
+            $idF->addChild('IdCodice', $customerVat);
+        } elseif (!empty($customer->tax_code)) {
+            $datiAn->addChild('CodiceFiscale', (string) $customer->tax_code);
+        }
+
+        $an = $datiAn->addChild('Anagrafica');
+        $an->addChild('Denominazione', (string) ($customer->company_name ?? ''));
+
+        $sedeC = $cessionario->addChild('Sede');
+        $customerStreet = $customerAddress
+            ? trim((string) (($customerAddress->street ?? '') . ' ' . ($customerAddress->street_number ?? '')))
+            : '';
+        $sedeC->addChild('Indirizzo', $customerStreet);
+        $sedeC->addChild('CAP', (string) ($customerAddress->zip_code ?? $customerAddress->postal_code ?? ''));
+        $sedeC->addChild('Comune', (string) ($customerAddress->city ?? ''));
+        if (!empty($customerAddress?->province)) {
+            $sedeC->addChild('Provincia', (string) $customerAddress->province);
+        }
+        $sedeC->addChild('Nazione', (string) ($customerAddress->country_code ?? 'IT'));
+
+        $body = $xml->addChild('FatturaElettronicaBody');
+        $body->addAttribute('xmlns', '');
+
+        $datiGenerali = $body->addChild('DatiGenerali');
+        $datiDoc = $datiGenerali->addChild('DatiGeneraliDocumento');
+        $datiDoc->addChild('TipoDocumento', $this->invoice->isAdvance() ? 'TD02' : 'TD01');
+        $datiDoc->addChild('Divisa', 'EUR');
+        $datiDoc->addChild('Data', $this->invoice->invoice_date ? $this->invoice->invoice_date->format('Y-m-d') : now()->format('Y-m-d'));
+        $datiDoc->addChild('Numero', $this->invoice->invoice_number ?: (string) $this->invoice->id);
+
+        if (!$this->invoice->isAdvance() && $this->invoice->advanceInvoices->isNotEmpty()) {
+            foreach ($this->invoice->advanceInvoices as $advanceInvoice) {
+                $correlato = $datiGenerali->addChild('DatiDocumentiCorrelati');
+                $correlato->addChild('RiferimentoNumeroLinea', '1');
+                $correlato->addChild('IdDocumento', $advanceInvoice->invoice_number ?: (string) $advanceInvoice->id);
+                if (!empty($advanceInvoice->invoice_date)) {
+                    $correlato->addChild('Data', $advanceInvoice->invoice_date->format('Y-m-d'));
+                }
+            }
+        }
+
+        $datiBeni = $body->addChild('DatiBeniServizi');
+
+        $ivaSummary = [];
+        $sumImponibile = 0.0;
+        $sumImposta = 0.0;
+        foreach ($this->invoice->items as $item) {
+            $line = $datiBeni->addChild('DettaglioLinee');
+            $line->addChild('Descrizione', (string) ($item->nameproduct ?? optional($item->product)->name ?? ''));
+            $qta = is_numeric($item->quantity) ? (float) $item->quantity : 0.0;
+            $line->addChild('Quantita', number_format($qta, 2, '.', ''));
+            $line->addChild('PrezzoUnitario', number_format((float) $item->price, 2, '.', ''));
+            $line->addChild('PrezzoTotale', number_format((float) $item->subtotal, 2, '.', ''));
+            $aliquota = (float) ($item->vat_rate ?? optional($item->product)->vat_rate ?? 22.0);
+            $aliquotaFmt = number_format($aliquota, 2, '.', '');
+            $line->addChild('AliquotaIVA', $aliquotaFmt);
+            if ((float) $aliquotaFmt == 0.0) {
+                $line->addChild('Natura', (string) config('fatturapa.xml.natura_when_zero', 'N2.2'));
+            }
+
+            $imponibile = (float) $item->subtotal;
+            $imposta = round($imponibile * ($aliquota / 100), 2);
+            $sumImponibile += $imponibile;
+            $sumImposta += $imposta;
+            if (!isset($ivaSummary[$aliquotaFmt])) {
+                $ivaSummary[$aliquotaFmt] = ['imponibile' => 0.0, 'imposta' => 0.0];
+            }
+            $ivaSummary[$aliquotaFmt]['imponibile'] += $imponibile;
+            $ivaSummary[$aliquotaFmt]['imposta'] += $imposta;
+        }
+
+        $advanceCompensation = 0.0;
+        if (!$this->invoice->isAdvance() && $this->invoice->advanceInvoices->isNotEmpty()) {
+            $advanceCompensation = (float) $this->invoice->advanceInvoices->sum(function ($advance) {
+                return (float) ($advance->pivot->amount_used ?? ($advance->advance_amount ?? $advance->total ?? 0));
+            });
+
+            if ($advanceCompensation > 0) {
+                $line = $datiBeni->addChild('DettaglioLinee');
+                $line->addChild('Descrizione', 'Compensazione fatture di acconto');
+                $line->addChild('Quantita', number_format(1, 2, '.', ''));
+                $line->addChild('PrezzoUnitario', number_format(-$advanceCompensation, 2, '.', ''));
+                $line->addChild('PrezzoTotale', number_format(-$advanceCompensation, 2, '.', ''));
+                $line->addChild('AliquotaIVA', '0.00');
+                $line->addChild('Natura', (string) config('fatturapa.xml.natura_when_zero', 'N2.2'));
+
+                if (!isset($ivaSummary['0.00'])) {
+                    $ivaSummary['0.00'] = ['imponibile' => 0.0, 'imposta' => 0.0];
+                }
+                $ivaSummary['0.00']['imponibile'] -= $advanceCompensation;
+            }
+        }
+
+        foreach ($ivaSummary as $aliquota => $vals) {
+            $ri = $datiBeni->addChild('DatiRiepilogo');
+            $ri->addChild('AliquotaIVA', $aliquota);
+            if ((float) $aliquota == 0.0) {
+                $ri->addChild('Natura', (string) config('fatturapa.xml.natura_when_zero', 'N2.2'));
+            }
+            $ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
+            $ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));
+        }
+
+        $calculatedTotal = round($sumImponibile + $sumImposta, 2);
+        if ($advanceCompensation > 0) {
+            $calculatedTotal = round(max(0, $calculatedTotal - $advanceCompensation), 2);
+        }
+        $datiDoc->addChild('ImportoTotaleDocumento', number_format($calculatedTotal, 2, '.', ''));
+
+        return (string) $xml->asXML();
     }
 
-    /**
-     * Helper per aggiungere un elemento con testo
-     */
-    private function addElement(DOMElement $parent, string $name, string $value): void
-    {
-        $element = $this->xml->createElement($name, htmlspecialchars($value));
-        $parent->appendChild($element);
-    }
-
-    /**
-     * Ottiene il nome del file XML
-     */
     public function getFileName(): string
     {
-        $vat = str_replace(['IT', '-'], '', $this->companySetting->company_vat ?? 'IT00000000000');
-        $invoiceNumber = str_replace('-', '', $this->invoice->invoice_number ?? '001');
+        $vat = preg_replace('/[^0-9]/', '', (string) ($this->company->vat_number ?? '00000000000'));
+        $vat = str_pad(substr((string) $vat, -11), 11, '0', STR_PAD_LEFT);
+        $invoiceNumber = preg_replace('/[^A-Za-z0-9]/', '', (string) ($this->invoice->invoice_number ?? $this->invoice->id ?? '001'));
+        return sprintf('IT%s_%s.xml', $vat, $invoiceNumber ?: '001');
+    }
 
-        return sprintf('IT%s_%s.xml', $vat, $invoiceNumber);
+    private function getProgressivoInvio(): string
+    {
+        $preferred = (string) config('fatturapa.xml.progressivo_invio', '');
+        if ($preferred !== '' && $preferred !== '00001') {
+            return substr(preg_replace('/[^A-Za-z0-9]/', '', $preferred), 0, 10);
+        }
+
+        $seed = 'INV' . (string) ($this->invoice->id ?? now()->timestamp);
+        $seed = preg_replace('/[^A-Za-z0-9]/', '', $seed);
+        return substr($seed, -10);
     }
 }

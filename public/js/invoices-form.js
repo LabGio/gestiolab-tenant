@@ -17,6 +17,20 @@
     let toastHideTimeoutId = null;
     let toastInstance = null;
 
+    const isAdvanceEl = document.getElementById('is_advance');
+    const advanceAmountGroupEl = document.getElementById('advanceAmountGroup');
+    const advanceAmountInputEl = document.getElementById('advance_amount');
+    const isFinalInvoiceEl = document.getElementById('is_final_invoice');
+    const finalToggleGroupEl = document.getElementById('finalInvoiceToggleGroup');
+    const advanceInvoicesGroupEl = document.getElementById('advanceInvoicesGroup');
+    const advanceInvoicesSelectEl = document.getElementById('advance_invoice_ids');
+    const finalResidualDisplayEl = document.getElementById('finalResidualDisplay');
+    const residualAmountDisplayEl = document.getElementById('residual_amount_display');
+    const itemsSectionHeaderEl = document.getElementById('itemsSectionHeader');
+    const itemsTableEl = document.getElementById('itemsTable');
+    const addItemBtnEl = document.getElementById('addItemBtn');
+    const newProductBtnEl = document.getElementById('newProductBtn');
+
     function cssEscape(value) {
         const v = value != null ? String(value) : '';
         if (typeof CSS !== 'undefined' && CSS && typeof CSS.escape === 'function') return CSS.escape(v);
@@ -465,9 +479,83 @@
                 totalWithVatDisplay.textContent = 'Totale con IVA: € ' + (totalWithVat.toFixed(2).replace('.', ','));
             }
         }
+
+        updateResidualAmount();
     }
 
     window.updateInvoiceTotal = updateInvoiceTotal;
+
+    function formatCurrency(value) {
+        const val = Number.isFinite(value) ? value : 0;
+        try {
+            return new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val);
+        } catch (e) {
+            return val.toFixed(2).replace('.', ',');
+        }
+    }
+
+    function updateResidualAmount() {
+        if (!residualAmountDisplayEl) return;
+        const totalEl = document.getElementById('total');
+        const invoiceTotal = totalEl ? (parseFloat(totalEl.value) || 0) : 0;
+
+        let advancesTotal = 0;
+        if (advanceInvoicesSelectEl) {
+            Array.from(advanceInvoicesSelectEl.selectedOptions || []).forEach((opt) => {
+                advancesTotal += parseFloat(opt.dataset.amount || '0') || 0;
+            });
+        }
+
+        const residual = Math.max(0, invoiceTotal - advancesTotal);
+        residualAmountDisplayEl.textContent = `€ ${formatCurrency(residual)}`;
+    }
+
+    function updateAdvanceAmountAsTotal() {
+        if (!isAdvanceEl || !isAdvanceEl.checked) return;
+        const amount = parseFloat((advanceAmountInputEl && advanceAmountInputEl.value) ? advanceAmountInputEl.value : '0') || 0;
+
+        const totalEl = document.getElementById('total');
+        const totalWithVatEl = document.getElementById('total_with_vat');
+        const totalDisplay = document.getElementById('total_display');
+        const totalWithVatDisplay = document.getElementById('total_with_vat_display');
+
+        if (totalEl) totalEl.value = amount.toFixed(2);
+        if (totalWithVatEl) totalWithVatEl.value = amount.toFixed(2);
+        if (totalDisplay) totalDisplay.textContent = `Totale netto: € ${formatCurrency(amount)}`;
+        if (totalWithVatDisplay) totalWithVatDisplay.textContent = `Totale con IVA: € ${formatCurrency(amount)}`;
+
+        updateResidualAmount();
+    }
+
+    function applyAdvanceInvoiceUiState() {
+        const isAdvance = !!(isAdvanceEl && isAdvanceEl.checked);
+        const isFinal = !!(isFinalInvoiceEl && isFinalInvoiceEl.checked);
+
+        if (advanceAmountGroupEl) advanceAmountGroupEl.style.display = isAdvance ? '' : 'none';
+        if (itemsSectionHeaderEl) itemsSectionHeaderEl.style.display = isAdvance ? 'none' : '';
+        if (itemsTableEl) itemsTableEl.style.display = isAdvance ? 'none' : '';
+        if (addItemBtnEl) addItemBtnEl.style.display = isAdvance ? 'none' : '';
+        if (newProductBtnEl) newProductBtnEl.style.display = isAdvance ? 'none' : '';
+
+        if (finalToggleGroupEl) finalToggleGroupEl.style.display = isAdvance ? 'none' : '';
+        if (advanceInvoicesGroupEl) advanceInvoicesGroupEl.style.display = (!isAdvance && isFinal) ? '' : 'none';
+        if (finalResidualDisplayEl) finalResidualDisplayEl.style.display = (!isAdvance && isFinal) ? '' : 'none';
+
+        if (isAdvance && isFinalInvoiceEl) {
+            isFinalInvoiceEl.checked = false;
+        }
+
+        if (isAdvance) {
+            if (advanceInvoicesSelectEl) {
+                Array.from(advanceInvoicesSelectEl.options || []).forEach((opt) => {
+                    opt.selected = false;
+                });
+            }
+            updateAdvanceAmountAsTotal();
+        } else {
+            updateResidualAmount();
+        }
+    }
 
     function updateRowSubtotals(row) {
         if (!row) return;
@@ -782,6 +870,31 @@
         const addBtn = document.getElementById('addItemBtn');
         if (addBtn) addBtn.addEventListener('click', () => addItemRow());
 
+        if (isAdvanceEl) {
+            if (DATA.isAdvanceInitial === true || DATA.isAdvanceInitial === 'true') {
+                isAdvanceEl.checked = true;
+            }
+            isAdvanceEl.addEventListener('change', applyAdvanceInvoiceUiState);
+        }
+
+        if (isFinalInvoiceEl) {
+            if (DATA.isFinalInitial === true || DATA.isFinalInitial === 'true') {
+                isFinalInvoiceEl.checked = true;
+            }
+            isFinalInvoiceEl.addEventListener('change', applyAdvanceInvoiceUiState);
+        }
+
+        if (advanceAmountInputEl) {
+            if (!advanceAmountInputEl.value && DATA.advanceAmountInitial) {
+                advanceAmountInputEl.value = DATA.advanceAmountInitial;
+            }
+            advanceAmountInputEl.addEventListener('input', updateAdvanceAmountAsTotal);
+        }
+
+        if (advanceInvoicesSelectEl) {
+            advanceInvoicesSelectEl.addEventListener('change', updateResidualAmount);
+        }
+
         // Init existing product selects (edit view)
         document.querySelectorAll('select.invoice-product-select').forEach(sel => {
             initProductSelect(sel);
@@ -904,6 +1017,7 @@
         // initialize totals and recalculate existing rows
         document.querySelectorAll('#itemsBody tr.invoice-item-row-bottom').forEach(row => updateRowSubtotals(row));
         updateInvoiceTotal();
+        applyAdvanceInvoiceUiState();
     });
 
     const dateEl = document.getElementById('invoice_date');

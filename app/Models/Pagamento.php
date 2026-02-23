@@ -16,6 +16,7 @@ class Pagamento extends Model
     protected $fillable = [
         'company_setting_id',
         'received_invoice_id',
+        'invoice_id',
         'prima_nota_id',
         'data_pagamento',
         'importo',
@@ -40,6 +41,11 @@ class Pagamento extends Model
     public function receivedInvoice(): BelongsTo
     {
         return $this->belongsTo(ReceivedInvoice::class);
+    }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
     }
 
     public function primaNota(): BelongsTo

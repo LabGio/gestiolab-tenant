@@ -255,6 +255,29 @@
                 <td class="right">€ {{ number_format( ($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2, ',', '.') }}</td>
             </tr>
             @endforeach
+
+            @if(!$invoice->isAdvance() && $invoice->advanceInvoices->count())
+                @foreach($invoice->advanceInvoices as $advance)
+                    @php
+                        $usedAmount = (float) ($advance->pivot->amount_used ?? ($advance->advance_amount ?? $advance->total ?? 0));
+                        $advanceDate = $advance->invoice_date ? $advance->invoice_date->format('d/m/Y') : null;
+                    @endphp
+                    <tr>
+                        <td>
+                            <div class="product-name">Acconto compensato</div>
+                            <div class="product-meta">
+                                Fattura {{ $advance->invoice_number ?: ('#'.$advance->id) }}
+                                @if($advanceDate) del {{ $advanceDate }} @endif
+                            </div>
+                        </td>
+                        <td class="right">1</td>
+                        <td class="right">- € {{ number_format($usedAmount, 2, ',', '.') }}</td>
+                        <td class="right">- € {{ number_format($usedAmount, 2, ',', '.') }}</td>
+                        <td class="right">0,00%</td>
+                        <td class="right">- € {{ number_format($usedAmount, 2, ',', '.') }}</td>
+                    </tr>
+                @endforeach
+            @endif
         </tbody>
     </table>
 

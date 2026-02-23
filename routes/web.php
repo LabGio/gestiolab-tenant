@@ -31,6 +31,7 @@ use App\Http\Controllers\WorkerAuthController;
 use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
 use App\Http\Controllers\WorkTeamController;
+use App\Http\Controllers\AdvanceInvoiceController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -162,6 +163,7 @@ Route::middleware('auth')->group(function () {
     Route::post('invoices/from-ddts', [\App\Http\Controllers\InvoiceController::class, 'storeFromDdts'])->name('invoices.from_ddts');
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');
     Route::get('invoices/{invoice}/xml', [\App\Http\Controllers\InvoiceController::class, 'generateXml'])->name('invoices.generate_xml');
+    Route::post('invoices/{invoice}/advance-payments', [AdvanceInvoiceController::class, 'registerPayment'])->name('invoices.advance-payments.store');
 
     // Note di Credito
     // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by credit-notes.show

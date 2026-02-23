@@ -65,6 +65,51 @@
             </div>
         </div>
 
+        <div class="row g-3 mt-1 align-items-end">
+            <div class="col-md-3">
+                <div class="form-check mt-4">
+                    <input class="form-check-input" type="checkbox" id="is_advance" name="is_advance" value="1" {{ old('is_advance', $invoice->is_advance) ? 'checked' : '' }}>
+                    <label class="form-check-label" for="is_advance">Fattura d'acconto</label>
+                </div>
+            </div>
+            <div class="col-md-3" id="advanceAmountGroup" style="display:none;">
+                <label for="advance_amount">Importo acconto</label>
+                <input type="number" step="0.01" min="0.01" class="form-control" id="advance_amount" name="advance_amount" value="{{ old('advance_amount', $invoice->advance_amount) }}">
+            </div>
+            <div class="col-md-3" id="finalInvoiceToggleGroup">
+                <div class="form-check mt-4">
+                    <input class="form-check-input" type="checkbox" id="is_final_invoice" name="is_final_invoice" value="1" {{ old('is_final_invoice', $invoice->advanceInvoices->isNotEmpty()) ? 'checked' : '' }}>
+                    <label class="form-check-label" for="is_final_invoice">Fattura a saldo</label>
+                </div>
+            </div>
+            <div class="col-md-3" id="finalResidualDisplay" style="display:none;">
+                <label>Residuo da fatturare</label>
+                <div class="form-control" id="residual_amount_display">€ 0,00</div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1" id="advanceInvoicesGroup" style="display:none;">
+            <div class="col-md-12">
+                <label for="advance_invoice_ids">Acconti da compensare</label>
+                <select id="advance_invoice_ids" name="advance_invoice_ids[]" class="form-control" multiple>
+                    @php
+                        $selectedAdvanceIds = old('advance_invoice_ids', $invoice->advanceInvoices->pluck('id')->all());
+                    @endphp
+                    @foreach(($availableAdvanceInvoices ?? collect()) as $adv)
+                        @php
+                            $amount = (float) ($adv->advance_amount ?? $adv->total ?? 0);
+                        @endphp
+                        <option value="{{ $adv->id }}"
+                            data-amount="{{ number_format($amount, 2, '.', '') }}"
+                            data-customer-id="{{ $adv->customer_id }}"
+                            {{ in_array($adv->id, $selectedAdvanceIds, false) ? 'selected' : '' }}>
+                            {{ $adv->invoice_number ?: ('#'.$adv->id) }} — {{ optional($adv->customer)->company_name }} — € {{ number_format($amount, 2, ',', '.') }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+
         <div class="form-group">
             <div>
                 <div class="d-flex justify-content-end align-items-baseline gap-3 flex-wrap" aria-live="polite">
@@ -76,7 +121,7 @@
             <input type="hidden" step="0.01" class="form-control" id="total_with_vat" name="total_with_vat" value="{{ old('total_with_vat', isset($invoice) ? $invoice->items->sum(fn($it) => ($it->subtotal * (1 + (($it->vat_rate ?? 22.00)/100)))) : 0) }}" readonly>
         </div>
 
-        <div class="d-flex align-items-center justify-content-between mt-4 mb-2">
+        <div class="d-flex align-items-center justify-content-between mt-4 mb-2" id="itemsSectionHeader">
             <div class="d-flex align-items-center gap-2">
                 <h3 class="mb-0">Elementi Fattura</h3>
                 <button type="button" class="btn btn-secondary" id="addItemBtn">Aggiungi Elemento</button>

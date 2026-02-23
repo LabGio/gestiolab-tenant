@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\InvoiceRequest;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Address;
@@ -9,6 +10,7 @@ use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\CreateDdtFromInvoice;
 use App\Services\CreateInvoiceFromDdts;
+use App\Services\FatturaXmlGenerator;
 use App\Services\ProductSerialInvoiceLinker;
 use App\Models\Ddt;
 use Illuminate\Http\Request;
@@ -108,6 +110,12 @@ class InvoiceController extends Controller
 	{
 		$customers = Customer::all();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+		$availableAdvanceInvoices = Invoice::query()
+			->where('is_advance', true)
+			->whereNull('final_invoice_id')
+			->with('customer')
+			->orderByDesc('invoice_date')
+			->get();
 
 		$productCatalog = $products->map(function ($p) {
 			return [
@@ -148,7 +156,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create', compact('customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
+		return view('invoices.create', compact('customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices'));
 	}
 
 	public function create2()
@@ -241,26 +249,17 @@ class InvoiceController extends Controller
 		]);
 	}
 
-	public function store(Request $request)
+	public function store(InvoiceRequest $request)
 	{
-		$request->validate([
-			'customer_name' => 'required|string|max:255|exists:customers,company_name',
-			'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
-			'invoice_date' => 'required|date',
-			'total' => 'required|numeric|min:0',
-			'status' => 'required|string|max:255',
-			'items' => 'array',
-			'items.*.product_id' => 'required|integer|exists:products,id',
-			'items.*.description' => 'nullable|string|max:1000',
-			'items.*.sku' => 'nullable|string|max:255',
-			'items.*.barcode' => 'nullable|string|max:255',
-			'items.*.quantity' => 'required|integer|min:1',
-			'items.*.price' => 'required|numeric|min:0',
-			'items.*.vat_rate' => 'nullable|numeric|min:0',
-			'items.*.subtotal' => 'required|numeric|min:0',
-		]);
+		$data = $request->validated();
+		$isAdvance = filter_var($request->input('is_advance', false), FILTER_VALIDATE_BOOLEAN);
+		$advanceInvoiceIds = collect((array) $request->input('advance_invoice_ids', []))
+			->filter()
+			->map(fn ($id) => (int) $id)
+			->unique()
+			->values();
 
-		$customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
+		$customer = Customer::where('company_name', $data['customer_name'])->firstOrFail();
 
 		$shippingAddressId = $request->filled('shipping_address_id')
 			? (int) $request->input('shipping_address_id')
@@ -279,37 +278,105 @@ class InvoiceController extends Controller
 			}
 		}
 
-		$invoice = Invoice::create([
-			'customer_id' => $customer->id,
-			'shipping_address_id' => $shippingAddressId,
-			'invoice_date' => $request->invoice_date,
-			'total' => $request->total,
-			'status' => $request->status,
-			'notes' => $request->notes ?? null,
-		]);
+		$warnings = [];
+		$invoice = null;
+		DB::transaction(function () use ($request, $data, $customer, $shippingAddressId, $isAdvance, $advanceInvoiceIds, &$invoice, &$warnings) {
+			$total = $isAdvance
+				? (float) $request->input('advance_amount', 0)
+				: (float) $request->input('total', 0);
 
-		if ($request->filled('invoice_number')) {
-			$invoice->invoice_number = $request->invoice_number;
-			$invoice->saveQuietly();
-		}
+			$invoice = Invoice::create([
+				'customer_id' => $customer->id,
+				'shipping_address_id' => $shippingAddressId,
+				'invoice_date' => $data['invoice_date'],
+				'total' => $total,
+				'status' => $data['status'],
+				'is_advance' => $isAdvance,
+				'advance_amount' => $isAdvance ? $total : null,
+				'notes' => $request->input('notes'),
+			]);
 
-		if ($request->has('items')) {
-			foreach ($request->items as $itemData) {
-				$product = Product::findOrFail((int) $itemData['product_id']);
-				$resolvedName = (string) ($product->name ?? '');
-				$itemData['nameproduct'] = function_exists('mb_substr')
-					? mb_substr($resolvedName, 0, 100)
-					: substr($resolvedName, 0, 100);
-				$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
-				$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
-				$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
-				$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
-				unset($itemData['product_name']);
-				$invoice->items()->create($itemData);
+			if ($request->filled('invoice_number')) {
+				$invoice->invoice_number = $request->input('invoice_number');
+				$invoice->saveQuietly();
 			}
+
+			if ($isAdvance) {
+				$placeholderProduct = $this->resolveAdvancePlaceholderProduct();
+				$invoice->items()->create([
+					'product_id' => $placeholderProduct->id,
+					'nameproduct' => 'Acconto',
+					'description' => 'Fattura d\'acconto',
+					'sku' => $placeholderProduct->sku,
+					'barcode' => $placeholderProduct->barcode,
+					'quantity' => 1,
+					'price' => $total,
+					'vat_rate' => $placeholderProduct->vat_rate ?? 22,
+					'subtotal' => $total,
+				]);
+			} elseif ($request->has('items')) {
+				foreach ((array) $request->items as $itemData) {
+					if (empty($itemData['product_id'])) {
+						continue;
+					}
+					$product = Product::findOrFail((int) $itemData['product_id']);
+					$resolvedName = (string) ($product->name ?? '');
+					$itemData['nameproduct'] = function_exists('mb_substr')
+						? mb_substr($resolvedName, 0, 100)
+						: substr($resolvedName, 0, 100);
+					$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+					$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
+					$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
+					$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
+					unset($itemData['product_name']);
+					$invoice->items()->create($itemData);
+				}
+
+				$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
+			}
+
+			if (!$isAdvance && $advanceInvoiceIds->isNotEmpty()) {
+				$advances = Invoice::query()
+					->whereIn('id', $advanceInvoiceIds->all())
+					->where('is_advance', true)
+					->whereNull('final_invoice_id')
+					->where('customer_id', $customer->id)
+					->lockForUpdate()
+					->get();
+
+				if ($advances->count() !== $advanceInvoiceIds->count()) {
+					throw ValidationException::withMessages([
+						'advance_invoice_ids' => 'Una o più fatture d\'acconto non sono disponibili per la compensazione.',
+					]);
+				}
+
+				$totalAdvances = (float) $advances->sum(fn ($inv) => (float) ($inv->advance_amount ?? $inv->total));
+				if ($totalAdvances > (float) $invoice->total) {
+					throw ValidationException::withMessages([
+						'advance_invoice_ids' => 'Il totale degli acconti selezionati supera il totale della fattura finale.',
+					]);
+				}
+
+				foreach ($advances as $advanceInvoice) {
+					$usedAmount = (float) ($advanceInvoice->advance_amount ?? $advanceInvoice->total);
+					$invoice->advanceRelations()->create([
+						'advance_invoice_id' => $advanceInvoice->id,
+						'amount_used' => $usedAmount,
+					]);
+
+					$advanceInvoice->final_invoice_id = $invoice->id;
+					$advanceInvoice->save();
+				}
+			}
+		});
+
+		if (!$invoice instanceof Invoice) {
+			throw ValidationException::withMessages([
+				'invoice' => 'Errore durante la creazione della fattura.',
+			]);
 		}
 
-		$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
+		$invoice->refresh();
 
 		$redirect = redirect()->route('invoices.index')
 			->with('success', 'Fattura creata con successo.');
@@ -323,7 +390,7 @@ class InvoiceController extends Controller
 
 	public function show(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'order', 'ddts')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments')->findOrFail($id);
 
 		$fatturapaNotifications = $invoice->fatturapaNotifications()
 			->latest('received_at')
@@ -437,9 +504,18 @@ class InvoiceController extends Controller
 
 	public function edit(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'items.product', 'advanceInvoices')->findOrFail($id);
 		$customers = Customer::all();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+		$availableAdvanceInvoices = Invoice::query()
+			->where(function ($query) use ($invoice) {
+				$query->where(function ($q) {
+					$q->where('is_advance', true)->whereNull('final_invoice_id');
+				})->orWhereIn('id', $invoice->advanceInvoices()->pluck('invoices.id')->all());
+			})
+			->with('customer')
+			->orderByDesc('invoice_date')
+			->get();
 
 		$productCatalog = $products->map(function ($p) {
 			return [
@@ -484,29 +560,22 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return view('invoices.edit', compact('invoice', 'customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
+		return view('invoices.edit', compact('invoice', 'customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices'));
 	}
 
-	public function update(Request $request, string $id)
+	public function update(InvoiceRequest $request, string $id)
 	{
-		$request->validate([
-			'customer_name' => 'required|string|max:255|exists:customers,company_name',
-			'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
-			'invoice_date' => 'required|date',
-			'total' => 'required|numeric|min:0',
-			'status' => 'required|string|max:255',
-			'items' => 'array',
-			'items.*.product_id' => 'required|integer|exists:products,id',
-			'items.*.description' => 'nullable|string|max:1000',
-			'items.*.sku' => 'nullable|string|max:255',
-			'items.*.barcode' => 'nullable|string|max:255',
-			'items.*.quantity' => 'required|integer|min:1',
-			'items.*.price' => 'required|numeric|min:0',
-			'items.*.vat_rate' => 'nullable|numeric|min:0',
-			'items.*.subtotal' => 'required|numeric|min:0',
-		]);
+		$data = $request->validated();
+		$invoice = Invoice::findOrFail($id);
+		$isAdvance = filter_var($request->input('is_advance', false), FILTER_VALIDATE_BOOLEAN);
 
-		$customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
+		if ($invoice->isAdvance() && ($invoice->final_invoice_id || $invoice->usedInAdvanceRelations()->exists())) {
+			throw ValidationException::withMessages([
+				'invoice' => 'Non puoi modificare una fattura d\'acconto già collegata a una fattura finale.',
+			]);
+		}
+
+		$customer = Customer::where('company_name', $data['customer_name'])->firstOrFail();
 
 		$shippingAddressId = $request->filled('shipping_address_id')
 			? (int) $request->input('shipping_address_id')
@@ -525,14 +594,15 @@ class InvoiceController extends Controller
 			}
 		}
 
-		$invoice = Invoice::findOrFail($id);
 		$invoice->update([
 			'customer_id' => $customer->id,
 			'shipping_address_id' => $shippingAddressId,
-			'invoice_date' => $request->invoice_date,
-			'total' => $request->total,
-			'status' => $request->status,
-			'notes' => $request->notes ?? null,
+			'invoice_date' => $data['invoice_date'],
+			'total' => $isAdvance ? (float) $request->input('advance_amount', 0) : (float) $request->input('total', 0),
+			'status' => $data['status'],
+			'is_advance' => $isAdvance,
+			'advance_amount' => $isAdvance ? (float) $request->input('advance_amount', 0) : null,
+			'notes' => $request->input('notes'),
 		]);
 
 		if ($request->filled('invoice_number')) {
@@ -541,9 +611,26 @@ class InvoiceController extends Controller
 		}
 
 		$invoice->items()->delete();
+		$warnings = [];
 
-		if ($request->has('items')) {
-			foreach ($request->items as $itemData) {
+		if ($isAdvance) {
+			$placeholderProduct = $this->resolveAdvancePlaceholderProduct();
+			$invoice->items()->create([
+				'product_id' => $placeholderProduct->id,
+				'nameproduct' => 'Acconto',
+				'description' => 'Fattura d\'acconto',
+				'sku' => $placeholderProduct->sku,
+				'barcode' => $placeholderProduct->barcode,
+				'quantity' => 1,
+				'price' => (float) ($invoice->advance_amount ?? $invoice->total),
+				'vat_rate' => $placeholderProduct->vat_rate ?? 22,
+				'subtotal' => (float) ($invoice->advance_amount ?? $invoice->total),
+			]);
+		} elseif ($request->has('items')) {
+			foreach ((array) $request->items as $itemData) {
+				if (empty($itemData['product_id'])) {
+					continue;
+				}
 				$product = Product::findOrFail((int) $itemData['product_id']);
 				$resolvedName = (string) ($product->name ?? '');
 				$itemData['nameproduct'] = function_exists('mb_substr')
@@ -556,9 +643,9 @@ class InvoiceController extends Controller
 				unset($itemData['product_name']);
 				$invoice->items()->create($itemData);
 			}
-		}
 
-		$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
+			$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
+		}
 
 		$redirect = redirect()->route('invoices.index')
 			->with('success', 'Fattura aggiornata con successo.');
@@ -573,6 +660,11 @@ class InvoiceController extends Controller
 	public function destroy(string $id)
 	{
 		$invoice = Invoice::findOrFail($id);
+		if (!$invoice->canBeDeleted()) {
+			return redirect()->route('invoices.index')->withErrors([
+				'invoice' => 'La fattura non può essere eliminata perché è coinvolta in relazioni di acconto/saldo.',
+			]);
+		}
 		$invoice->delete();
 
 		return redirect()->route('invoices.index')->with('success', 'Fattura eliminata con successo.');
@@ -580,7 +672,15 @@ class InvoiceController extends Controller
 
 	public function pdf(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'advanceInvoices')->findOrFail($id);
+
+		if (!$invoice->isAdvance() && $invoice->advanceInvoices->isNotEmpty()) {
+			$advanceCompensation = (float) $invoice->advanceInvoices->sum(function ($advance) {
+				return (float) ($advance->pivot->amount_used ?? ($advance->advance_amount ?? $advance->total ?? 0));
+			});
+
+			$invoice->total = round(max(0, (float) $invoice->total - $advanceCompensation), 2);
+		}
 
 		$companyData = $this->companyService->getCompanyDataForPdf();
 
@@ -594,7 +694,7 @@ class InvoiceController extends Controller
 
 	public function generateXml(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'items.product', 'advanceInvoices')->findOrFail($id);
 
 		// helper: sanitize VAT (remove IT prefix and non-digits)
 		$sanitizeVat = function ($vat) {
@@ -615,7 +715,6 @@ class InvoiceController extends Controller
 			return redirect()->back()->with('error_html', $message);
 		}
 
-		$idTrasmittente = $company->sdi_code ? preg_replace('/[^A-Za-z0-9]/', '', (string) $company->sdi_code) : null;
 		$sellerVat = $sanitizeVat($company->vat_number);
 		$sellerAddress = $company->legalAddress() ?? $company->defaultAddress();
 		$sellerAddressLine = $sellerAddress ? trim((string) ($sellerAddress->address ?? '')) : null;
@@ -627,7 +726,6 @@ class InvoiceController extends Controller
 		$companyMissing = [];
 		if (empty($company->company_name)) $companyMissing[] = 'Ragione sociale';
 		if (empty($company->vat_number) || empty($sellerVat)) $companyMissing[] = 'Partita IVA';
-		if (empty($idTrasmittente)) $companyMissing[] = 'Codice SDI (IdTrasmittente)';
 		if (!$sellerAddress) $companyMissing[] = 'Sede legale/indirizzo azienda';
 		if ($sellerAddress) {
 			if (empty($sellerAddressLine)) $companyMissing[] = 'Indirizzo azienda';
@@ -660,151 +758,9 @@ class InvoiceController extends Controller
 			return redirect()->back()->withErrors($validationErrors)->withInput();
 		}
 
-		// Build root with optional SistemaEmittente
-		$xmlVersione = config('fatturapa.xml.versione', 'FPR12');
-		$sistema = (string) config('fatturapa.xml.sistema_emittente', '');
-		$rootAttrs = $sistema
-			? ' versione="'.$xmlVersione.'" SistemaEmittente="'.$sistema.'"'
-			: ' versione="'.$xmlVersione.'"';
-		$rootXml = '<?xml version="1.0" encoding="UTF-8"?>'
-			. '<FatturaElettronica'. $rootAttrs .' xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#"></FatturaElettronica>';
-		$xml = new \SimpleXMLElement($rootXml);
-
-		// Header
-		$header = $xml->addChild('FatturaElettronicaHeader');
-		// add xmlns="" on header as requested by SdI validator
-		$header->addAttribute('xmlns', '');
-		$datiTrasmissione = $header->addChild('DatiTrasmissione');
-		$idTrasm = $datiTrasmissione->addChild('IdTrasmittente');
-		$idTrasm->addChild('IdPaese', 'IT');
-		$idTrasm->addChild('IdCodice', $idTrasmittente);
-		$datiTrasmissione->addChild('ProgressivoInvio', (string) config('fatturapa.xml.progressivo_invio', '00001'));
-		$datiTrasmissione->addChild('FormatoTrasmissione', $xmlVersione);
-		// CodiceDestinatario: use customer's sdi if provided or default config
-		$datiTrasmissione->addChild('CodiceDestinatario', $codiceDestinatario);
-		// ContattiTrasmittente (email) if available
-		if ($company && $company->email) {
-			$ct = $datiTrasmissione->addChild('ContattiTrasmittente');
-			$ct->addChild('Email', $company->email);
-		}
-
-		// CedentePrestatore (our company)
-		$cedente = $header->addChild('CedentePrestatore');
-		$datiAnagrafici = $cedente->addChild('DatiAnagrafici');
-		// use seller VAT (sanitized) as IdCodice
-		$idFisc = $datiAnagrafici->addChild('IdFiscaleIVA');
-		$idFisc->addChild('IdPaese', 'IT');
-		if ($sellerVat) {
-			$idFisc->addChild('IdCodice', $sellerVat);
-		}
-		$anagrafica = $datiAnagrafici->addChild('Anagrafica');
-		$anagrafica->addChild('Denominazione', $company->company_name ?? '');
-		// Cedente contatti
-		if ($company && $company->email) {
-			$cont = $cedente->addChild('Contatti');
-			$cont->addChild('Email', $company->email);
-			if ($company->phone) $cont->addChild('Telefono', $company->phone);
-		}
-
-		$sede = $cedente->addChild('Sede');
-		if (!empty($sellerAddressLine)) $sede->addChild('Indirizzo', $sellerAddressLine);
-		if (!empty($sellerCap)) $sede->addChild('CAP', $sellerCap);
-		if (!empty($sellerCity)) $sede->addChild('Comune', $sellerCity);
-		if (!empty($sellerProvince)) $sede->addChild('Provincia', $sellerProvince);
-		if (!empty($sellerCountry)) $sede->addChild('Nazione', $sellerCountry);
-
-		// CessionarioCommittente (customer) - read from Customer addresses
-		$cessionario = $header->addChild('CessionarioCommittente');
-		$datiAn = $cessionario->addChild('DatiAnagrafici');
-		$customer = $invoice->customer;
-		$customerAddress = null;
-		if ($customer) {
-			$customerAddress = $customer->addresses()->where('is_default', true)->first() ?? $customer->addresses()->first();
-		}
-		// sanitize and use VAT or tax code
-		$customerVat = $sanitizeVat(optional($customer)->vat_number ?? null);
-		if ($customer && $customerVat) {
-			$idF = $datiAn->addChild('IdFiscaleIVA');
-			$idF->addChild('IdPaese', 'IT');
-			$idF->addChild('IdCodice', $customerVat);
-		} elseif ($customer && !empty($customer->tax_code)) {
-			$datiAn->addChild('CodiceFiscale', $customer->tax_code);
-		}
-		$an = $datiAn->addChild('Anagrafica');
-		$an->addChild('Denominazione', optional($customer)->company_name ?? '');
-		$sedeC = $cessionario->addChild('Sede');
-		$customerStreet = $customerAddress ? trim(($customerAddress->street ?? '') . ' ' . ($customerAddress->street_number ?? '')) : '';
-		$customerCap = $customerAddress ? ($customerAddress->zip_code ?? $customerAddress->postal_code ?? '') : '';
-		$customerCity = $customerAddress ? ($customerAddress->city ?? '') : '';
-		$customerProvince = $customerAddress ? ($customerAddress->province ?? '') : '';
-		$customerCountry = $customerAddress ? ($customerAddress->country_code ?? 'IT') : 'IT';
-		if (!empty($customerStreet)) $sedeC->addChild('Indirizzo', $customerStreet);
-		if (!empty($customerCap)) $sedeC->addChild('CAP', $customerCap);
-		if (!empty($customerCity)) $sedeC->addChild('Comune', $customerCity);
-		if (!empty($customerProvince)) $sedeC->addChild('Provincia', $customerProvince);
-		if (!empty($customerCountry)) $sedeC->addChild('Nazione', $customerCountry);
-
-		// Body
-		$body = $xml->addChild('FatturaElettronicaBody');
-		// add xmlns="" on body as requested by SdI validator
-		$body->addAttribute('xmlns', '');
-		$datiGenerali = $body->addChild('DatiGenerali');
-		$datiDoc = $datiGenerali->addChild('DatiGeneraliDocumento');
-		$datiDoc->addChild('TipoDocumento', 'TD01');
-		$datiDoc->addChild('Divisa', 'EUR');
-		$datiDoc->addChild('Data', $invoice->invoice_date ? $invoice->invoice_date->format('Y-m-d') : now()->format('Y-m-d'));
-		$datiDoc->addChild('Numero', $invoice->invoice_number ?: (string) $invoice->id);
-
-		$datiBeni = $body->addChild('DatiBeniServizi');
-
-		$ivaSummary = [];
-		$sumImponibile = 0.0;
-		$sumImposta = 0.0;
-		foreach ($invoice->items as $item) {
-			$line = $datiBeni->addChild('DettaglioLinee');
-			$line->addChild('Descrizione', $item->product_name ?? optional($item->product)->name ?? '');
-			$qta = is_numeric($item->quantity) ? $item->quantity : 0;
-			$line->addChild('Quantita', number_format($qta, 2, '.', ''));
-			$line->addChild('PrezzoUnitario', number_format($item->price, 2, '.', ''));
-			$line->addChild('PrezzoTotale', number_format($item->subtotal, 2, '.', ''));
-			$aliquota = $item->vat_rate ?? optional($item->product)->vat_rate ?? 22.0;
-			$aliquotaFmt = number_format($aliquota, 2, '.', '');
-			$line->addChild('AliquotaIVA', $aliquotaFmt);
-			if (floatval($aliquota) == 0.0) {
-				// if IVA is zero, include Natura (configurable default)
-				$line->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
-			}
-
-			$taxKey = $aliquotaFmt;
-			$imponibile = floatval($item->subtotal);
-			$imposta = round($imponibile * ($aliquota / 100), 2);
-			$sumImponibile += $imponibile;
-			$sumImposta += $imposta;
-			if (!isset($ivaSummary[$taxKey])) {
-				$ivaSummary[$taxKey] = ['imponibile' => 0.0, 'imposta' => 0.0];
-			}
-			$ivaSummary[$taxKey]['imponibile'] += $imponibile;
-			$ivaSummary[$taxKey]['imposta'] += $imposta;
-		}
-
-		// Riepilogo IVA
-		foreach ($ivaSummary as $aliquota => $vals) {
-			$ri = $datiBeni->addChild('DatiRiepilogo');
-			$ri->addChild('AliquotaIVA', $aliquota);
-			if (floatval($aliquota) == 0.0) {
-				$ri->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
-			}
-			$ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
-			$ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));
-		}
-
-		// Ensure total matches sum of imponibile + imposta
-		$calculatedTotal = round($sumImponibile + $sumImposta, 2);
-		$datiDoc->addChild('ImportoTotaleDocumento', number_format($calculatedTotal, 2, '.', ''));
-
-		$xmlString = $xml->asXML();
-
-		$filename = 'fattura_' . ($invoice->invoice_number ?: $invoice->id) . '.xml';
+		$generator = new FatturaXmlGenerator($invoice);
+		$xmlString = $generator->generate();
+		$filename = $generator->getFileName();
 		return response($xmlString, 200, [
 			'Content-Type' => 'application/xml',
 			'Content-Disposition' => 'attachment; filename="'.$filename.'"',
@@ -879,5 +835,28 @@ class InvoiceController extends Controller
 		}
 
 		return $errors;
+	}
+
+	private function resolveAdvancePlaceholderProduct(): Product
+	{
+		$placeholderSku = 'ACCONTO-SERVIZIO';
+		$placeholderBarcode = 'ACCONTO-SERVIZIO';
+
+		$product = Product::query()->where('sku', $placeholderSku)->first();
+		if ($product) {
+			return $product;
+		}
+
+		return Product::create([
+			'sku' => $placeholderSku,
+			'barcode' => $placeholderBarcode,
+			'name' => 'Voce acconto',
+			'description' => 'Voce descrittiva per fatture d\'acconto',
+			'cost_price' => 0,
+			'selling_price' => 0,
+			'vat_rate' => 22,
+			'stock' => 0,
+			'is_active' => true,
+		]);
 	}
 }
