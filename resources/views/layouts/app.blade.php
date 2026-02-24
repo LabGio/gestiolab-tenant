@@ -8,13 +8,21 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
 
     @vite(['resources/css/app.css','resources/js/app.js'])
+    <style>
+        .navbar-logo {
+            height: 3rem;
+            width: auto;
+            margin-right: 0.5rem;
+            filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+        }
+    </style>
 
 </head>
 <body>
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center" href="{{ route('dashboard') }}">
-                <span class="fs-4 me-2"><i class="bi bi-speedometer2"></i></span>
+                <img src="{{ asset('images/logosenzascritta.png') }}" alt="Logo {{ config('app.name', 'Laravel') }}" class="navbar-logo">
                 {{ config('app.name', 'Laravel') }} {{ config('app.version', '1.0') }}
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
