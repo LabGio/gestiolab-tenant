@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Support\ItalianTaxId;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -59,10 +60,15 @@ class CustomerController extends Controller
      */
     public function store(Request $request)
     {
+        $request->merge([
+            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
+            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
+        ]);
+
         $request->validate([
             'customer_code' => 'required|string|max:20|unique:customers,customer_code',
             'company_name' => 'required|string|max:100',
-            'vat_number' => 'nullable|string|max:20',
+            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
             'tax_code' => 'nullable|string|max:16',
             'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
             'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
@@ -124,10 +130,15 @@ class CustomerController extends Controller
     {
         $customer = Customer::findOrFail($id);
 
+        $request->merge([
+            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
+            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
+        ]);
+
         $request->validate([
             'customer_code' => 'required|string|max:20|unique:customers,customer_code,' . $customer->id,
             'company_name' => 'required|string|max:100',
-            'vat_number' => 'nullable|string|max:20',
+            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
             'tax_code' => 'nullable|string|max:16',
             'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
             'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',

@@ -15,23 +15,7 @@
     const isValidItalianVat = (value) => {
         const v = normalizeVat(value);
         if (v === '') return true;
-        if (!/^\d{11}$/.test(v)) return false;
-
-        let sum = 0;
-        for (let i = 0; i < 10; i++) {
-            const digit = Number(v.charAt(i));
-            if (Number.isNaN(digit)) return false;
-
-            // i is 0-based. Italian VAT algorithm doubles digits in even positions (2,4,6,8,10) 1-based.
-            if (i % 2 === 0) {
-                sum += digit;
-            } else {
-                const doubled = digit * 2;
-                sum += doubled > 9 ? doubled - 9 : doubled;
-            }
-        }
-        const checkDigit = (10 - (sum % 10)) % 10;
-        return checkDigit === Number(v.charAt(10));
+        return /^\d{11}$/.test(v);
     };
 
     const normalizeTaxCode = (value) => {

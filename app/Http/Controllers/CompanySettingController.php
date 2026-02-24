@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CompanySetting;
 use App\Models\CompanyAddress;
 use App\Services\CompanyService;
+use App\Support\ItalianTaxId;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -51,9 +52,14 @@ class CompanySettingController extends Controller
      */
     public function update(Request $request)
     {
+        $request->merge([
+            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
+            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
+        ]);
+
         $rules = [
             'company_name' => 'required|string|max:255',
-            'vat_number' => 'nullable|string|max:255',
+            'vat_number' => ['nullable', 'string', 'max:255', 'regex:/^\d{11}$/'],
             'tax_code' => 'nullable|string|max:255',
             'legal_form' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:255',

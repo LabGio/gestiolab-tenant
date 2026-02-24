@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Supplier;
+use App\Support\ItalianTaxId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -109,6 +110,11 @@ class SupplierController extends Controller
 
     private function validateData(Request $request, ?int $ignoreId = null): array
     {
+        $request->merge([
+            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
+            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
+        ]);
+
         $vatUnique = 'unique:suppliers,vat_number';
         if ($ignoreId) {
             $vatUnique .= ',' . $ignoreId;
@@ -116,7 +122,7 @@ class SupplierController extends Controller
 
         return $request->validate([
             'company_name' => ['required', 'string', 'max:150'],
-            'vat_number' => ['nullable', 'string', 'max:20', $vatUnique],
+            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/', $vatUnique],
             'tax_code' => ['nullable', 'string', 'max:16'],
             'address' => ['nullable', 'string'],
             'email' => ['nullable', 'email', 'max:100'],

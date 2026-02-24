@@ -78,6 +78,9 @@ document.addEventListener('DOMContentLoaded', function(){
     const provinceSelect = document.getElementById('province');
     const citySelect = document.getElementById('city');
     const zipInput = document.getElementById('zip_code');
+    const provincesUrlTemplate = @json(route('locations.provinces', ['countryCode' => '__COUNTRY__']));
+    const citiesUrlTemplate = @json(route('locations.cities', ['provinceCode' => '__PROVINCE__']));
+    const postalCodesUrlTemplate = @json(route('locations.postalCodes', ['cityId' => '__CITY__']));
 
     let provincesController = null;
     let citiesController = null;
@@ -104,7 +107,8 @@ document.addEventListener('DOMContentLoaded', function(){
         zipInput.value = '';
         if (!countryCode) return;
         try {
-            const res = await fetch(`/locations/provinces/${encodeURIComponent(countryCode)}`, {
+            const url = provincesUrlTemplate.replace('__COUNTRY__', encodeURIComponent(countryCode));
+            const res = await fetch(url, {
                 signal: provincesController.signal,
             });
             if (!res.ok || requestId !== provincesRequestId) return;
@@ -140,7 +144,8 @@ document.addEventListener('DOMContentLoaded', function(){
         zipInput.value = '';
         if (!provinceCode) return;
         try {
-            const res = await fetch(`/locations/cities/${encodeURIComponent(provinceCode)}`, {
+            const url = citiesUrlTemplate.replace('__PROVINCE__', encodeURIComponent(provinceCode));
+            const res = await fetch(url, {
                 signal: citiesController.signal,
             });
             if (!res.ok || requestId !== citiesRequestId) return;
@@ -183,7 +188,8 @@ document.addEventListener('DOMContentLoaded', function(){
         zipInput.value = '';
         if (!cityId) return;
         try {
-            const res = await fetch(`/locations/postal-codes/${encodeURIComponent(cityId)}`, {
+            const url = postalCodesUrlTemplate.replace('__CITY__', encodeURIComponent(cityId));
+            const res = await fetch(url, {
                 signal: postalCodesController.signal,
             });
             if (!res.ok || requestId !== postalCodesRequestId) return;
