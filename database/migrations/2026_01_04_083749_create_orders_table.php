@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('orders', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_id')
-                  ->constrained()
+                  ->constrained('subjects')
                   ->cascadeOnDelete();
 
             $table->date('order_date');

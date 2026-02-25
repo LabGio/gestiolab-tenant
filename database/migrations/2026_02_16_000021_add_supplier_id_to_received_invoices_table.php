@@ -11,11 +11,11 @@ return new class extends Migration
     {
         Schema::table('received_invoices', function (Blueprint $table) {
             $table->foreignId('supplier_id')->nullable()->after('customer_id')
-                ->constrained('suppliers')->nullOnDelete();
+                ->constrained('subjects')->nullOnDelete();
             $table->index('supplier_id', 'idx_received_invoices_supplier_id');
         });
 
-        // Backfill best-effort: crea Suppliers a partire dai dati denormalizzati su received_invoices.
+        // Backfill best-effort: crea Subjects (ruolo supplier) a partire dai dati denormalizzati.
         // Evita di bloccare la migrazione se qualcosa non torna: sono dati storici.
         try {
             $rows = DB::table('received_invoices')
@@ -33,16 +33,21 @@ return new class extends Migration
                 $supplierId = null;
 
                 if ($vat !== '') {
-                    $existing = DB::table('suppliers')->where('vat_number', $vat)->first();
+                    $existing = DB::table('subjects')
+                        ->where('is_supplier', true)
+                        ->where('vat_number', $vat)
+                        ->first();
                     if ($existing) {
                         $supplierId = $existing->id;
                     } else {
-                        $supplierId = DB::table('suppliers')->insertGetId([
+                        $supplierId = DB::table('subjects')->insertGetId([
                             'company_name' => $name,
                             'vat_number' => $vat,
                             'address' => $address,
                             'payment_terms' => 30,
                             'status' => 'ACTIVE',
+                            'is_customer' => false,
+                            'is_supplier' => true,
                             'created_at' => now(),
                             'updated_at' => now(),
                         ]);
@@ -57,7 +62,8 @@ return new class extends Migration
                 }
 
                 // Fallback: senza P.IVA, proviamo ad agganciare per ragione sociale.
-                $existing = DB::table('suppliers')
+                $existing = DB::table('subjects')
+                    ->where('is_supplier', true)
                     ->whereNull('vat_number')
                     ->where('company_name', $name)
                     ->first();
@@ -65,12 +71,14 @@ return new class extends Migration
                 if ($existing) {
                     $supplierId = $existing->id;
                 } else {
-                    $supplierId = DB::table('suppliers')->insertGetId([
+                    $supplierId = DB::table('subjects')->insertGetId([
                         'company_name' => $name,
                         'vat_number' => null,
                         'address' => $address,
                         'payment_terms' => 30,
                         'status' => 'ACTIVE',
+                        'is_customer' => false,
+                        'is_supplier' => true,
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);

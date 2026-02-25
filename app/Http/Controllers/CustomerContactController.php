@@ -28,7 +28,7 @@ class CustomerContactController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => 'required|exists:subjects,id',
             'contact_type' => 'nullable|in:PRIMARY,SECONDARY,BILLING,TECHNICAL',
             'first_name' => 'required|string|max:50',
             'last_name' => 'nullable|string|max:50',
@@ -63,7 +63,7 @@ class CustomerContactController extends Controller
         $contact = CustomerContact::findOrFail($id);
 
         $data = $request->validate([
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => 'required|exists:subjects,id',
             'contact_type' => 'nullable|in:PRIMARY,SECONDARY,BILLING,TECHNICAL',
             'first_name' => 'required|string|max:50',
             'last_name' => 'nullable|string|max:50',

@@ -70,7 +70,7 @@ class OrderController extends Controller
         // handle sorting, including customer name
         if (in_array($sort, $allowedSorts, true)) {
             if ($sort === 'customer') {
-                $query->leftJoin('customers', 'orders.customer_id', '=', 'customers.id')
+                $query->leftJoin('subjects as customers', 'orders.customer_id', '=', 'customers.id')
                       ->select('orders.*')
                       ->orderBy('customers.company_name', $direction);
             } else {
@@ -140,7 +140,7 @@ class OrderController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'order_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
@@ -321,7 +321,7 @@ class OrderController extends Controller
     public function update(Request $request, string $id)
     {
         $request->validate([
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'order_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',

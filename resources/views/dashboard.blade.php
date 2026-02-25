@@ -5,8 +5,8 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-speedometer2 me-2"></i>Dashboard</h1>
         <div class="d-flex align-items-center" style="gap: .5rem;">
-            <a href="{{ route('customers.create') }}" class="btn btn-outline-primary">
-                <i class="bi bi-person-plus"></i> Nuovo cliente
+            <a href="{{ route('subjects.create', ['role' => 'customer']) }}" class="btn btn-outline-primary">
+                <i class="bi bi-person-plus"></i> Nuova anagrafica
             </a>
             <a href="{{ route('orders.create') }}" class="btn btn-outline-primary">
                 <i class="bi bi-plus-circle"></i> Nuovo ordine
@@ -26,12 +26,12 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <div class="text-muted">Clienti</div>
+                            <div class="text-muted">Anagrafiche cliente</div>
                             <div class="fs-3 fw-bold">{{ $stats['customers'] ?? 0 }}</div>
                         </div>
                         <div class="fs-3 text-primary"><i class="bi bi-people"></i></div>
                     </div>
-                    <a href="{{ route('customers.index') }}" class="stretched-link"></a>
+                    <a href="{{ route('subjects.index', ['role' => 'customer']) }}" class="stretched-link"></a>
                 </div>
             </div>
         </div>

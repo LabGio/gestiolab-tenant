@@ -29,7 +29,7 @@ class AddressController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => 'required|exists:subjects,id',
             'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
             'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',
@@ -67,7 +67,7 @@ class AddressController extends Controller
         $address = Address::findOrFail($id);
 
         $data = $request->validate([
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => 'required|exists:subjects,id',
             'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
             'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',

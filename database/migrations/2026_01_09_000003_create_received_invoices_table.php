@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('received_invoices', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('customer_id')->nullable()->constrained('customers')->onDelete('set null');
+            $table->foreignId('customer_id')->nullable()->constrained('subjects')->onDelete('set null');
 
             // Dati della fattura ricevuta
             $table->string('fatturapa_key')->unique()->comment('Chiave univoca presso FatturaPA');

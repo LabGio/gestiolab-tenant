@@ -77,7 +77,7 @@ class TicketController extends Controller
     public function activeSubscriptions(Request $request)
     {
         $validated = $request->validate([
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'customer_id' => ['required', 'integer', 'exists:subjects,id'],
         ]);
 
         $customerId = (int) $validated['customer_id'];
@@ -110,7 +110,7 @@ class TicketController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'customer_id' => ['required', 'integer', 'exists:subjects,id'],
             'customer_subscription_id' => [
                 'nullable',
                 'integer',
@@ -192,7 +192,7 @@ class TicketController extends Controller
         $previousStatus = (string) ($ticket->status ?? 'open');
 
         $validated = $request->validate([
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'customer_id' => ['required', 'integer', 'exists:subjects,id'],
             'customer_subscription_id' => [
                 'nullable',
                 'integer',

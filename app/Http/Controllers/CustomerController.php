@@ -66,7 +66,7 @@ class CustomerController extends Controller
         ]);
 
         $request->validate([
-            'customer_code' => 'required|string|max:20|unique:customers,customer_code',
+            'customer_code' => 'required|string|max:20|unique:subjects,customer_code',
             'company_name' => 'required|string|max:100',
             'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
             'tax_code' => 'nullable|string|max:16',
@@ -77,7 +77,7 @@ class CustomerController extends Controller
             'credit_limit' => 'nullable|numeric',
             'currency_code' => 'nullable|string|max:3',
             'notes' => 'nullable|string',
-            'email' => 'required|email|unique:customers,email',
+            'email' => 'required|email|unique:subjects,email',
             'phone' => 'nullable|string|max:20',
         ]);
 
@@ -136,7 +136,7 @@ class CustomerController extends Controller
         ]);
 
         $request->validate([
-            'customer_code' => 'required|string|max:20|unique:customers,customer_code,' . $customer->id,
+            'customer_code' => 'required|string|max:20|unique:subjects,customer_code,' . $customer->id,
             'company_name' => 'required|string|max:100',
             'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
             'tax_code' => 'nullable|string|max:16',
@@ -147,7 +147,7 @@ class CustomerController extends Controller
             'credit_limit' => 'nullable|numeric',
             'currency_code' => 'nullable|string|max:3',
             'notes' => 'nullable|string',
-            'email' => 'required|email|unique:customers,email,' . $customer->id,
+            'email' => 'required|email|unique:subjects,email,' . $customer->id,
             'phone' => 'nullable|string|max:20',
         ]);
 

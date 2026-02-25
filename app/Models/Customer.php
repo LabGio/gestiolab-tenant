@@ -2,40 +2,29 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Modello per la gestione dei clienti.
  *
  * @package App\Models
  */
-class Customer extends Model
+class Customer extends Subject
 {
-    use HasFactory, SoftDeletes;
-
     protected $primaryKey = 'id';
     protected $keyType = 'int';
     public $incrementing = true;
 
-    protected $fillable = [
-        'customer_code',
-        'company_name',
-        'vat_number',
-        'tax_code',
-        'customer_type',
-        'status',
-        'is_third_party_principal',
-        'payment_terms',
-        'credit_limit',
-        'currency_code',
-        'email',
-        'phone',
-        'notes',
-        'created_by',
-    ];
+    protected static function booted(): void
+    {
+        static::addGlobalScope('customer_role', function ($query) {
+            $query->where('is_customer', true);
+        });
+
+        static::creating(function (self $model) {
+            $model->is_customer = true;
+        });
+    }
 
     public function orders(): HasMany
     {

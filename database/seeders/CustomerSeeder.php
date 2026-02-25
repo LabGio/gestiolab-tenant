@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Customer;
+use App\Models\Supplier;
 use Faker\Factory;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -20,7 +21,7 @@ class CustomerSeeder extends Seeder
         $faker = Factory::create('it_IT');
         $faker->seed(20260130);
 
-        for ($i = 1; $i <= 50; $i++) {
+        for ($i = 1; $i <= 40; $i++) {
             $firstName = $faker->firstName();
             $lastName = $faker->lastName();
 
@@ -41,6 +42,25 @@ class CustomerSeeder extends Seeder
                 'email' => $faker->unique()->safeEmail(),
                 'phone' => $faker->boolean(80) ? ('+39 ' . $faker->numerify('0## #######')) : null,
                 'created_by' => null,
+                'is_customer' => true,
+                'is_supplier' => false,
+            ]);
+        }
+
+        for ($i = 1; $i <= 10; $i++) {
+            Supplier::create([
+                'company_name' => 'Supplier Demo ' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
+                'vat_number' => null,
+                'tax_code' => Str::upper($faker->bothify('????????????????')),
+                'status' => 'ACTIVE',
+                'payment_terms' => $faker->randomElement([30, 60, 90]),
+                'address' => $faker->streetAddress(),
+                'email' => $faker->unique()->safeEmail(),
+                'phone' => $faker->boolean(80) ? ('+39 ' . $faker->numerify('0## #######')) : null,
+                'notes' => $faker->boolean(20) ? $faker->sentence() : null,
+                'created_by' => null,
+                'is_customer' => false,
+                'is_supplier' => true,
             ]);
         }
     }

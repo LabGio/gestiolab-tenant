@@ -32,6 +32,11 @@ class Address extends Model
 
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class, 'customer_id', 'id');
+        return $this->belongsTo(Subject::class, 'customer_id', 'id');
+    }
+
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(Subject::class, 'customer_id', 'id');
     }
 }

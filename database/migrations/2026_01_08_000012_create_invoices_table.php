@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('invoices', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_id')
-                  ->constrained()
+                  ->constrained('subjects')
                   ->cascadeOnDelete();
 
             $table->string('invoice_number')->nullable();

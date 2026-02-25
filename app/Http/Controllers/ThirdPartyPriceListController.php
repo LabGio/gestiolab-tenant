@@ -53,7 +53,7 @@ class ThirdPartyPriceListController extends Controller
     public function store(Request $request, ContoTerziService $service): RedirectResponse
     {
         $data = $request->validate([
-            'principal_customer_id' => 'required|integer|exists:customers,id',
+            'principal_customer_id' => 'required|integer|exists:subjects,id',
             'product_id' => 'required|integer|exists:products,id',
             'processing_type_id' => 'nullable|integer|exists:processing_types,id',
             'unit_price' => 'required|numeric|min:0',
@@ -89,7 +89,7 @@ class ThirdPartyPriceListController extends Controller
     public function update(Request $request, ThirdPartyPriceList $thirdPartyPriceList): RedirectResponse
     {
         $data = $request->validate([
-            'principal_customer_id' => 'required|integer|exists:customers,id',
+            'principal_customer_id' => 'required|integer|exists:subjects,id',
             'product_id' => 'required|integer|exists:products,id',
             'processing_type_id' => 'nullable|integer|exists:processing_types,id',
             'unit_price' => 'required|numeric|min:0',

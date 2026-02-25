@@ -63,7 +63,7 @@ class CreditNoteController extends Controller
 
         if (in_array($sort, $allowedSorts, true)) {
             if ($sort === 'customer') {
-                $query->leftJoin('customers', 'credit_notes.customer_id', '=', 'customers.id')
+                $query->leftJoin('subjects as customers', 'credit_notes.customer_id', '=', 'customers.id')
                     ->select('credit_notes.*')
                     ->orderBy('customers.company_name', $direction);
             } else {
@@ -211,7 +211,7 @@ class CreditNoteController extends Controller
     {
         $request->validate([
             'invoice_id' => 'nullable|integer|exists:invoices,id',
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'quote_date' => 'required|date',
             'quote_number' => 'nullable|string|max:255',
             'total' => 'required|numeric|min:0',
@@ -432,7 +432,7 @@ class CreditNoteController extends Controller
     {
         $request->validate([
             'invoice_id' => 'nullable|integer|exists:invoices,id',
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'quote_date' => 'required|date',
             'quote_number' => 'nullable|string|max:255',
             'total' => 'required|numeric|min:0',

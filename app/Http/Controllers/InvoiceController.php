@@ -93,7 +93,7 @@ class InvoiceController extends Controller
 
 		if (in_array($sort, $allowedSorts, true)) {
 			if ($sort === 'customer') {
-				$query->leftJoin('customers', 'invoices.customer_id', '=', 'customers.id')
+				$query->leftJoin('subjects as customers', 'invoices.customer_id', '=', 'customers.id')
 					  ->select('invoices.*')
 					  ->orderBy('customers.company_name', $direction);
 			} else {
@@ -209,7 +209,7 @@ class InvoiceController extends Controller
 	public function customerShippingAddresses(Request $request)
 	{
 		$data = $request->validate([
-			'customer_name' => 'required|string|max:255|exists:customers,company_name',
+			'customer_name' => 'required|string|max:255|exists:subjects,company_name',
 		]);
 
 		$customer = Customer::where('company_name', $data['customer_name'])->firstOrFail();

@@ -15,7 +15,7 @@ class ThirdPartyController extends Controller
     public function openInboundDdts(Request $request)
     {
         $data = $request->validate([
-            'principal_customer_id' => 'required|integer|exists:customers,id',
+            'principal_customer_id' => 'required|integer|exists:subjects,id',
         ]);
 
         $inbounds = InboundDdt::query()
@@ -88,7 +88,7 @@ class ThirdPartyController extends Controller
 
         $rows = DB::table('ddt_items')
             ->join('ddts', 'ddts.id', '=', 'ddt_items.ddt_id')
-            ->join('customers as principals', 'principals.id', '=', 'ddts.principal_customer_id')
+            ->join('subjects as principals', 'principals.id', '=', 'ddts.principal_customer_id')
             ->join('products', 'products.id', '=', 'ddt_items.product_id')
             ->where('ddts.ddt_type', 'third_party_outbound')
             ->whereBetween('ddts.ddt_date', [$from, $to])

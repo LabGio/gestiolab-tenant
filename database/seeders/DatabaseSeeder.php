@@ -60,6 +60,10 @@ class DatabaseSeeder extends Seeder
             'ddt_items',
             'order_items',
             'quote_items',
+            'supplier_product_aliases',
+            'supplier_unmatched_products',
+            'received_invoice_lines',
+            'received_invoices',
             'invoices',
             'ddts',
             'orders',
@@ -68,7 +72,7 @@ class DatabaseSeeder extends Seeder
             'product_categories',
             'customer_contacts',
             'addresses',
-            'customers',
+            'subjects',
         ];
 
         Schema::disableForeignKeyConstraints();

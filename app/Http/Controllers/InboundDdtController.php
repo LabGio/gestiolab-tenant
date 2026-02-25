@@ -42,7 +42,7 @@ class InboundDdtController extends Controller
     public function store(Request $request, ContoTerziService $service): RedirectResponse
     {
         $data = $request->validate([
-            'principal_customer_id' => 'required|integer|exists:customers,id',
+            'principal_customer_id' => 'required|integer|exists:subjects,id',
             'document_date' => 'required|date',
             'notes' => 'nullable|string',
             'rows' => 'required|array|min:1',

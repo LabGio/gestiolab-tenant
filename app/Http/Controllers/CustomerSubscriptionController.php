@@ -54,7 +54,7 @@ class CustomerSubscriptionController extends Controller
     public function store(Request $request, CustomerSubscriptionRenewalService $renewalService)
     {
         $validated = $request->validate([
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'customer_id' => ['required', 'integer', 'exists:subjects,id'],
             'subscription_id' => ['required', 'integer', 'exists:subscriptions,id'],
             'start_date' => ['required', 'date'],
             'monthly_hours' => ['nullable', 'integer', 'min:0'],
@@ -153,7 +153,7 @@ class CustomerSubscriptionController extends Controller
     public function update(Request $request, CustomerSubscription $customerSubscription)
     {
         $validated = $request->validate([
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'customer_id' => ['required', 'integer', 'exists:subjects,id'],
             'subscription_id' => ['required', 'integer', 'exists:subscriptions,id'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],

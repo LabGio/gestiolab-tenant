@@ -11,7 +11,7 @@ return new class extends Migration
             $table->id();
 
             $table->foreignId('customer_id')
-                  ->constrained()
+                  ->constrained('subjects')
                   ->cascadeOnDelete();
 
             $table->foreignId('subscription_id')

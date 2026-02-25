@@ -33,7 +33,8 @@
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                     <li class="nav-item dropdown">
                         @php
-                            $anagraficheActive = request()->routeIs('customers.*')
+                            $anagraficheActive = request()->routeIs('subjects.*')
+                                || request()->routeIs('customers.*')
                                 || request()->routeIs('suppliers.*')
                                 || request()->routeIs('products.*');
                         @endphp
@@ -42,12 +43,12 @@
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="anagraficheDropdown">
                             <li>
-                                <a class="dropdown-item {{ request()->routeIs('customers.*') ? 'active' : '' }}" href="{{ route('customers.index') }}">
+                                <a class="dropdown-item {{ request()->routeIs('customers.*') || (request()->routeIs('subjects.*') && request('role') === 'customer') ? 'active' : '' }}" href="{{ route('subjects.index', ['role' => 'customer']) }}">
                                     <i class="bi bi-people me-2"></i> Clienti
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item {{ request()->routeIs('suppliers.*') ? 'active' : '' }}" href="{{ route('suppliers.index') }}">
+                                <a class="dropdown-item {{ request()->routeIs('suppliers.*') || (request()->routeIs('subjects.*') && request('role') === 'supplier') ? 'active' : '' }}" href="{{ route('subjects.index', ['role' => 'supplier']) }}">
                                     <i class="bi bi-truck me-2"></i> Fornitori
                                 </a>
                             </li>

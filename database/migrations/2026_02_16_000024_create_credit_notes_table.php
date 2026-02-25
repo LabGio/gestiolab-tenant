@@ -17,7 +17,7 @@ return new class extends Migration
                 ->nullOnDelete();
 
             $table->foreignId('customer_id')
-                ->constrained()
+                ->constrained('subjects')
                 ->cascadeOnDelete();
 
             $table->string('credit_note_number')->nullable();

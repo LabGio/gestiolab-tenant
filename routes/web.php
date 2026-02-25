@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QuoteController;
@@ -97,10 +98,19 @@ if (config('features.workorder')) {
 Route::middleware('auth')->group(function () {
     Route::post('logout', [AuthController::class, 'logout'])->name('logout');
 
-    Route::resource('customers', CustomerController::class);
+    Route::resource('subjects', SubjectController::class);
+    Route::patch('subjects/{subject}/restore', [SubjectController::class, 'restore'])->name('subjects.restore');
+
+    Route::get('customers', function () {
+        return redirect()->route('subjects.index', ['role' => 'customer']);
+    })->name('customers.index');
+    Route::resource('customers', CustomerController::class)->except(['index']);
     Route::patch('customers/{customer}/restore', [CustomerController::class, 'restore'])->name('customers.restore');
 
-    Route::resource('suppliers', SupplierController::class);
+    Route::get('suppliers', function () {
+        return redirect()->route('subjects.index', ['role' => 'supplier']);
+    })->name('suppliers.index');
+    Route::resource('suppliers', SupplierController::class)->except(['index']);
     Route::patch('suppliers/{supplier}/restore', [SupplierController::class, 'restore'])->name('suppliers.restore');
 
     Route::resource('products', ProductController::class);

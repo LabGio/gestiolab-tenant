@@ -115,7 +115,7 @@ class SupplierController extends Controller
             'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
         ]);
 
-        $vatUnique = 'unique:suppliers,vat_number';
+        $vatUnique = 'unique:subjects,vat_number';
         if ($ignoreId) {
             $vatUnique .= ',' . $ignoreId;
         }

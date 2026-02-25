@@ -8,13 +8,13 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('customers', function (Blueprint $table) {
+        Schema::table('subjects', function (Blueprint $table) {
             $table->boolean('is_third_party_principal')->default(false)->after('status');
         });
 
         Schema::create('third_party_price_lists', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('principal_customer_id')->constrained('customers')->cascadeOnDelete();
+            $table->foreignId('principal_customer_id')->constrained('subjects')->cascadeOnDelete();
             $table->foreignId('product_id')->constrained()->cascadeOnDelete();
             $table->string('processing_type')->nullable();
             $table->decimal('unit_price', 10, 2);
@@ -36,7 +36,7 @@ return new class extends Migration
             $table->id();
             $table->string('document_number')->unique();
             $table->date('document_date');
-            $table->foreignId('principal_customer_id')->constrained('customers')->cascadeOnDelete();
+            $table->foreignId('principal_customer_id')->constrained('subjects')->cascadeOnDelete();
             $table->string('status')->default('open');
             $table->text('notes')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
@@ -56,7 +56,7 @@ return new class extends Migration
         Schema::table('ddts', function (Blueprint $table) {
             $table->string('ddt_type')->default('normal')->after('status');
             $table->foreignId('inbound_ddt_id')->nullable()->after('ddt_type')->constrained('inbound_ddts')->nullOnDelete();
-            $table->foreignId('principal_customer_id')->nullable()->after('inbound_ddt_id')->constrained('customers')->nullOnDelete();
+            $table->foreignId('principal_customer_id')->nullable()->after('inbound_ddt_id')->constrained('subjects')->nullOnDelete();
         });
 
         Schema::table('ddt_items', function (Blueprint $table) {
@@ -83,7 +83,7 @@ return new class extends Migration
         Schema::dropIfExists('inbound_ddts');
         Schema::dropIfExists('third_party_price_lists');
 
-        Schema::table('customers', function (Blueprint $table) {
+        Schema::table('subjects', function (Blueprint $table) {
             $table->dropColumn('is_third_party_principal');
         });
     }

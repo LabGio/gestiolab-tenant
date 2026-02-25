@@ -2,27 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Supplier extends Model
+class Supplier extends Subject
 {
-    use HasFactory;
-    use SoftDeletes;
+    protected static function booted(): void
+    {
+        static::addGlobalScope('supplier_role', function ($query) {
+            $query->where('is_supplier', true);
+        });
 
-    protected $fillable = [
-        'company_name',
-        'vat_number',
-        'tax_code',
-        'address',
-        'email',
-        'phone',
-        'payment_terms',
-        'status',
-        'notes',
-    ];
+        static::creating(function (self $model) {
+            $model->is_supplier = true;
+        });
+    }
 
     public function receivedInvoices(): HasMany
     {

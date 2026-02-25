@@ -194,7 +194,7 @@ class StatisticsController extends Controller
         }
 
         $topCustomers = Invoice::query()
-            ->join('customers', 'customers.id', '=', 'invoices.customer_id')
+            ->join('subjects as customers', 'customers.id', '=', 'invoices.customer_id')
             ->whereBetween('invoices.invoice_date', [$rangeStart, $rangeEnd])
             ->select('customers.id as customer_id', 'customers.company_name')
             ->selectRaw('COUNT(invoices.id) as invoices_count')

@@ -19,7 +19,7 @@ class InvoiceRequest extends FormRequest
         $isAdvance = filter_var($this->input('is_advance', false), FILTER_VALIDATE_BOOLEAN);
 
         return [
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'invoice_date' => 'required|date',
             'total' => 'nullable|numeric|min:0',

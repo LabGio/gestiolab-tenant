@@ -70,7 +70,7 @@ class DdtController extends Controller
 
         if (in_array($sort, $allowedSorts, true)) {
             if ($sort === 'customer') {
-                $query->leftJoin('customers', 'ddts.customer_id', '=', 'customers.id')
+                $query->leftJoin('subjects as customers', 'ddts.customer_id', '=', 'customers.id')
                       ->select('ddts.*')
                       ->orderBy('customers.company_name', $direction);
             } else {
@@ -154,7 +154,7 @@ class DdtController extends Controller
     public function customerShippingAddresses(Request $request)
     {
         $data = $request->validate([
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
         ]);
 
         $customer = Customer::where('company_name', $data['customer_name'])->firstOrFail();
@@ -197,14 +197,14 @@ class DdtController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
             'ddt_type' => 'nullable|in:normal,third_party_outbound',
             'inbound_ddt_id' => 'nullable|integer|exists:inbound_ddts,id',
-            'principal_customer_id' => 'nullable|integer|exists:customers,id',
+            'principal_customer_id' => 'nullable|integer|exists:subjects,id',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
@@ -249,7 +249,7 @@ class DdtController extends Controller
         if ($thirdPartyEnabled && $ddtType === 'third_party_outbound') {
             $request->validate([
                 'inbound_ddt_id' => 'required|integer|exists:inbound_ddts,id',
-                'principal_customer_id' => 'required|integer|exists:customers,id',
+                'principal_customer_id' => 'required|integer|exists:subjects,id',
             ]);
 
             $rows = collect((array) $request->items)->map(function ($item) use ($request) {
@@ -432,14 +432,14 @@ class DdtController extends Controller
     public function update(Request $request, string $id)
     {
         $request->validate([
-            'customer_name' => 'required|string|max:255|exists:customers,company_name',
+            'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
             'ddt_type' => 'nullable|in:normal,third_party_outbound',
             'inbound_ddt_id' => 'nullable|integer|exists:inbound_ddts,id',
-            'principal_customer_id' => 'nullable|integer|exists:customers,id',
+            'principal_customer_id' => 'nullable|integer|exists:subjects,id',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
@@ -485,7 +485,7 @@ class DdtController extends Controller
         if ($thirdPartyEnabled && $ddtType === 'third_party_outbound') {
             $request->validate([
                 'inbound_ddt_id' => 'required|integer|exists:inbound_ddts,id',
-                'principal_customer_id' => 'required|integer|exists:customers,id',
+                'principal_customer_id' => 'required|integer|exists:subjects,id',
             ]);
         }
 

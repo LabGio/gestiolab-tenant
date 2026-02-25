@@ -28,7 +28,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
 
-            $table->foreign('customer_id')->references('id')->on('customers')->onDelete('cascade');
+            $table->foreign('customer_id')->references('id')->on('subjects')->onDelete('cascade');
             $table->index('customer_id', 'idx_customer_id');
             $table->index('email', 'idx_email');
             $table->index('is_default', 'idx_is_default');
@@ -51,7 +51,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
 
-            $table->foreign('customer_id')->references('id')->on('customers')->onDelete('cascade');
+                $table->foreign('customer_id')->references('id')->on('subjects')->onDelete('cascade');
             $table->index('customer_id', 'idx_customer_id');
                });
     }
