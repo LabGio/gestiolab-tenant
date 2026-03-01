@@ -46,6 +46,6 @@ class Subject extends Model
 
     public function contacts(): HasMany
     {
-        return $this->hasMany(CustomerContact::class, 'customer_id', 'id');
+        return $this->hasMany(Contact::class, 'customer_id', 'id');
     }
 }

@@ -44,13 +44,23 @@
             <div class="card shadow-sm h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span>Indirizzi</span>
-                    <a href="{{ route('addresses.create', ['customer_id' => $subject->id]) }}" class="btn btn-sm btn-outline-primary">Aggiungi</a>
+                    <a href="{{ route('addresses.create', ['subject_id' => $subject->id]) }}" class="btn btn-sm btn-outline-primary">Aggiungi</a>
                 </div>
                 <div class="card-body">
                     @forelse($subject->addresses as $address)
-                        <div class="mb-2">
-                            <div class="fw-semibold">{{ $address->address_type ? ($addressTypeLabels[$address->address_type] ?? $address->address_type) : '-' }}</div>
-                            <div class="text-muted small">{{ trim(($address->street ?? '') . ' ' . ($address->street_number ?? '')) }}, {{ $address->zip_code }} {{ $address->city }}</div>
+                        <div class="mb-2 d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <div class="fw-semibold">{{ $address->address_type ? ($addressTypeLabels[$address->address_type] ?? $address->address_type) : '-' }}</div>
+                                <div class="text-muted small">{{ trim(($address->street ?? '') . ' ' . ($address->street_number ?? '')) }}, {{ $address->zip_code }} {{ $address->city }}</div>
+                            </div>
+                            <div class="d-flex gap-1">
+                                <a href="{{ route('addresses.edit', $address) }}" class="btn btn-sm btn-outline-warning">Modifica</a>
+                                <form action="{{ route('addresses.destroy', $address) }}" method="POST" onsubmit="return confirm('Eliminare l\'indirizzo selezionato?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Elimina</button>
+                                </form>
+                            </div>
                         </div>
                     @empty
                         <div class="text-muted">Nessun indirizzo associato.</div>
@@ -63,13 +73,23 @@
             <div class="card shadow-sm h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span>Contatti</span>
-                    <a href="{{ route('customer_contacts.create', ['customer_id' => $subject->id]) }}" class="btn btn-sm btn-outline-primary">Aggiungi</a>
+                    <a href="{{ route('contacts.create', ['subject_id' => $subject->id]) }}" class="btn btn-sm btn-outline-primary">Aggiungi</a>
                 </div>
                 <div class="card-body">
                     @forelse($subject->contacts as $contact)
-                        <div class="mb-2">
-                            <div class="fw-semibold">{{ trim(($contact->first_name ?? '') . ' ' . ($contact->last_name ?? '')) ?: 'Contatto' }}</div>
-                            <div class="text-muted small">{{ $contact->email ?: '-' }} · {{ $contact->phone ?: ($contact->mobile ?: '-') }}</div>
+                        <div class="mb-2 d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <div class="fw-semibold">{{ trim(($contact->first_name ?? '') . ' ' . ($contact->last_name ?? '')) ?: 'Contatto' }}</div>
+                                <div class="text-muted small">{{ $contact->email ?: '-' }} · {{ $contact->phone ?: ($contact->mobile ?: '-') }}</div>
+                            </div>
+                            <div class="d-flex gap-1">
+                                <a href="{{ route('contacts.edit', $contact) }}" class="btn btn-sm btn-outline-warning">Modifica</a>
+                                <form action="{{ route('contacts.destroy', $contact) }}" method="POST" onsubmit="return confirm('Eliminare il contatto selezionato?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Elimina</button>
+                                </form>
+                            </div>
                         </div>
                     @empty
                         <div class="text-muted">Nessun contatto associato.</div>

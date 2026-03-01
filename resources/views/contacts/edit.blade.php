@@ -14,21 +14,32 @@
         </div>
     @endif
 
-    <form action="{{ route('customer_contacts.update', $contact) }}" method="POST">
+    <form action="{{ route('contacts.update', $contact) }}" method="POST">
         @csrf
         @method('PUT')
 
         <div class="mb-3">
-            <label for="customer_id">Cliente</label>
-            @if(isset($customers))
-                <select name="customer_id" id="customer_id" class="form-select" required>
-                    @foreach($customers as $cust)
-                        <option value="{{ $cust->id }}" {{ (string)old('customer_id', $contact->customer_id) === (string)$cust->id ? 'selected' : '' }}>{{ $cust->company_name }} ({{ $cust->customer_code }})</option>
-                    @endforeach
-                </select>
-            @else
-                <input type="number" class="form-control" id="customer_id" name="customer_id" value="{{ old('customer_id', $contact->customer_id) }}" required>
-            @endif
+            <label for="subject_id">Anagrafica</label>
+            <input type="hidden" id="subject_id" name="subject_id" value="{{ old('subject_id', $contact->subject_id) }}">
+            <div class="form-control d-flex justify-content-between align-items-center" style="min-height: 42px;">
+                <div>
+                    <strong>{{ $contact->subject->company_name ?? ('ID ' . $contact->subject_id) }}</strong>
+                    @if(!empty($contact->subject?->customer_code))
+                        <span class="text-muted">({{ $contact->subject->customer_code }})</span>
+                    @endif
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    @if($contact->subject?->is_customer)
+                        <span class="badge bg-primary">Cliente</span>
+                    @endif
+                    @if($contact->subject?->is_supplier)
+                        <span class="badge bg-warning text-dark">Fornitore</span>
+                    @endif
+                    @if($contact->subject)
+                        <a href="{{ route('subjects.show', $contact->subject) }}" class="btn btn-sm btn-outline-secondary">Apri anagrafica</a>
+                    @endif
+                </div>
+            </div>
         </div>
 
         <div class="mb-3">
@@ -85,7 +96,7 @@
         </div>
 
         <button type="submit" class="btn btn-primary">Aggiorna</button>
-        <a href="{{ route('customer_contacts.index') }}" class="btn btn-secondary">Annulla</a>
+        <a href="{{ $contact->subject ? route('subjects.show', $contact->subject) : route('subjects.index') }}" class="btn btn-secondary">Annulla</a>
     </form>
 </div>
 @endsection

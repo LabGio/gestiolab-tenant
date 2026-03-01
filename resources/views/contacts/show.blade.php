@@ -13,7 +13,7 @@
     <h1>Dettaglio Contatto</h1>
     <div class="card">
         <div class="card-body">
-            <p><strong>Cliente:</strong> {{ optional($contact->customer)->company_name ?? $contact->customer_id }}</p>
+            <p><strong>Anagrafica:</strong> {{ optional($contact->subject)->company_name ?? $contact->subject_id }}</p>
             <p><strong>Tipo contatto:</strong> {{ $contact->contact_type ? ($contactTypeLabels[$contact->contact_type] ?? $contact->contact_type) : '' }}</p>
             <p><strong>Nome:</strong> {{ $contact->first_name }} {{ $contact->last_name }}</p>
             <p><strong>Email:</strong> {{ $contact->email }}</p>
@@ -24,6 +24,6 @@
             <p><strong>Note:</strong> {{ $contact->notes }}</p>
         </div>
     </div>
-    <a href="{{ route('customer_contacts.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
+    <a href="{{ $contact->subject ? route('subjects.show', $contact->subject) : route('subjects.index') }}" class="btn btn-secondary mt-3">Torna alla scheda anagrafica</a>
 </div>
 @endsection

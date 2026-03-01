@@ -19,7 +19,7 @@
     @endphp
     <ul class="nav nav-tabs" id="customerTabs" role="tablist">
       <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="edit-tab" data-bs-toggle="tab" data-bs-target="#edit" type="button" role="tab" aria-controls="edit" aria-selected="true">Dati Cliente</button>
+                                <button class="nav-link active" id="edit-tab" data-bs-toggle="tab" data-bs-target="#edit" type="button" role="tab" aria-controls="edit" aria-selected="true">Dati Anagrafica</button>
       </li>
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="addresses-tab" data-bs-toggle="tab" data-bs-target="#addresses" type="button" role="tab" aria-controls="addresses" aria-selected="false">Indirizzi</button>
@@ -31,12 +31,12 @@
 
     <div class="tab-content mt-3" id="customerTabsContent">
       <div class="tab-pane fade show active" id="edit" role="tabpanel" aria-labelledby="edit-tab">
-        <h1>Dati Cliente</h1>
+                <h1>Dati Anagrafica</h1>
         <form action="{{ route('customers.update', $customer) }}" method="POST">
             @csrf
             @method('PUT')
             <div class="form-group">
-                <label for="customer_code">Codice Cliente</label>
+                                <label for="customer_code">Codice Anagrafica</label>
                 <input type="text" class="form-control" id="customer_code" name="customer_code" value="{{ $customer->customer_code }}" required>
             </div>
             <div class="form-group">
@@ -62,7 +62,7 @@
                 <input type="text" class="form-control" id="phone" name="phone" value="{{ $customer->phone }}">
             </div>
             <div class="form-group">
-                <label for="customer_type">Tipo Cliente</label>
+                <label for="customer_type">Tipo Anagrafica</label>
                 <select name="customer_type" id="customer_type" class="form-select">
                     <option value="COMPANY" {{ $customer->customer_type == 'COMPANY' ? 'selected' : '' }}>Azienda</option>
                     <option value="FREELANCE" {{ $customer->customer_type == 'FREELANCE' ? 'selected' : '' }}>Libero Professionista</option>
@@ -80,7 +80,7 @@
             <div class="form-check mb-3 mt-2">
                 <input class="form-check-input" type="checkbox" value="1" id="is_third_party_principal" name="is_third_party_principal" {{ old('is_third_party_principal', $customer->is_third_party_principal) ? 'checked' : '' }}>
                 <label class="form-check-label" for="is_third_party_principal">
-                    Cliente abilitato come committente conto terzi
+                    Anagrafica abilitata come committente conto terzi
                 </label>
             </div>
             <div class="form-group">
@@ -106,7 +106,7 @@
       <div class="tab-pane fade" id="addresses" role="tabpanel" aria-labelledby="addresses-tab">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5>Indirizzi</h5>
-            <a href="{{ route('addresses.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Indirizzo</a>
+            <a href="{{ route('addresses.create', ['subject_id' => $customer->id]) }}" class="btn btn-sm btn-primary">Aggiungi Indirizzo</a>
         </div>
         @if($customer->addresses->isEmpty())
             <p>Nessun indirizzo.</p>
@@ -137,7 +137,7 @@
       <div class="tab-pane fade" id="contacts" role="tabpanel" aria-labelledby="contacts-tab">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5>Contatti</h5>
-            <a href="{{ route('customer_contacts.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Contatto</a>
+                        <a href="{{ route('contacts.create', ['subject_id' => $customer->id]) }}" class="btn btn-sm btn-primary">Aggiungi Contatto</a>
         </div>
         @if($customer->contacts->isEmpty())
             <p>Nessun contatto.</p>
@@ -161,8 +161,8 @@
                             @endif
                         </div>
                         <div>
-                            <a href="{{ route('customer_contacts.edit', $c) }}" class="btn btn-sm btn-warning">Modifica</a>
-                            <form action="{{ route('customer_contacts.destroy', $c) }}" method="POST" style="display:inline;">
+                            <a href="{{ route('contacts.edit', $c) }}" class="btn btn-sm btn-warning">Modifica</a>
+                            <form action="{{ route('contacts.destroy', $c) }}" method="POST" style="display:inline;">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn btn-sm btn-danger" onclick="return confirm('Eliminare contatto?')">Elimina</button>

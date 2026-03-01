@@ -2,11 +2,11 @@
 
 @section('content')
 <div class="container">
-    <h1>Aggiungi Cliente</h1>
+    <h1>Aggiungi Anagrafica</h1>
     <form action="{{ route('customers.store') }}" method="POST">
         @csrf
         <div class="form-group">
-            <label for="customer_code">Codice Cliente</label>
+            <label for="customer_code">Codice Anagrafica</label>
             <input type="text" class="form-control" id="customer_code" name="customer_code" required>
         </div>
         <div class="form-group">
@@ -32,7 +32,7 @@
             <input type="text" class="form-control" id="phone" name="phone">
         </div>
         <div class="form-group">
-            <label for="customer_type">Tipo Cliente</label>
+            <label for="customer_type">Tipo Anagrafica</label>
             <select name="customer_type" id="customer_type" class="form-select">
                 <option value="COMPANY">Azienda</option>
                 <option value="FREELANCE">Libero Professionista</option>
@@ -50,7 +50,7 @@
         <div class="form-check mb-3 mt-2">
             <input class="form-check-input" type="checkbox" value="1" id="is_third_party_principal" name="is_third_party_principal" {{ old('is_third_party_principal') ? 'checked' : '' }}>
             <label class="form-check-label" for="is_third_party_principal">
-                Cliente abilitato come committente conto terzi
+                Anagrafica abilitata come committente conto terzi
             </label>
         </div>
         <div class="form-group">

@@ -34,7 +34,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             CustomerSeeder::class,
             AddressSeeder::class,
-            CustomerContactSeeder::class,
+            ContactSeeder::class,
             ProductCategorySeeder::class,
             ProductSeeder::class,
             QuoteSeeder::class,
@@ -63,7 +63,7 @@ class DatabaseSeeder extends Seeder
             'quotes',
             'products',
             'product_categories',
-            'customer_contacts',
+            'contacts',
             'addresses',
             'customers',
         ];

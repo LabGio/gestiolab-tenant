@@ -3,9 +3,9 @@
 @section('content')
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h1><i class="bi bi-people me-2"></i>Clienti</h1>
+        <h1><i class="bi bi-people me-2"></i>Anagrafiche</h1>
         <a href="{{ route('customers.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle"></i> Aggiungi Cliente
+            <i class="bi bi-plus-circle"></i> Aggiungi Anagrafica
         </a>
     </div>
     @if($trashed)
@@ -125,7 +125,7 @@
                                 </li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
-                                    <form action="{{ route('customers.destroy', $customer) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo cliente?')">
+                                    <form action="{{ route('customers.destroy', $customer) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questa anagrafica?')">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="dropdown-item action-item action-delete">

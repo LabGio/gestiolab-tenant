@@ -6,16 +6,25 @@
     <form action="{{ route('addresses.store') }}" method="POST">
         @csrf
         <div class="form-group">
-            <label for="customer_id">Cliente</label>
-            @if(isset($customers))
-                <select name="customer_id" id="customer_id" class="form-select" required>
-                    @foreach($customers as $cust)
-                        <option value="{{ $cust->id }}" {{ request('customer_id') == $cust->id ? 'selected' : '' }}>{{ $cust->company_name }} ({{ $cust->customer_code }})</option>
-                    @endforeach
-                </select>
-            @else
-                <input type="number" class="form-control" id="customer_id" name="customer_id" value="{{ request('customer_id') }}" required>
-            @endif
+            <label for="subject_id">Anagrafica</label>
+            <input type="hidden" id="subject_id" name="subject_id" value="{{ old('subject_id', $subject->id) }}">
+            <div class="form-control d-flex justify-content-between align-items-center" style="min-height: 42px;">
+                <div>
+                    <strong>{{ $subject->company_name }}</strong>
+                    @if($subject->customer_code)
+                        <span class="text-muted">({{ $subject->customer_code }})</span>
+                    @endif
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    @if($subject->is_customer)
+                        <span class="badge bg-primary">Cliente</span>
+                    @endif
+                    @if($subject->is_supplier)
+                        <span class="badge bg-warning text-dark">Fornitore</span>
+                    @endif
+                    <a href="{{ route('subjects.show', $subject) }}" class="btn btn-sm btn-outline-secondary">Apri anagrafica</a>
+                </div>
+            </div>
         </div>
         <div class="form-group">
             <label for="address_type">Tipo</label>
@@ -63,7 +72,7 @@
             <input type="text" class="form-control" id="street_number" name="street_number">
         </div>
         <button type="submit" class="btn btn-primary">Salva</button>
-        <a href="{{ route('addresses.index') }}" class="btn btn-secondary">Annulla</a>
+        <a href="{{ route('subjects.show', $subject) }}" class="btn btn-secondary">Annulla</a>
     </form>
 </div>
 @endsection

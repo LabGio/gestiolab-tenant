@@ -135,9 +135,9 @@ Route::middleware('auth')->group(function () {
         Route::post('tickets/{ticket}/close-and-invoice', [TicketController::class, 'closeAndCreateInvoice'])->name('tickets.close_and_invoice');
     }
 
-    // Addresses and customer contacts
+    // Addresses and contacts
     Route::resource('addresses', \App\Http\Controllers\AddressController::class);
-    Route::resource('customer_contacts', \App\Http\Controllers\CustomerContactController::class);
+    Route::resource('contacts', \App\Http\Controllers\ContactController::class);
 
     // API per province/comuni/CAP usate dalle view (solo autenticati)
     Route::get('locations/provinces/{countryCode}', [\App\Http\Controllers\LocationController::class, 'provinces'])->name('locations.provinces');

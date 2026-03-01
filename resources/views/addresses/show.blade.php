@@ -13,7 +13,7 @@
     <h1>Dettaglio Indirizzo</h1>
     <div class="card">
         <div class="card-body">
-            <p><strong>Cliente:</strong> {{ optional($address->customer)->company_name ?? $address->customer_id }}</p>
+            <p><strong>Anagrafica:</strong> {{ optional($address->subject)->company_name ?? $address->subject_id }}</p>
             <p><strong>Tipo:</strong> {{ $address->address_type ? ($addressTypeLabels[$address->address_type] ?? $address->address_type) : '' }}</p>
             <p><strong>Destinatario:</strong> {{ $address->recipient_name ?: '-' }}</p>
             <p><strong>Via:</strong> {{ $address->street }} {{ $address->street_number }}</p>
@@ -24,6 +24,6 @@
             <p><strong>Note:</strong> {{ $address->notes }}</p>
         </div>
     </div>
-    <a href="{{ route('addresses.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
+    <a href="{{ $address->subject ? route('subjects.show', $address->subject) : route('subjects.index') }}" class="btn btn-secondary mt-3">Torna alla scheda anagrafica</a>
 </div>
 @endsection

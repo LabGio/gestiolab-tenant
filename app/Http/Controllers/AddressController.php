@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Address;
-use App\Models\Customer;
+use App\Models\Subject;
 use Illuminate\Http\Request;
 
 class AddressController extends Controller
@@ -15,21 +15,25 @@ class AddressController extends Controller
 
     public function index()
     {
-        $addresses = Address::with('customer')->paginate(15);
-        return view('addresses.index', compact('addresses'));
+        return redirect()->route('subjects.index');
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        $customers = Customer::orderBy('company_name')->get();
+        $subjectId = (int) ($request->query('subject_id', $request->query('customer_id')) ?: 0);
+        if ($subjectId <= 0) {
+            return redirect()->route('subjects.index')->with('error', 'Seleziona prima un\'anagrafica.');
+        }
+
+        $subject = Subject::findOrFail($subjectId);
         $countries = \Illuminate\Support\Facades\DB::table('countries')->orderBy('name')->get();
-        return view('addresses.create', compact('customers', 'countries'));
+        return view('addresses.create', compact('subject', 'countries'));
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
-            'customer_id' => 'required|exists:subjects,id',
+            'subject_id' => 'required|exists:subjects,id',
             'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
             'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',
@@ -45,21 +49,20 @@ class AddressController extends Controller
 
         $address = Address::create($data);
 
-        return redirect()->route('customers.show', $address->customer_id)->with('success', 'Indirizzo creato.');
+        return redirect()->route('subjects.show', $address->subject_id)->with('success', 'Indirizzo creato.');
     }
 
     public function show($id)
     {
-        $address = Address::with('customer')->findOrFail($id);
+        $address = Address::with('subject')->findOrFail($id);
         return view('addresses.show', compact('address'));
     }
 
     public function edit($id)
     {
-        $address = Address::findOrFail($id);
-        $customers = Customer::orderBy('company_name')->get();
+        $address = Address::with('subject')->findOrFail($id);
         $countries = \Illuminate\Support\Facades\DB::table('countries')->orderBy('name')->get();
-        return view('addresses.edit', compact('address', 'customers', 'countries'));
+        return view('addresses.edit', compact('address', 'countries'));
     }
 
     public function update(Request $request, $id)
@@ -67,7 +70,7 @@ class AddressController extends Controller
         $address = Address::findOrFail($id);
 
         $data = $request->validate([
-            'customer_id' => 'required|exists:subjects,id',
+            'subject_id' => 'required|exists:subjects,id',
             'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
             'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',
@@ -83,20 +86,20 @@ class AddressController extends Controller
 
         $address->update($data);
 
-        $custId = $data['customer_id'] ?? $address->customer_id;
-        return redirect()->route('customers.show', $custId)->with('success', 'Indirizzo aggiornato.');
+        $subjectId = $data['subject_id'] ?? $address->subject_id;
+        return redirect()->route('subjects.show', $subjectId)->with('success', 'Indirizzo aggiornato.');
     }
 
     public function destroy($id)
     {
         $address = Address::findOrFail($id);
-        $custId = $address->customer_id;
+        $subjectId = $address->subject_id;
         $address->delete();
 
         if (url()->previous()) {
             return redirect()->back()->with('success', 'Indirizzo eliminato.');
         }
 
-        return redirect()->route('customers.show', $custId)->with('success', 'Indirizzo eliminato.');
+        return redirect()->route('subjects.show', $subjectId)->with('success', 'Indirizzo eliminato.');
     }
 }

@@ -82,6 +82,7 @@
                                             'ProductCategory' => 'Categoria',
                                             'Address' => 'Indirizzo',
                                             'CustomerContact' => 'Contatto',
+                                            'Contact' => 'Contatto',
                                             'ReceivedInvoice' => 'Fattura Ricevuta',
                                             'User' => 'Utente',
                                             default => ($typeKey ?: 'Elemento'),

@@ -31,7 +31,7 @@
     @endphp
     <ul class="nav nav-tabs" id="customerTabs" role="tablist">
       <li class="nav-item" role="presentation">
-        <button class="nav-link active" id="data-tab" data-bs-toggle="tab" data-bs-target="#data" type="button" role="tab" aria-controls="data" aria-selected="true">Dati Cliente</button>
+                <button class="nav-link active" id="data-tab" data-bs-toggle="tab" data-bs-target="#data" type="button" role="tab" aria-controls="data" aria-selected="true">Dati Anagrafica</button>
       </li>
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="addresses-tab" data-bs-toggle="tab" data-bs-target="#addresses" type="button" role="tab" aria-controls="addresses" aria-selected="false">Indirizzi</button>
@@ -54,7 +54,7 @@
         <div class="card">
             <div class="card-body">
                 <h5 class="card-title">{{ $customer->company_name }}</h5>
-                <p class="card-text"><strong>Codice Cliente:</strong> {{ $customer->customer_code }}</p>
+                <p class="card-text"><strong>Codice Anagrafica:</strong> {{ $customer->customer_code }}</p>
                 <p class="card-text"><strong>Partita IVA:</strong> {{ $customer->vat_number }}</p>
                 <p class="card-text"><strong>Codice Fiscale:</strong> {{ $customer->tax_code }}</p>
                 <p class="card-text"><strong>Email:</strong> {{ $customer->email }}</p>
@@ -76,7 +76,7 @@
       <div class="tab-pane fade" id="addresses" role="tabpanel" aria-labelledby="addresses-tab">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5>Indirizzi</h5>
-            <a href="{{ route('addresses.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Indirizzo</a>
+            <a href="{{ route('addresses.create', ['subject_id' => $customer->id]) }}" class="btn btn-sm btn-primary">Aggiungi Indirizzo</a>
         </div>
         @if($customer->addresses->isEmpty())
             <p>Nessun indirizzo registrato.</p>
@@ -104,7 +104,7 @@
       <div class="tab-pane fade" id="contacts" role="tabpanel" aria-labelledby="contacts-tab">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5>Contatti</h5>
-            <a href="{{ route('customer_contacts.create') }}?customer_id={{ $customer->id }}" class="btn btn-sm btn-primary">Aggiungi Contatto</a>
+                        <a href="{{ route('contacts.create', ['subject_id' => $customer->id]) }}" class="btn btn-sm btn-primary">Aggiungi Contatto</a>
         </div>
         @if($customer->contacts->isEmpty())
             <p>Nessun contatto registrato.</p>
@@ -128,8 +128,8 @@
                             @endif
                         </div>
                         <div>
-                            <a href="{{ route('customer_contacts.show', $c) }}" class="btn btn-sm btn-info">Visualizza</a>
-                            <a href="{{ route('customer_contacts.edit', $c) }}" class="btn btn-sm btn-warning">Modifica</a>
+                            <a href="{{ route('contacts.show', $c) }}" class="btn btn-sm btn-info">Visualizza</a>
+                            <a href="{{ route('contacts.edit', $c) }}" class="btn btn-sm btn-warning">Modifica</a>
                         </div>
                     </li>
                 @endforeach
