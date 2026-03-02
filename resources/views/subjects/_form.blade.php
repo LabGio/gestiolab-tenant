@@ -84,10 +84,6 @@
     </div>
 
     <div class="col-12">
-        <label class="form-label">Indirizzo (testo libero)</label>
-        <textarea class="form-control" rows="2" name="address">{{ old('address', $subject?->address) }}</textarea>
-    </div>
-    <div class="col-12">
         <label class="form-label">Note</label>
         <textarea class="form-control" rows="3" name="notes">{{ old('notes', $subject?->notes) }}</textarea>
     </div>

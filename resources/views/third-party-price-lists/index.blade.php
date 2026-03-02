@@ -33,7 +33,7 @@
             </select>
         </div>
         <div class="col-md-12 d-flex gap-2">
-            <button type="submit" class="btn btn-outline-primary">Filtra</button>
+            <button type="submit" class="btn btn-outline-primary">Cerca</button>
             <a href="{{ route('third-party-price-lists.index') }}" class="btn btn-outline-secondary">Reset</a>
             <a href="{{ route('third-party-price-lists.export', request()->query()) }}" class="btn btn-outline-success">Export CSV</a>
         </div>
@@ -45,7 +45,9 @@
         <button type="submit" class="btn btn-outline-dark">Import CSV</button>
     </form>
 
-    <table class="table table-striped align-middle">
+    <div class="card shadow-sm mt-3">
+        <div class="table-responsive">
+    <table class="table table-striped align-middle mb-0">
         <thead>
             <tr>
                 <th>ID</th>
@@ -80,6 +82,8 @@
             @endforelse
         </tbody>
     </table>
+        </div>
+    </div>
 
     {{ $priceLists->links('pagination::bootstrap-5') }}
 </div>

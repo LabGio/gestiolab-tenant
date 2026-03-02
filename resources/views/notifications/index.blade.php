@@ -69,7 +69,7 @@
 
                 <div class="col-12 col-md-2 d-flex gap-2">
                     <button class="btn btn-primary w-100" type="submit">
-                        <i class="bi bi-search me-1"></i> Filtra
+                        <i class="bi bi-search me-1"></i> Cerca
                     </button>
                     <a class="btn btn-outline-secondary" href="{{ route('notifications.index') }}">Reset</a>
                 </div>

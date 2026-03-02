@@ -24,12 +24,14 @@
             </select>
         </div>
         <div class="col-md-5 d-flex gap-2">
-            <button class="btn btn-outline-primary">Filtra</button>
+            <button class="btn btn-outline-primary">Cerca</button>
             <a href="{{ route('inbound-ddts.index') }}" class="btn btn-outline-secondary">Reset</a>
         </div>
     </form>
 
-    <table class="table table-striped align-middle">
+    <div class="card shadow-sm mt-3">
+        <div class="table-responsive">
+    <table class="table table-striped align-middle mb-0">
         <thead>
             <tr>
                 <th>ID</th>
@@ -59,6 +61,8 @@
             @endforelse
         </tbody>
     </table>
+        </div>
+    </div>
 
     {{ $inboundDdts->links('pagination::bootstrap-5') }}
 </div>

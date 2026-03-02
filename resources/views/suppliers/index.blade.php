@@ -39,7 +39,9 @@
         </form>
     </div>
 
-    <table class="table table-striped mt-3" style="table-layout: fixed;">
+    <div class="card shadow-sm mt-3">
+        <div class="table-responsive">
+    <table class="table table-striped mb-0" style="table-layout: fixed;">
         <thead>
             <tr>
                 <th style="width: 50px;">
@@ -134,6 +136,8 @@
             @endforelse
         </tbody>
     </table>
+        </div>
+    </div>
 
     <div class="d-flex justify-content-center mt-3">{{ $suppliers->appends(request()->query())->links('pagination::bootstrap-5') }}</div>
 </div>

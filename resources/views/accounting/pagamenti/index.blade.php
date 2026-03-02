@@ -30,7 +30,7 @@
                     </select>
                 </div>
                 <div class="col-12 col-md-2 d-flex" style="gap: .5rem;">
-                    <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-search"></i> Filtra</button>
+                    <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-search"></i> Cerca</button>
                     <a href="{{ route('accounting.pagamenti.index') }}" class="btn btn-outline-secondary w-100"><i class="bi bi-x-circle"></i> Reset</a>
                 </div>
             </form>

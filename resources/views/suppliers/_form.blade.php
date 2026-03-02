@@ -23,11 +23,6 @@
         <input type="number" name="payment_terms" class="form-control" value="{{ old('payment_terms', $supplier?->payment_terms ?? 30) }}" min="0" max="3650">
     </div>
 
-    <div class="col-12">
-        <label class="form-label">Indirizzo</label>
-        <textarea name="address" class="form-control" rows="2">{{ old('address', $supplier?->address) }}</textarea>
-    </div>
-
     <div class="col-12 col-md-6">
         <label class="form-label">Email</label>
         <input type="email" name="email" class="form-control" value="{{ old('email', $supplier?->email) }}">

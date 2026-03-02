@@ -14,7 +14,7 @@
             </select>
         </div>
         <div class="col-md-8 d-flex gap-2">
-            <button class="btn btn-outline-primary">Filtra</button>
+            <button class="btn btn-outline-primary">Cerca</button>
             <a href="{{ route('third-party.reports.availability') }}" class="btn btn-outline-secondary">Reset</a>
         </div>
     </form>

@@ -15,10 +15,46 @@
             margin-right: 0.5rem;
             filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
         }
+
+        /* Uniforma tutte le pagine index allo stile di subjects.index */
+        .page-index .table-responsive {
+            border: 1px solid var(--bs-border-color);
+            border-radius: 0.5rem;
+            background-color: var(--bs-body-bg);
+            box-shadow: var(--bs-box-shadow-sm);
+        }
+
+        .page-index .table-responsive > .table {
+            margin-bottom: 0;
+        }
+
+        .page-index :not(.table-responsive) > table.table:not(.table-borderless) {
+            border: 1px solid var(--bs-border-color);
+            border-radius: 0.5rem;
+            overflow: hidden;
+            box-shadow: var(--bs-box-shadow-sm);
+            margin-bottom: 0;
+        }
+
+        .page-index .table > thead > tr > th {
+            background-color: var(--bs-tertiary-bg);
+            border-bottom: 1px solid var(--bs-border-color);
+            font-weight: 600;
+        }
+
+        .page-index .table > :not(caption) > * > * {
+            padding: 0.625rem 0.75rem;
+            border-color: var(--bs-border-color-translucent);
+            vertical-align: middle;
+        }
+
+        .page-index .table-striped > tbody > tr:nth-of-type(odd) > * {
+            --bs-table-accent-bg: rgba(var(--bs-secondary-rgb), 0.04);
+        }
     </style>
 
 </head>
-<body>
+<body class="{{ request()->routeIs('*.index') ? 'page-index' : '' }}">
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center" href="{{ route('dashboard') }}">

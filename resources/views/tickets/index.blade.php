@@ -45,12 +45,14 @@
             </select>
         </div>
         <div class="col-md-2 d-flex" style="gap: .5rem;">
-            <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search"></i> Filtra</button>
+            <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search"></i> Cerca</button>
             <a class="btn btn-outline-secondary" href="{{ route('tickets.index') }}">Reset</a>
         </div>
     </form>
 
-    <table class="table table-striped">
+    <div class="card shadow-sm mt-3">
+        <div class="table-responsive">
+    <table class="table table-striped mb-0">
         <thead>
             <tr>
                 <th>ID</th>
@@ -151,6 +153,8 @@
             @endforeach
         </tbody>
     </table>
+        </div>
+    </div>
 
     <div class="d-flex justify-content-center mt-3">
         {{ $tickets->links('pagination::bootstrap-5') }}

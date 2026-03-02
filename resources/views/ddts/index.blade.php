@@ -48,7 +48,9 @@
         </form>
     </div>
 
-        <table class="table table-striped mt-3" style="table-layout: fixed;">
+    <div class="card shadow-sm mt-3">
+        <div class="table-responsive">
+        <table class="table table-striped mb-0" style="table-layout: fixed;">
         <thead>
             <tr>
                 <th style="width: 44px;">
@@ -152,6 +154,8 @@
             @endforeach
         </tbody>
     </table>
+        </div>
+    </div>
 
     <script>
         function updateRowStyles() {

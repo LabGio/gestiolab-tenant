@@ -2,7 +2,7 @@
 
 @section('content')
 <div class="container">
-    <h1>Aggiungi Categoria</h1>
+    <h1>Nuova Categoria</h1>
     <form action="{{ route('product-categories.store') }}" method="POST">
         @csrf
         <div class="form-group">

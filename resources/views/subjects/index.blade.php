@@ -13,7 +13,7 @@
         <form method="GET" action="{{ route('subjects.index') }}" class="d-flex align-items-center flex-nowrap flex-grow-1" style="gap: .5rem;">
             <input type="search" name="search" value="{{ request('search') }}" class="form-control" style="max-width: 360px;" placeholder="Cerca per nome, P.IVA, email...">
             <button class="btn btn-outline-primary" type="submit">
-                <i class="bi bi-search"></i> Filtra
+                <i class="bi bi-search"></i> Cerca
             </button>
             <a href="{{ route('subjects.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-x-circle"></i> Reset
@@ -43,9 +43,15 @@
             </select>
         </form>
 
-        <a href="{{ route('subjects.index', ['trashed' => $trashed ? 0 : 1, 'role' => $role, 'per_page' => request('per_page', 10)]) }}" class="btn btn-outline-secondary ms-auto">
-            {{ $trashed ? 'Attivi' : 'Cestino' }}
-        </a>
+        @if($trashed)
+            <a href="{{ route('subjects.index', array_merge(request()->except(['trashed', 'page']), ['trashed' => 0, 'page' => 1])) }}" class="btn btn-outline-secondary ms-auto">
+                <i class="bi bi-eye"></i> Visualizza Attivi
+            </a>
+        @else
+            <a href="{{ route('subjects.index', array_merge(request()->except(['trashed', 'page']), ['trashed' => 1, 'page' => 1])) }}" class="btn btn-outline-secondary ms-auto">
+                <i class="bi bi-trash"></i> Visualizza Eliminati
+            </a>
+        @endif
     </div>
 
     <div class="card shadow-sm">

@@ -9,7 +9,9 @@
         </a>
     </div>
 
-    <table class="table table-striped">
+    <div class="card shadow-sm mt-3">
+        <div class="table-responsive">
+    <table class="table table-striped mb-0">
         <thead>
             <tr>
                 <th>ID</th>
@@ -71,6 +73,8 @@
             @endforeach
         </tbody>
     </table>
+        </div>
+    </div>
 
     <div class="d-flex justify-content-center mt-3">
         {{ $subscriptions->links('pagination::bootstrap-5') }}

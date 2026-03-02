@@ -44,10 +44,6 @@
                         <div class="text-muted small">Termini pagamento</div>
                         <div class="fw-semibold">{{ (int)($supplier->payment_terms ?? 0) }} giorni</div>
                     </div>
-                    <div class="mb-2">
-                        <div class="text-muted small">Indirizzo</div>
-                        <div class="fw-semibold">{{ $supplier->address ?: '—' }}</div>
-                    </div>
                     @if($supplier->notes)
                         <hr>
                         <div>

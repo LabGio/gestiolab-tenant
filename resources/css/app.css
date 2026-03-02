@@ -12,6 +12,44 @@ th a, th a:link, th a:visited, th a:hover, th a:active {
 /* Ensure table cells inherit text color */
 table th, table td { color: inherit; }
 
+/* Uniform index layout: bordered tables, consistent header and spacing */
+.page-index .table-responsive {
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    background-color: var(--bs-body-bg);
+}
+
+.page-index .table-responsive > .table {
+    margin-bottom: 0;
+}
+
+.page-index :not(.table-responsive) > .table:not(.table-borderless) {
+    margin-bottom: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    overflow: hidden;
+}
+
+.page-index .table > thead > tr > th {
+    background-color: var(--bs-tertiary-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+    font-weight: 600;
+}
+
+.page-index .table > :not(caption) > * > * {
+    padding: 0.625rem 0.75rem;
+    border-color: var(--bs-border-color-translucent);
+    vertical-align: middle;
+}
+
+.page-index .table-striped > tbody > tr:nth-of-type(odd) > * {
+    --bs-table-accent-bg: rgba(var(--bs-secondary-rgb), 0.04);
+}
+
+.page-index :not(.table-responsive) > .table:not(.table-borderless) {
+    margin-top: 1rem;
+}
+
 /* Navbar custom styles */
 .navbar-brand { font-weight: 700; letter-spacing: 0.2px; }
 .navbar .nav-link.active { background: rgba(255,255,255,0.15); border-radius: 0.375rem; }

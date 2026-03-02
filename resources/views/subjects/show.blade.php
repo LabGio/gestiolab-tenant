@@ -33,7 +33,6 @@
                 <div class="col-12 col-md-4"><strong>P.IVA:</strong> {{ $subject->vat_number ?: '-' }}</div>
                 <div class="col-12 col-md-4"><strong>CF:</strong> {{ $subject->tax_code ?: '-' }}</div>
                 <div class="col-12 col-md-4"><strong>Telefono:</strong> {{ $subject->phone ?: '-' }}</div>
-                <div class="col-12"><strong>Indirizzo:</strong> {{ $subject->address ?: '-' }}</div>
                 <div class="col-12"><strong>Note:</strong> {{ $subject->notes ?: '-' }}</div>
             </div>
         </div>
