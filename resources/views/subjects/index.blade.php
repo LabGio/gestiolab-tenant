@@ -3,7 +3,10 @@
 @section('content')
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h1 class="mb-0">Anagrafiche</h1>
+        <h1 class="mb-0">
+            <i class="bi {{ ($role ?? 'all') === 'customer' ? 'bi-people' : (($role ?? 'all') === 'supplier' ? 'bi-truck' : 'bi-card-list') }} me-2"></i>
+            {{ ($role ?? 'all') === 'customer' ? 'Clienti' : (($role ?? 'all') === 'supplier' ? 'Fornitori' : 'Anagrafiche') }}
+        </h1>
         <a href="{{ route('subjects.create', request()->only(['role'])) }}" class="btn btn-primary">
             <i class="bi bi-plus-circle"></i> Nuova anagrafica
         </a>
@@ -23,6 +26,8 @@
         <form method="GET" action="{{ route('subjects.index') }}" class="d-flex align-items-center flex-nowrap" style="gap: .5rem;">
             <input type="hidden" name="trashed" value="{{ $trashed ? 1 : 0 }}">
             <input type="hidden" name="page" value="1">
+            <input type="hidden" name="sort" value="{{ request('sort') }}">
+            <input type="hidden" name="direction" value="{{ request('direction', 'asc') }}">
             <label for="role" class="mb-0">Ruolo:</label>
             <select id="role" name="role" class="form-select" style="width: auto;" onchange="this.form.submit()">
                 <option value="all" {{ ($role ?? 'all') === 'all' ? 'selected' : '' }}>Tutti</option>
@@ -35,6 +40,8 @@
             <input type="hidden" name="trashed" value="{{ $trashed ? 1 : 0 }}">
             <input type="hidden" name="role" value="{{ $role ?? 'all' }}">
             <input type="hidden" name="page" value="1">
+            <input type="hidden" name="sort" value="{{ request('sort') }}">
+            <input type="hidden" name="direction" value="{{ request('direction', 'asc') }}">
             <label for="per_page" class="mb-0">Elementi per pagina:</label>
             <select id="per_page" name="per_page" class="form-select" style="width: auto;" onchange="this.form.submit()">
                 @foreach([5,10,25,50] as $size)
@@ -60,11 +67,25 @@
                 <thead>
                     <tr>
                         <th>ID</th>
-                        <th>Codice</th>
-                        <th>Ragione Sociale</th>
-                        <th>Ruoli</th>
+                        <th>
+                            <a href="{{ route('subjects.index', array_merge(request()->query(), ['sort' => 'company_name','direction' => (request('sort')=='company_name' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Ragione Sociale</a>
+                            @if(request('sort') == 'company_name')
+                                @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                            @endif
+                        </th>
+                        <th>
+                            <a href="{{ route('subjects.index', array_merge(request()->query(), ['sort' => 'roles','direction' => (request('sort')=='roles' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Ruoli</a>
+                            @if(request('sort') == 'roles')
+                                @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                            @endif
+                        </th>
                         <th>P.IVA</th>
-                        <th>Email</th>
+                        <th>
+                            <a href="{{ route('subjects.index', array_merge(request()->query(), ['sort' => 'email','direction' => (request('sort')=='email' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Email</a>
+                            @if(request('sort') == 'email')
+                                @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                            @endif
+                        </th>
                         <th>Telefono</th>
                         <th class="text-end">Azioni</th>
                     </tr>
@@ -73,7 +94,6 @@
                     @forelse($subjects as $subject)
                         <tr>
                             <td>{{ $subject->id }}</td>
-                            <td>{{ $subject->customer_code ?: '-' }}</td>
                             <td>{{ $subject->company_name }}</td>
                             <td>
                                 @if($subject->is_customer)
@@ -130,7 +150,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">Nessuna anagrafica trovata.</td>
+                            <td colspan="7" class="text-center text-muted py-4">Nessuna anagrafica trovata.</td>
                         </tr>
                     @endforelse
                 </tbody>

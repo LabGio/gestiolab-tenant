@@ -7,13 +7,9 @@
 @endphp
 
 <div class="row g-3">
-    <div class="col-12 col-md-6">
+    <div class="col-12 col-md-9">
         <label class="form-label">Ragione Sociale *</label>
         <input type="text" class="form-control" name="company_name" value="{{ old('company_name', $subject?->company_name) }}" required>
-    </div>
-    <div class="col-12 col-md-3">
-        <label class="form-label">Codice Cliente</label>
-        <input type="text" class="form-control" name="customer_code" value="{{ old('customer_code', $subject?->customer_code) }}">
     </div>
     <div class="col-12 col-md-3 d-flex align-items-end gap-3">
         <div class="form-check">
@@ -76,12 +72,14 @@
         <label class="form-label">Valuta</label>
         <input type="text" class="form-control" name="currency_code" value="{{ old('currency_code', $subject?->currency_code ?? 'EUR') }}">
     </div>
-    <div class="col-12 col-md-4 d-flex align-items-end">
-        <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" value="1" id="is_third_party_principal" name="is_third_party_principal" {{ old('is_third_party_principal', $subject?->is_third_party_principal) ? 'checked' : '' }}>
-            <label class="form-check-label" for="is_third_party_principal">Committente conto terzi</label>
+    @if(config('features.third_party'))
+        <div class="col-12 col-md-4 d-flex align-items-end">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" value="1" id="is_third_party_principal" name="is_third_party_principal" {{ old('is_third_party_principal', $subject?->is_third_party_principal) ? 'checked' : '' }}>
+                <label class="form-check-label" for="is_third_party_principal">Committente conto terzi</label>
+            </div>
         </div>
-    </div>
+    @endif
 
     <div class="col-12">
         <label class="form-label">Note</label>

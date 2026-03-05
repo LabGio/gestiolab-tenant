@@ -14,7 +14,7 @@ class ProductCategoryController extends Controller
 
     public function index()
     {
-        $categories = ProductCategory::orderBy('name')->paginate(15);
+        $categories = ProductCategory::with('parent')->orderBy('name')->get();
         return view('product_categories.index', compact('categories'));
     }
 

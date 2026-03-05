@@ -26,7 +26,7 @@ class SubjectController extends Controller
         $role = (string) $request->input('role', 'all');
         $sort = (string) $request->input('sort', 'id');
         $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
-        $allowedSorts = ['id', 'customer_code', 'company_name', 'vat_number', 'email', 'phone', 'status', 'created_at'];
+        $allowedSorts = ['id', 'company_name', 'roles', 'vat_number', 'email', 'phone', 'status', 'created_at'];
 
         $query = Subject::query();
         if ($trashed) {
@@ -51,7 +51,12 @@ class SubjectController extends Controller
         }
 
         if (in_array($sort, $allowedSorts, true)) {
-            $query->orderBy($sort, $direction);
+            if ($sort === 'roles') {
+                $query->orderBy('is_customer', $direction)
+                    ->orderBy('is_supplier', $direction);
+            } else {
+                $query->orderBy($sort, $direction);
+            }
         } else {
             $query->orderByDesc('id');
         }
@@ -96,6 +101,7 @@ class SubjectController extends Controller
         $validated['is_customer'] = $request->boolean('is_customer');
         $validated['is_supplier'] = $request->boolean('is_supplier');
         $validated['is_third_party_principal'] = $request->boolean('is_third_party_principal');
+        $validated['customer_code'] = null;
 
         if (!$validated['is_customer'] && !$validated['is_supplier']) {
             return back()->withErrors(['is_customer' => 'Seleziona almeno un ruolo tra Cliente e Fornitore.'])->withInput();
@@ -172,6 +178,7 @@ class SubjectController extends Controller
         $validated['is_customer'] = $request->boolean('is_customer');
         $validated['is_supplier'] = $request->boolean('is_supplier');
         $validated['is_third_party_principal'] = $request->boolean('is_third_party_principal');
+        $validated['customer_code'] = null;
 
         if (!$validated['is_customer'] && !$validated['is_supplier']) {
             return back()->withErrors(['is_customer' => 'Seleziona almeno un ruolo tra Cliente e Fornitore.'])->withInput();

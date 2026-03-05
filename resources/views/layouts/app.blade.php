@@ -22,6 +22,18 @@
             border-radius: 0.5rem;
             background-color: var(--bs-body-bg);
             box-shadow: var(--bs-box-shadow-sm);
+            overflow-x: auto;
+            overflow-y: visible;
+        }
+
+        .page-index .table-responsive .dropdown,
+        .page-index .table-responsive .dropup,
+        .page-index .table-responsive .btn-group {
+            position: static;
+        }
+
+        .page-index .table-responsive .action-menu {
+            z-index: 1080;
         }
 
         .page-index .table-responsive > .table {
