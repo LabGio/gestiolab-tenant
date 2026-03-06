@@ -20,7 +20,7 @@ class ProductCategoryController extends Controller
 
     public function create()
     {
-        $parents = ProductCategory::orderBy('name')->pluck('name', 'id');
+        $parents = $this->categoryTreeOptions();
         return view('product_categories.create', compact('parents'));
     }
 
@@ -40,8 +40,33 @@ class ProductCategoryController extends Controller
     public function edit($id)
     {
         $category = ProductCategory::findOrFail($id);
-        $parents = ProductCategory::where('id', '!=', $id)->orderBy('name')->pluck('name', 'id');
+        $parents = $this->categoryTreeOptions($id);
         return view('product_categories.edit', compact('category', 'parents'));
+    }
+
+    private function categoryTreeOptions(?int $excludeId = null): array
+    {
+        $query = ProductCategory::select('id', 'name', 'parent_id')->orderBy('name');
+
+        if (!is_null($excludeId)) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        $all = $query->get();
+        $byParent = $all->groupBy('parent_id');
+        $options = [];
+
+        $appendChildren = function ($parentId, string $prefix = '') use (&$appendChildren, $byParent, &$options): void {
+            foreach ($byParent->get($parentId, collect()) as $category) {
+                $options[$category->id] = $prefix . $category->name;
+                $appendChildren($category->id, $prefix . '>> ');
+            }
+        };
+
+        $appendChildren(null);
+        $appendChildren(0);
+
+        return $options;
     }
 
     public function update(Request $request, $id)

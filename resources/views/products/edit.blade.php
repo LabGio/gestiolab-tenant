@@ -3,13 +3,24 @@
 @section('content')
 <div class="container">
     <h1>Modifica Prodotto</h1>
+
+    @if ($errors->any())
+        <div class="alert alert-danger">
+            <ul class="mb-0">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <form action="{{ route('products.update', $product) }}" method="POST">
         @csrf
         @method('PUT')
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label for="sku" class="form-label">SKU</label>
-                <input type="text" class="form-control" id="sku" name="sku" value="{{ $product->sku }}" required>
+                <label for="sku" class="form-label">Codice interno</label>
+                <input type="text" class="form-control" id="sku" name="sku" value="{{ $product->sku }}" maxlength="10" pattern="[A-Za-z0-9]{1,10}" title="Inserisci massimo 10 caratteri alfanumerici" required>
             </div>
             <div class="col-md-3">
                 <label for="barcode" class="form-label">Barcode</label>
@@ -42,7 +53,7 @@
                 <input type="number" step="0.01" class="form-control" id="vat_rate" name="vat_rate" value="{{ $product->vat_rate }}">
             </div>
             <div class="col-md-3">
-                <label for="stock" class="form-label">Stock</label>
+                <label for="stock" class="form-label">Disponibilità</label>
                 <input type="number" class="form-control" id="stock" name="stock" value="{{ $product->stock }}" required>
             </div>
         </div>
@@ -70,5 +81,95 @@
             </div>
         </div>
     </form>
+
+    <div class="card mt-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>Serial number</strong>
+            <span class="text-muted">Totale: {{ $product->serials->count() }}</span>
+        </div>
+        <div class="card-body">
+            @php($statuses = ['available' => 'Disponibile', 'sold' => 'Venduto', 'reserved' => 'Riservato', 'returned' => 'Reso', 'defective' => 'Difettoso'])
+
+            <form action="{{ route('products.serials.store', $product) }}" method="POST" class="row g-2 align-items-end">
+                @csrf
+                <div class="col-12 col-md-4">
+                    <label for="serial_status" class="form-label mb-0">Stato</label>
+                    <select class="form-select" id="serial_status" name="status">
+                        @foreach($statuses as $key => $label)
+                            <option value="{{ $key }}" {{ old('status', 'available') === $key ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label for="serial_numbers" class="form-label mb-0">Serial number (uno per riga)</label>
+                    <textarea name="serial_numbers" id="serial_numbers" class="form-control" rows="3" placeholder="SN001&#10;SN002&#10;SN003" required>{{ old('serial_numbers') }}</textarea>
+                </div>
+                <div class="col-12 col-md-2 d-grid">
+                    <button type="submit" class="btn btn-primary">Aggiungi</button>
+                </div>
+                <div class="col-12">
+                    <label for="serial_notes" class="form-label mb-0">Note (opzionali)</label>
+                    <input type="text" class="form-control" id="serial_notes" name="notes" value="{{ old('notes') }}" placeholder="es. lotto/packing list">
+                </div>
+            </form>
+
+            <div class="table-responsive mt-3">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width: 220px;">Serial</th>
+                            <th style="width: 180px;">Stato</th>
+                            <th style="width: 220px;">Origine</th>
+                            <th>Note</th>
+                            <th style="width: 170px; text-align: right;">Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($product->serials as $serial)
+                            <tr>
+                                <td>{{ $serial->serial_number }}</td>
+                                <td>
+                                    <select name="status" class="form-select form-select-sm" form="serial-form-{{ $serial->id }}">
+                                        @foreach($statuses as $key => $label)
+                                            <option value="{{ $key }}" {{ $serial->status === $key ? 'selected' : '' }}>{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </td>
+                                <td>
+                                    @if($serial->invoice_id)
+                                        <a href="{{ route('invoices.show', $serial->invoice_id) }}" class="text-decoration-none">Fattura #{{ $serial->invoice_id }}</a>
+                                    @elseif($serial->received_invoice_id)
+                                        <a href="{{ route('passive-invoices.show', $serial->received_invoice_id) }}" class="text-decoration-none">Passiva #{{ $serial->received_invoice_id }}</a>
+                                    @else
+                                        <span class="text-muted">—</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <input type="text" name="notes" class="form-control form-control-sm" form="serial-form-{{ $serial->id }}" value="{{ $serial->notes }}" placeholder="Note...">
+                                </td>
+                                <td style="text-align: right; white-space: nowrap;">
+                                    <form id="serial-form-{{ $serial->id }}" action="{{ route('products.serials.update', [$product, $serial]) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="serial_number" value="{{ $serial->serial_number }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Salva</button>
+                                    </form>
+                                    <form action="{{ route('products.serials.destroy', [$product, $serial]) }}" method="POST" class="d-inline" onsubmit="return confirm('Eliminare questo serial number?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Elimina</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="text-muted">Nessun serial number registrato per questo prodotto.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </div>
 @endsection

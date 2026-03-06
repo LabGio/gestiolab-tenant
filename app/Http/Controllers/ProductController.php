@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\ProductCategory;
 use Illuminate\Http\Request;
 
 class ProductController extends Controller
@@ -49,7 +50,7 @@ class ProductController extends Controller
      */
     public function create()
     {
-        $categories = \App\Models\ProductCategory::orderBy('name')->pluck('name', 'id');
+        $categories = $this->categoryTreeOptions();
         return view('products.create', compact('categories'));
     }
 
@@ -58,8 +59,18 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
+        $messages = [
+            'sku.regex' => 'Il codice interno può contenere solo caratteri alfanumerici.',
+            'sku.max' => 'Il codice interno non può superare 10 caratteri.',
+        ];
+
+        $attributes = [
+            'sku' => 'codice interno',
+            'stock' => 'disponibilità',
+        ];
+
         $request->validate([
-            'sku' => 'required|string|max:255|unique:products,sku',
+            'sku' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9]+$/', 'unique:products,sku'],
             'barcode' => 'nullable|string|max:255|unique:products,barcode',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
@@ -69,7 +80,7 @@ class ProductController extends Controller
             'stock' => 'required|integer|min:0',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
-        ]);
+        ], $messages, $attributes);
 
         $data = $request->only([
             'sku','barcode','name','description','cost_price','selling_price','vat_rate','stock','category_id'
@@ -113,9 +124,33 @@ class ProductController extends Controller
      */
     public function edit(string $id)
     {
-        $product = Product::findOrFail($id);
-        $categories = \App\Models\ProductCategory::orderBy('name')->pluck('name', 'id');
+        $product = Product::with(['serials' => function ($query) {
+            $query->orderBy('created_at', 'desc');
+        }])->findOrFail($id);
+        $categories = $this->categoryTreeOptions();
         return view('products.edit', compact('product', 'categories'));
+    }
+
+    private function categoryTreeOptions(): array
+    {
+        $all = ProductCategory::select('id', 'name', 'parent_id')
+            ->orderBy('name')
+            ->get();
+
+        $byParent = $all->groupBy('parent_id');
+        $options = [];
+
+        $appendChildren = function ($parentId, string $prefix = '') use (&$appendChildren, $byParent, &$options): void {
+            foreach ($byParent->get($parentId, collect()) as $category) {
+                $options[$category->id] = $prefix . $category->name;
+                $appendChildren($category->id, $prefix . '>> ');
+            }
+        };
+
+        $appendChildren(null);
+        $appendChildren(0);
+
+        return $options;
     }
 
     /**
@@ -125,8 +160,18 @@ class ProductController extends Controller
     {
         $product = Product::findOrFail($id);
 
+        $messages = [
+            'sku.regex' => 'Il codice interno può contenere solo caratteri alfanumerici.',
+            'sku.max' => 'Il codice interno non può superare 10 caratteri.',
+        ];
+
+        $attributes = [
+            'sku' => 'codice interno',
+            'stock' => 'disponibilità',
+        ];
+
         $request->validate([
-            'sku' => "required|string|max:255|unique:products,sku,{$product->id}",
+            'sku' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9]+$/', "unique:products,sku,{$product->id}"],
             'barcode' => "nullable|string|max:255|unique:products,barcode,{$product->id}",
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
@@ -136,7 +181,7 @@ class ProductController extends Controller
             'stock' => 'required|integer|min:0',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
-        ]);
+        ], $messages, $attributes);
 
         $data = $request->only([
             'sku','barcode','name','description','cost_price','selling_price','vat_rate','stock','category_id'

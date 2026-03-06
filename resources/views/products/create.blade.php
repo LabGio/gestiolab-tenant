@@ -7,8 +7,8 @@
         @csrf
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label for="sku" class="form-label">SKU</label>
-                <input type="text" class="form-control" id="sku" name="sku" required>
+                <label for="sku" class="form-label">Codice interno</label>
+                <input type="text" class="form-control" id="sku" name="sku" maxlength="10" pattern="[A-Za-z0-9]{1,10}" title="Inserisci massimo 10 caratteri alfanumerici" required>
             </div>
             <div class="col-md-3">
                 <label for="barcode" class="form-label">Barcode</label>
@@ -41,7 +41,7 @@
                 <input type="number" step="0.01" class="form-control" id="vat_rate" name="vat_rate" value="22.00">
             </div>
             <div class="col-md-3">
-                <label for="stock" class="form-label">Stock</label>
+                <label for="stock" class="form-label">Disponibilità</label>
                 <input type="number" class="form-control" id="stock" name="stock" required>
             </div>
         </div>

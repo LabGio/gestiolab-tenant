@@ -31,9 +31,9 @@
             <textarea class="form-control" id="description" name="description">{{ old('description', $category->description) }}</textarea>
         </div>
         <div class="mb-3">
-            <label for="parent_id">Parent</label>
+            <label for="parent_id">Categoria padre</label>
             <select name="parent_id" id="parent_id" class="form-select">
-                <option value="">-- Nessuno --</option>
+                <option value="">-- Nessuna categoria padre --</option>
                 @foreach($parents as $id => $pname)
                     <option value="{{ $id }}" {{ old('parent_id', $category->parent_id) == $id ? 'selected' : '' }}>{{ $pname }}</option>
                 @endforeach

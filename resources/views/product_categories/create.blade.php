@@ -14,9 +14,9 @@
             <textarea class="form-control" id="description" name="description"></textarea>
         </div>
         <div class="form-group">
-            <label for="parent_id">Parent</label>
+            <label for="parent_id">Categoria padre</label>
             <select name="parent_id" id="parent_id" class="form-select">
-                <option value="">-- Nessuno --</option>
+                <option value="">-- Nessuna categoria padre --</option>
                 @foreach($parents as $id => $pname)
                     <option value="{{ $id }}">{{ $pname }}</option>
                 @endforeach

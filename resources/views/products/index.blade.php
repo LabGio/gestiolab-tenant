@@ -63,7 +63,7 @@
                                 @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                             @endif
                         </th>
-                        <th style="width: 120px;">SKU</th>
+                        <th style="width: 120px;">Codice interno</th>
                         <th style="width: 140px;">Barcode</th>
                         <th style="width: 200px;">Descrizione</th>
                         <th style="width: 100px;">
@@ -79,7 +79,7 @@
                             @endif
                         </th>
                         <th style="width: 80px;">
-                            <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'stock','direction' => (request('sort')=='stock' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Stock</a>
+                            <a href="{{ route('products.index', array_merge(request()->query(), ['sort' => 'stock','direction' => (request('sort')=='stock' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Disponibilità</a>
                             @if(request('sort') == 'stock')
                                 @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
                             @endif
