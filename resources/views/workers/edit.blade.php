@@ -21,8 +21,7 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Nuova password (opzionale)</label>
-                    <input type="password" name="password" class="form-control" minlength="8">
+                    <div class="form-text">Per cambiare password invia un link di reset all'operaio.</div>
                 </div>
 
                 <div class="form-check mb-3">
@@ -35,6 +34,13 @@
                     <button type="submit" class="btn btn-primary">Salva</button>
                     <a href="{{ route('workers.index') }}" class="btn btn-secondary">Annulla</a>
                 </div>
+            </form>
+
+            <hr>
+
+            <form method="POST" action="{{ route('workers.send_password_reset', $worker) }}">
+                @csrf
+                <button type="submit" class="btn btn-outline-primary">Invia link reset password</button>
             </form>
         </div>
     </div>

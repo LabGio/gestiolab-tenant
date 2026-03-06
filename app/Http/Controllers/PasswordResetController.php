@@ -43,6 +43,7 @@ class PasswordResetController extends Controller
         return view('auth.reset-password', [
             'token' => $token,
             'email' => $request->query('email'),
+            'broker' => $request->query('broker', 'users'),
         ]);
     }
 
@@ -51,10 +52,13 @@ class PasswordResetController extends Controller
         $validated = $request->validate([
             'token' => ['required'],
             'email' => ['required', 'email'],
+            'broker' => ['nullable', 'in:users,workers'],
             'password' => ['required', 'confirmed', $this->passwordRule()],
         ]);
 
-        $status = PasswordBroker::reset(
+        $broker = $validated['broker'] ?? 'users';
+
+        $status = PasswordBroker::broker($broker)->reset(
             [
                 'email' => $validated['email'],
                 'password' => $validated['password'],

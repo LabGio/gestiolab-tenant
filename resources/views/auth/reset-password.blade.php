@@ -36,6 +36,7 @@
                             @csrf
 
                             <input type="hidden" name="token" value="{{ $token }}">
+                            <input type="hidden" name="broker" value="{{ old('broker', $broker ?? 'users') }}">
 
                             <div class="mb-3">
                                 <label for="email" class="form-label">Email</label>

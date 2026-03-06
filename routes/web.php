@@ -330,6 +330,9 @@ Route::middleware('auth')->group(function () {
     Route::resource('workers', WorkerController::class)
         ->except(['show'])
         ->middleware('role:admin');
+    Route::post('workers/{worker}/send-password-reset', [WorkerController::class, 'sendPasswordReset'])
+        ->name('workers.send_password_reset')
+        ->middleware('role:admin');
     Route::resource('work-teams', WorkTeamController::class)
         ->except(['show'])
         ->parameters(['work-teams' => 'workTeam'])

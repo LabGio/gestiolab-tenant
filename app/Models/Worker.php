@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\WorkerResetPassword;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -27,9 +28,15 @@ class Worker extends Authenticatable
     ];
 
     protected $casts = [
+        'password' => 'hashed',
         'is_active' => 'boolean',
         'last_login_at' => 'datetime',
     ];
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new WorkerResetPassword($token));
+    }
 
     public function teams(): BelongsToMany
     {

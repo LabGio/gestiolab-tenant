@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Worker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Str;
 
 class WorkerController extends Controller
 {
@@ -30,16 +32,21 @@ class WorkerController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:workers,email',
-            'password' => 'required|string|min:8|max:255',
             'is_active' => 'sometimes|boolean',
         ]);
 
-        $data['password'] = Hash::make($data['password']);
+        $data['password'] = Hash::make(Str::random(32));
         $data['is_active'] = (bool) ($data['is_active'] ?? true);
 
-        Worker::create($data);
+        $worker = Worker::create($data);
 
-        return redirect()->route('workers.index')->with('success', 'Operaio creato con successo.');
+        $status = PasswordBroker::broker('workers')->sendResetLink(['email' => $worker->email]);
+
+        if ($status === PasswordBroker::RESET_LINK_SENT) {
+            return redirect()->route('workers.index')->with('success', 'Operaio creato con successo. Email di reset password inviata.');
+        }
+
+        return redirect()->route('workers.index')->with('warning', 'Operaio creato con successo, ma non è stato possibile inviare la mail di reset password.');
     }
 
     public function edit(Worker $worker)
@@ -52,21 +59,25 @@ class WorkerController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:workers,email,' . $worker->id,
-            'password' => 'nullable|string|min:8|max:255',
             'is_active' => 'sometimes|boolean',
         ]);
-
-        if (!empty($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
-        } else {
-            unset($data['password']);
-        }
 
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
 
         $worker->update($data);
 
         return redirect()->route('workers.index')->with('success', 'Operaio aggiornato con successo.');
+    }
+
+    public function sendPasswordReset(Worker $worker)
+    {
+        $status = PasswordBroker::broker('workers')->sendResetLink(['email' => $worker->email]);
+
+        if ($status === PasswordBroker::RESET_LINK_SENT) {
+            return back()->with('success', 'Email di reset password inviata all\'operaio.');
+        }
+
+        return back()->with('error', 'Impossibile inviare la mail di reset password all\'operaio.');
     }
 
     public function destroy(Worker $worker)

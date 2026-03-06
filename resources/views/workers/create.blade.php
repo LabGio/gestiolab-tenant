@@ -20,9 +20,7 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Password</label>
-                    <input type="password" name="password" class="form-control" required minlength="8">
-                    <div class="form-text">Minimo 8 caratteri.</div>
+                    <div class="form-text">Alla creazione verrà inviata automaticamente una mail all'operaio con il link per impostare la password.</div>
                 </div>
 
                 <div class="form-check mb-3">
