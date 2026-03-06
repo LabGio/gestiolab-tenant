@@ -102,7 +102,7 @@
                                     </select>
                                 </div>
                                 <div class="col-md-2">
-                                    <label class="form-label mb-1">SKU</label>
+                                    <label class="form-label mb-1">Codice Interno</label>
                                     <input type="text" class="form-control" name="items[{{ $i }}][sku]" value="{{ old('items.'.$i.'.sku', $item->sku ?? optional($item->product)->sku ?? '') }}">
                                 </div>
                                 <div class="col-md-7">

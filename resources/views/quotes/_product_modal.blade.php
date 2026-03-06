@@ -21,7 +21,7 @@
                 <form id="{{ $modalFormId }}" autocomplete="off">
                     <div class="row g-3">
                         <div class="col-md-4">
-                            <label class="form-label">SKU *</label>
+                            <label class="form-label">Codice Interno *</label>
                             <input type="text" class="form-control" name="sku" required maxlength="255">
                         </div>
                         <div class="col-md-4">

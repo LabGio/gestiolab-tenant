@@ -137,7 +137,7 @@
 
     function buildProductOptionsHtml(selectedId = '') {
         const selectedKey = selectedId != null ? String(selectedId) : '';
-        const opts = ['<option value="">Cerca per Nome Sku o Barcode</option>'];
+        const opts = ['<option value="">Cerca per Nome Codice Interno o Barcode</option>'];
         productCatalog.forEach(p => {
             if (!p || p.id == null) return;
             const id = String(p.id);
@@ -156,7 +156,7 @@
             create: false,
             allowEmptyOption: true,
             maxOptions: 2000,
-            placeholder: 'Cerca per Nome Sku o Barcode',
+            placeholder: 'Cerca per Nome Codice Interno o Barcode',
             render: {
                 option: function(data, escape) {
                     return '<div>' + escape(data.text || '') + '</div>';
@@ -290,7 +290,7 @@
                     </select>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label mb-1">SKU</label>
+                    <label class="form-label mb-1">Codice Interno</label>
                     <input type="text" class="form-control" name="items[${currentIndex}][sku]" value="${sku}">
                 </div>
                 <div class="col-md-7">
