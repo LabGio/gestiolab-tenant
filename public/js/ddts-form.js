@@ -763,7 +763,6 @@
         const productId = (topRow.querySelector('select[name*="[product_id]"]')?.value || '').toString();
         const quantity = parseFloat(bottomRow.querySelector('input[name*="[quantity]"]')?.value || '0') || 0;
         const processingTypeId = parseInt((bottomRow.querySelector('select[name*="[processing_type_id]"]')?.value || '0'), 10) || null;
-        const processingHidden = bottomRow.querySelector('input[name*="[processing_type]"]');
         const selectedProcessingLabel = bottomRow.querySelector('select[name*="[processing_type_id]"] option:checked')?.textContent || '';
         if (processingHidden) {
             processingHidden.value = processingTypeId ? selectedProcessingLabel.trim() : '';
