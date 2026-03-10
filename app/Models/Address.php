@@ -10,6 +10,11 @@ class Address extends Model
 {
     use HasFactory;
 
+    public const TYPE_BILLING = 'BILLING';
+    public const TYPE_SHIPPING = 'SHIPPING';
+    public const TYPE_LEGAL = 'LEGAL';
+    public const TYPE_OPERATIVE = 'OPERATIVE';
+
     protected $primaryKey = 'address_id';
     protected $keyType = 'int';
     public $incrementing = true;
@@ -30,6 +35,88 @@ class Address extends Model
         'is_foreign_address',
         'notes',
     ];
+
+    public static function allowedAddressTypes(): array
+    {
+        return [
+            self::TYPE_BILLING,
+            self::TYPE_SHIPPING,
+            self::TYPE_LEGAL,
+            self::TYPE_OPERATIVE,
+        ];
+    }
+
+    public static function addressTypeLabels(): array
+    {
+        return [
+            self::TYPE_BILLING => 'Fatturazione',
+            self::TYPE_SHIPPING => 'Spedizione',
+            self::TYPE_LEGAL => 'Legale',
+            self::TYPE_OPERATIVE => 'Operativa',
+        ];
+    }
+
+    public function scopeOfType($query, string $type)
+    {
+        $type = strtoupper(trim($type));
+
+        return $query->where(function ($inner) use ($type) {
+            $inner->where('address_type', $type)
+                ->orWhere('address_type', 'like', $type . ',%')
+                ->orWhere('address_type', 'like', '%,' . $type . ',%')
+                ->orWhere('address_type', 'like', '%,' . $type);
+        });
+    }
+
+    public function getAddressTypesAttribute(): array
+    {
+        $raw = (string) ($this->attributes['address_type'] ?? '');
+
+        if ($raw === '') {
+            return [];
+        }
+
+        return collect(explode(',', $raw))
+            ->map(fn ($type) => strtoupper(trim((string) $type)))
+            ->filter(fn ($type) => in_array($type, self::allowedAddressTypes(), true))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function getAddressTypeLabelsAttribute(): array
+    {
+        $labels = self::addressTypeLabels();
+
+        return collect($this->address_types)
+            ->map(fn ($type) => $labels[$type] ?? $type)
+            ->values()
+            ->all();
+    }
+
+    public function setAddressTypeAttribute($value): void
+    {
+        $types = is_array($value) ? $value : explode(',', (string) $value);
+
+        $normalized = collect($types)
+            ->map(fn ($type) => strtoupper(trim((string) $type)))
+            ->filter(fn ($type) => in_array($type, self::allowedAddressTypes(), true))
+            ->unique()
+            ->values()
+            ->all();
+
+        $this->attributes['address_type'] = implode(',', $normalized);
+    }
+
+    public function setAddressTypesAttribute($value): void
+    {
+        $this->setAddressTypeAttribute($value);
+    }
+
+    public function hasAddressType(string $type): bool
+    {
+        return in_array(strtoupper(trim($type)), $this->address_types, true);
+    }
 
     public function getSubjectIdAttribute(): ?int
     {

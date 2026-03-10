@@ -9,7 +9,7 @@
         </a>
     </div>
 
-    <form method="POST" action="{{ route('invoices.store') }}">
+    <form method="POST" action="{{ route('invoices.store') }}" id="invoiceForm" data-unsaved-warning="true">
         @csrf
         <div class="row g-3 align-items-end">
              <div class="col-md-6">

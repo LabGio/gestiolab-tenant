@@ -382,6 +382,10 @@
     <a href="{{ route('invoices.edit', $invoice) }}" class="btn btn-warning mt-3">Modifica Fattura</a>
     <a href="{{ route('invoices.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
     <a href="{{ route('invoices.pdf', $invoice) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3">Stampa PDF</a>
+    <form action="{{ route('invoices.send_pdf_email', $invoice) }}" method="POST" class="d-inline" onsubmit="return confirm('Inviare il PDF della fattura al cliente via email?')">
+        @csrf
+        <button type="submit" class="btn btn-outline-primary mt-3">Invia PDF via email</button>
+    </form>
     <a href="{{ route('invoices.credit-notes.create', $invoice) }}" class="btn btn-outline-primary mt-3">Crea Nota di Credito</a>
 </div>
 

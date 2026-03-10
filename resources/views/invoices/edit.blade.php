@@ -4,7 +4,7 @@
 <div class="container">
     <h1>Modifica Fattura</h1>
 
-    <form method="POST" action="{{ route('invoices.update', $invoice) }}">
+    <form method="POST" action="{{ route('invoices.update', $invoice) }}" id="invoiceForm" data-unsaved-warning="true">
         @csrf
         @method('PUT')
 

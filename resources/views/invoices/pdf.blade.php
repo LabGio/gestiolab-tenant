@@ -137,10 +137,10 @@
         $custAddr = null;
         if ($cust) {
             $addrs = $cust->relationLoaded('addresses') ? $cust->addresses : $cust->addresses()->get();
-            $custAddr = $addrs->first(fn($a) => (bool) $a->is_default && $a->address_type === 'BILLING')
+            $custAddr = $addrs->first(fn($a) => (bool) $a->is_default && $a->hasAddressType('BILLING'))
                 ?? $addrs->first(fn($a) => (bool) $a->is_default)
-                ?? $addrs->firstWhere('address_type', 'BILLING')
-                ?? $addrs->firstWhere('address_type', 'LEGAL')
+                ?? $addrs->first(fn($a) => $a->hasAddressType('BILLING'))
+                ?? $addrs->first(fn($a) => $a->hasAddressType('LEGAL'))
                 ?? $addrs->first();
         }
 

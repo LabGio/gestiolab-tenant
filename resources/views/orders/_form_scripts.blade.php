@@ -42,3 +42,5 @@
         }
     });
 </script>
+
+@include('partials.unsaved_changes_warning')

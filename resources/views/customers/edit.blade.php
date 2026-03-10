@@ -3,13 +3,6 @@
 @section('content')
 <div class="container">
     @php
-        $addressTypeLabels = [
-            'BILLING' => 'Fatturazione',
-            'SHIPPING' => 'Spedizione',
-            'LEGAL' => 'Legale',
-            'OPERATIVE' => 'Operativa',
-        ];
-
         $contactTypeLabels = [
             'PRIMARY' => 'Principale',
             'SECONDARY' => 'Secondario',
@@ -115,7 +108,7 @@
                 @foreach($customer->addresses as $addr)
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <div>
-                            <strong>{{ $addr->address_type ? ($addressTypeLabels[$addr->address_type] ?? $addr->address_type) : '' }}</strong>
+                            <strong>{{ implode(', ', $addr->address_type_labels) }}</strong>
                             @if(!empty($addr->recipient_name))
                                 — <span class="text-muted">{{ $addr->recipient_name }}</span>
                             @endif

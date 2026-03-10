@@ -82,7 +82,7 @@ class CreateDdtFromInvoice
             if (!$shippingAddressId) {
                 $default = Address::query()
                     ->where('customer_id', $invoice->customer_id)
-                    ->where('address_type', 'SHIPPING')
+                    ->ofType('SHIPPING')
                     ->orderByDesc('is_default')
                     ->orderBy('address_id')
                     ->value('address_id');

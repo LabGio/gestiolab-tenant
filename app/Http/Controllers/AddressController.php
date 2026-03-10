@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Address;
 use App\Models\Subject;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AddressController extends Controller
 {
@@ -27,14 +28,16 @@ class AddressController extends Controller
 
         $subject = Subject::findOrFail($subjectId);
         $countries = \Illuminate\Support\Facades\DB::table('countries')->orderBy('name')->get();
-        return view('addresses.create', compact('subject', 'countries'));
+        $addressTypes = Address::addressTypeLabels();
+        return view('addresses.create', compact('subject', 'countries', 'addressTypes'));
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
             'subject_id' => 'required|exists:subjects,id',
-            'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
+            'address_types' => ['required', 'array', 'min:1'],
+            'address_types.*' => ['required', Rule::in(Address::allowedAddressTypes())],
             'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',
             'street_number' => 'nullable|string|max:10',
@@ -46,6 +49,9 @@ class AddressController extends Controller
             'is_default' => 'nullable|boolean',
             'notes' => 'nullable|string',
         ]);
+
+        $data['address_type'] = $data['address_types'];
+        unset($data['address_types']);
 
         $address = Address::create($data);
 
@@ -62,7 +68,8 @@ class AddressController extends Controller
     {
         $address = Address::with('subject')->findOrFail($id);
         $countries = \Illuminate\Support\Facades\DB::table('countries')->orderBy('name')->get();
-        return view('addresses.edit', compact('address', 'countries'));
+        $addressTypes = Address::addressTypeLabels();
+        return view('addresses.edit', compact('address', 'countries', 'addressTypes'));
     }
 
     public function update(Request $request, $id)
@@ -71,7 +78,8 @@ class AddressController extends Controller
 
         $data = $request->validate([
             'subject_id' => 'required|exists:subjects,id',
-            'address_type' => 'required|in:BILLING,SHIPPING,LEGAL,OPERATIVE',
+            'address_types' => ['required', 'array', 'min:1'],
+            'address_types.*' => ['required', Rule::in(Address::allowedAddressTypes())],
             'recipient_name' => 'nullable|string|max:120',
             'street' => 'required|string|max:100',
             'street_number' => 'nullable|string|max:10',
@@ -83,6 +91,9 @@ class AddressController extends Controller
             'is_default' => 'nullable|boolean',
             'notes' => 'nullable|string',
         ]);
+
+        $data['address_type'] = $data['address_types'];
+        unset($data['address_types']);
 
         $address->update($data);
 

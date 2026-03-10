@@ -3,7 +3,7 @@
 @section('content')
 <div class="container">
     <h1>Modifica DDT</h1>
-    <form method="POST" action="{{ route('ddts.update', $ddt) }}">
+    <form method="POST" action="{{ route('ddts.update', $ddt) }}" id="ddtForm" data-unsaved-warning="true">
         @csrf
         @method('PUT')
 

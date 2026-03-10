@@ -160,6 +160,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('ddts', DdtController::class);
     Route::post('ddts/from-orders', [DdtController::class, 'storeFromOrders'])->name('ddts.from_orders');
     Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
+    Route::post('ddts/{ddt}/send-pdf-email', [DdtController::class, 'sendPdfEmail'])->name('ddts.send_pdf_email');
 
     // Conto Terzi
     if (config('features.third_party')) {
@@ -195,6 +196,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
     Route::post('invoices/from-ddts', [\App\Http\Controllers\InvoiceController::class, 'storeFromDdts'])->name('invoices.from_ddts');
     Route::get('invoices/{invoice}/pdf', [\App\Http\Controllers\InvoiceController::class, 'pdf'])->name('invoices.pdf');
+    Route::post('invoices/{invoice}/send-pdf-email', [\App\Http\Controllers\InvoiceController::class, 'sendPdfEmail'])->name('invoices.send_pdf_email');
     Route::get('invoices/{invoice}/xml', [\App\Http\Controllers\InvoiceController::class, 'generateXml'])->name('invoices.generate_xml');
     Route::post('invoices/{invoice}/advance-payments', [AdvanceInvoiceController::class, 'registerPayment'])->name('invoices.advance-payments.store');
 

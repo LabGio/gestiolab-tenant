@@ -3,7 +3,7 @@
 @section('content')
 <div class="container">
     <h1>Nuovo DDT</h1>
-    <form method="POST" action="{{ route('ddts.store') }}">
+    <form method="POST" action="{{ route('ddts.store') }}" id="ddtForm" data-unsaved-warning="true">
         @csrf
         <div class="row g-3 align-items-end">
             <div class="col-md-6">

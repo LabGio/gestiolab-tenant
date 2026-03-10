@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\DdtPdfMail;
 use App\Models\Ddt;
 use App\Models\Address;
 use App\Models\Customer;
@@ -15,6 +16,7 @@ use App\Services\CreateDdtFromOrders;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class DdtController extends Controller
@@ -160,7 +162,7 @@ class DdtController extends Controller
 
         $addresses = Address::query()
             ->where('customer_id', $customer->id)
-            ->where('address_type', 'SHIPPING')
+            ->ofType('SHIPPING')
             ->orderByDesc('is_default')
             ->orderBy('address_id')
             ->get();
@@ -226,7 +228,7 @@ class DdtController extends Controller
             $valid = Address::query()
                 ->where('address_id', $shippingAddressId)
                 ->where('customer_id', $customer->id)
-                ->where('address_type', 'SHIPPING')
+                ->ofType('SHIPPING')
                 ->exists();
 
             if (!$valid) {
@@ -468,7 +470,7 @@ class DdtController extends Controller
             $valid = Address::query()
                 ->where('address_id', $shippingAddressId)
                 ->where('customer_id', $customer->id)
-                ->where('address_type', 'SHIPPING')
+                ->ofType('SHIPPING')
                 ->exists();
 
             if (!$valid) {
@@ -563,6 +565,44 @@ class DdtController extends Controller
 
         $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';
         return $pdf->stream($filename);
+    }
+
+    public function sendPdfEmail(string $id)
+    {
+		$ddt = Ddt::with('customer', 'shippingAddress', 'items', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
+
+        $email = trim((string) ($ddt->customer?->email ?? ''));
+        if ($email === '') {
+            return redirect()->back()->with('error', 'Impossibile inviare: il cliente non ha un indirizzo email.');
+        }
+
+        $companyData = $this->companyService->getCompanyDataForPdf();
+
+        $pdf = PDF::loadView('ddts.pdf', compact('ddt', 'companyData'))
+            ->setOption('enable_php', true)
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';
+
+        try {
+            $pdfContent = $pdf->output();
+
+            Mail::to($email)->send(new DdtPdfMail(
+                ddt: $ddt,
+                pdfContent: $pdfContent,
+                filename: $filename,
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Impossibile inviare DDT via email', [
+                'ddt_id' => $ddt->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'Invio email non riuscito. Controlla la configurazione mail e riprova.');
+        }
+
+        return redirect()->back()->with('success', 'DDT inviato via email a ' . $email . '.');
     }
 
     private function ddtBaseSequenceForYear(int $year): int

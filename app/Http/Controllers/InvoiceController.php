@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\InvoicePdfMail;
 use App\Http\Requests\InvoiceRequest;
 use App\Models\Invoice;
 use App\Models\Customer;
@@ -17,6 +18,7 @@ use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class InvoiceController extends Controller
@@ -214,7 +216,7 @@ class InvoiceController extends Controller
 
 		$addresses = Address::query()
 			->where('customer_id', $customer->id)
-			->where('address_type', 'SHIPPING')
+			->ofType('SHIPPING')
 			->orderByDesc('is_default')
 			->orderBy('address_id')
 			->get();
@@ -267,7 +269,7 @@ class InvoiceController extends Controller
 			$ok = Address::query()
 				->where('address_id', $shippingAddressId)
 				->where('customer_id', $customer->id)
-				->where('address_type', 'SHIPPING')
+				->ofType('SHIPPING')
 				->exists();
 			if (!$ok) {
 				throw ValidationException::withMessages([
@@ -403,7 +405,7 @@ class InvoiceController extends Controller
 		if ($featureDdtFromInvoiceEnabled) {
 			$shippingAddresses = Address::query()
 				->where('customer_id', $invoice->customer_id)
-				->where('address_type', 'SHIPPING')
+				->ofType('SHIPPING')
 				->orderByDesc('is_default')
 				->orderBy('address_id')
 				->get();
@@ -447,7 +449,7 @@ class InvoiceController extends Controller
 		$ok = Address::query()
 			->where('address_id', $shippingAddressId)
 			->where('customer_id', $invoice->customer_id)
-			->where('address_type', 'SHIPPING')
+			->ofType('SHIPPING')
 			->exists();
 		if (!$ok) {
 			throw ValidationException::withMessages([
@@ -582,7 +584,7 @@ class InvoiceController extends Controller
 			$ok = Address::query()
 				->where('address_id', $shippingAddressId)
 				->where('customer_id', $customer->id)
-				->where('address_type', 'SHIPPING')
+				->ofType('SHIPPING')
 				->exists();
 			if (!$ok) {
 				throw ValidationException::withMessages([
@@ -687,6 +689,52 @@ class InvoiceController extends Controller
 
 		$filename = 'invoice_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf';
 		return $pdf->stream($filename);
+	}
+
+	public function sendPdfEmail(string $id)
+	{
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'advanceInvoices')->findOrFail($id);
+
+		$email = trim((string) ($invoice->customer?->email ?? ''));
+		if ($email === '') {
+			return redirect()->back()->with('error', 'Impossibile inviare: il cliente non ha un indirizzo email.');
+		}
+
+		if (!$invoice->isAdvance() && $invoice->advanceInvoices->isNotEmpty()) {
+			$advanceCompensation = (float) $invoice->advanceInvoices->sum(function ($advance) {
+				return (float) ($advance->pivot->amount_used ?? ($advance->advance_amount ?? $advance->total ?? 0));
+			});
+
+			$invoice->total = round(max(0, (float) $invoice->total - $advanceCompensation), 2);
+		}
+
+		$companyData = $this->companyService->getCompanyDataForPdf();
+
+		$pdf = PDF::loadView('invoices.pdf', compact('invoice', 'companyData'))
+			->setOption('enable_php', true)
+			->setPaper('a4', 'portrait');
+
+		$filename = 'invoice_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf';
+
+		try {
+			$pdfContent = $pdf->output();
+
+			Mail::to($email)->send(new InvoicePdfMail(
+				invoice: $invoice,
+				pdfContent: $pdfContent,
+				filename: $filename,
+			));
+		} catch (\Throwable $e) {
+			Log::warning('Impossibile inviare fattura via email', [
+				'invoice_id' => $invoice->id,
+				'email' => $email,
+				'error' => $e->getMessage(),
+			]);
+
+			return redirect()->back()->with('error', 'Invio email non riuscito. Controlla la configurazione mail e riprova.');
+		}
+
+		return redirect()->back()->with('success', 'Fattura inviata via email a ' . $email . '.');
 	}
 
 	public function generateXml(string $id)

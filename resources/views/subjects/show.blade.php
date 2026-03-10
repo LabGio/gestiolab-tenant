@@ -2,15 +2,6 @@
 
 @section('content')
 <div class="container">
-    @php
-        $addressTypeLabels = [
-            'BILLING' => 'Fatturazione',
-            'SHIPPING' => 'Spedizione',
-            'LEGAL' => 'Legale',
-            'OPERATIVE' => 'Operativa',
-        ];
-    @endphp
-
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1 class="mb-0">Scheda anagrafica</h1>
         <div class="d-flex gap-2">
@@ -49,7 +40,7 @@
                     @forelse($subject->addresses as $address)
                         <div class="mb-2 d-flex justify-content-between align-items-start gap-2">
                             <div>
-                                <div class="fw-semibold">{{ $address->address_type ? ($addressTypeLabels[$address->address_type] ?? $address->address_type) : '-' }}</div>
+                                <div class="fw-semibold">{{ implode(', ', $address->address_type_labels) ?: '-' }}</div>
                                 <div class="text-muted small">{{ trim(($address->street ?? '') . ' ' . ($address->street_number ?? '')) }}, {{ $address->zip_code }} {{ $address->city }}</div>
                             </div>
                             <div class="d-flex gap-1">

@@ -108,6 +108,10 @@
     @endif
     <a href="{{ route('ddts.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
     <a href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3">Stampa PDF</a>
+    <form action="{{ route('ddts.send_pdf_email', $ddt) }}" method="POST" class="d-inline" onsubmit="return confirm('Inviare il PDF del DDT al cliente via email?')">
+        @csrf
+        <button type="submit" class="btn btn-outline-primary mt-3">Invia PDF via email</button>
+    </form>
 
     @if(config('features.workorder'))
         <div class="card mt-4">

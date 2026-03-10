@@ -3,7 +3,7 @@
 @section('content')
 <div class="container">
     <h1>Modifica Preventivo</h1>
-    <form action="{{ route('quotes.update', $quote) }}" method="POST" id="quoteForm">
+    <form action="{{ route('quotes.update', $quote) }}" method="POST" id="quoteForm" data-unsaved-warning="true">
         @csrf
         @method('PUT')
         <div class="row g-3 align-items-end">

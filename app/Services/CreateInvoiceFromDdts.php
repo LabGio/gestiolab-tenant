@@ -54,7 +54,7 @@ class CreateInvoiceFromDdts
             } elseif ($shippingIds->count() === 0) {
                 $shippingAddressId = Address::query()
                     ->where('customer_id', $customerId)
-                    ->where('address_type', 'SHIPPING')
+                    ->ofType('SHIPPING')
                     ->orderByDesc('is_default')
                     ->orderBy('address_id')
                     ->value('address_id');

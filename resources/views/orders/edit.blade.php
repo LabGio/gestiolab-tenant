@@ -3,7 +3,7 @@
 @section('content')
 <div class="container">
     <h1>Modifica Ordine</h1>
-    <form action="{{ route('orders.update', $order) }}" method="POST" id="orderForm">
+    <form action="{{ route('orders.update', $order) }}" method="POST" id="orderForm" data-unsaved-warning="true">
         @csrf
         @method('PUT')
         <div class="row g-3 align-items-end">

@@ -27,13 +27,25 @@
             </div>
         </div>
         <div class="form-group">
-            <label for="address_type">Tipo</label>
-            <select name="address_type" id="address_type" class="form-select">
-                <option value="BILLING">Fatturazione</option>
-                <option value="SHIPPING">Spedizione</option>
-                <option value="LEGAL">Legale</option>
-                <option value="OPERATIVE">Operativa</option>
-            </select>
+            <label>Tipi (selezione multipla)</label>
+            @php
+                $selectedTypes = collect(old('address_types', ['BILLING']))->map(fn ($v) => strtoupper((string) $v))->all();
+            @endphp
+            <div class="d-flex flex-wrap gap-3">
+                @foreach($addressTypes as $typeCode => $typeLabel)
+                    <div class="form-check">
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            name="address_types[]"
+                            id="address_type_{{ strtolower($typeCode) }}"
+                            value="{{ $typeCode }}"
+                            {{ in_array($typeCode, $selectedTypes, true) ? 'checked' : '' }}
+                        >
+                        <label class="form-check-label" for="address_type_{{ strtolower($typeCode) }}">{{ $typeLabel }}</label>
+                    </div>
+                @endforeach
+            </div>
         </div>
         <div class="form-group">
             <label for="recipient_name">Destinatario (Nome/Cognome o Azienda)</label>

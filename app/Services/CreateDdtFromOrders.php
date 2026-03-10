@@ -61,7 +61,7 @@ class CreateDdtFromOrders
             $customerId = (int) $customerIds->first();
             $defaultShippingAddressId = Address::query()
                 ->where('customer_id', $customerId)
-                ->where('address_type', 'SHIPPING')
+                ->ofType('SHIPPING')
                 ->orderByDesc('is_default')
                 ->orderBy('address_id')
                 ->value('address_id');

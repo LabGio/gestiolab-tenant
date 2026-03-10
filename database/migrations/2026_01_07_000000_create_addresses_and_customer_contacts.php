@@ -38,7 +38,7 @@ return new class extends Migration
         Schema::create('addresses', function (Blueprint $table) {
             $table->id('address_id');
             $table->unsignedBigInteger('customer_id');
-            $table->enum('address_type', ['BILLING', 'SHIPPING', 'LEGAL', 'OPERATIVE'])->default('BILLING');
+            $table->string('address_type', 100)->default('BILLING');
             $table->boolean('is_default')->default(false);
             $table->string('street', 100);
             $table->string('street_number', 10)->nullable();
