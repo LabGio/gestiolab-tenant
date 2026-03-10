@@ -110,12 +110,12 @@ class QuoteController extends Controller
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
+        $nextQuoteNumber = $this->nextQuoteNumberForYear($year, $seqs);
 
-        $nextQuoteNumber = sprintf('QUO%d-%06d', $year, $seq);
+        $quoteNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'quote_start' => (int) config('accounting.document_numbering.quote_start', 1),
+        ];
 
         $quotes = Quote::whereNotNull('quote_number')->get(['quote_number', 'quote_date']);
         $quoteSeqs = [];
@@ -126,7 +126,7 @@ class QuoteController extends Controller
             $quoteSeqs[$y][] = $s;
         }
 
-        return view('quotes.create', compact('customers', 'products', 'productCatalog', 'nextQuoteNumber', 'quoteSeqs'));
+        return view('quotes.create', compact('customers', 'products', 'productCatalog', 'nextQuoteNumber', 'quoteSeqs', 'quoteNumberingConfig'));
     }
 
     public function store(Request $request)
@@ -215,13 +215,13 @@ class QuoteController extends Controller
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
         $year = $quoteYear;
-        $nextQuoteNumber = sprintf('QUO%d-%06d', $year, $seq);
+        $nextQuoteNumber = $this->nextQuoteNumberForYear($year, $seqs);
+
+        $quoteNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'quote_start' => (int) config('accounting.document_numbering.quote_start', 1),
+        ];
 
         $quotes = Quote::whereNotNull('quote_number')->get(['quote_number', 'quote_date']);
         $quoteSeqs = [];
@@ -234,7 +234,7 @@ class QuoteController extends Controller
             }
         }
 
-        return view('quotes.edit', compact('quote', 'customers', 'products', 'productCatalog', 'nextQuoteNumber', 'quoteSeqs'));
+        return view('quotes.edit', compact('quote', 'customers', 'products', 'productCatalog', 'nextQuoteNumber', 'quoteSeqs', 'quoteNumberingConfig'));
     }
 
     public function update(Request $request, string $id)
@@ -407,5 +407,28 @@ class QuoteController extends Controller
         }
 
         return redirect()->back()->with('success', 'Preventivo inviato via email a ' . $email . '.');
+    }
+
+    private function quoteBaseSequenceForYear(int $year): int
+    {
+        $startYear = config('accounting.document_numbering.start_year');
+        $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
+
+        if (!$isConfiguredYear) {
+            return 1;
+        }
+
+        return max(1, (int) config('accounting.document_numbering.quote_start', 1));
+    }
+
+    private function nextQuoteNumberForYear(int $year, array $seqs): string
+    {
+        $seq = $this->quoteBaseSequenceForYear($year);
+
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        return sprintf('QUO%d-%06d', $year, $seq);
     }
 }

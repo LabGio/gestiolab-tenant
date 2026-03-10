@@ -3,6 +3,7 @@
 
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
+    const invoiceNumbering = DATA.invoiceNumbering || {};
 
     // Shipping address select (loaded dynamically when customer changes)
     const customerSelectEl = document.getElementById('customer_name');
@@ -30,6 +31,19 @@
     const itemsTableEl = document.getElementById('itemsTable');
     const addItemBtnEl = document.getElementById('addItemBtn');
     const newProductBtnEl = document.getElementById('newProductBtn');
+
+    function getBaseSequenceForYear(year) {
+        const y = Number(year);
+        const startYear = Number(invoiceNumbering.start_year);
+        const configuredStart = Number(invoiceNumbering.invoice_start);
+        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
+
+        if (Number.isFinite(startYear) && startYear === y) {
+            return hasValidStart ? Math.floor(configuredStart) : 1;
+        }
+
+        return 1;
+    }
 
     function cssEscape(value) {
         const v = value != null ? String(value) : '';
@@ -772,10 +786,11 @@
     // handle predicted invoice number
     function renderPredictedForYear(year) {
         const seqs = (DATA.invoiceSeqs && DATA.invoiceSeqs[year]) ? (DATA.invoiceSeqs[year].map(Number)) : [];
-        const maxSeq = seqs.length ? Math.max(...seqs) : 0;
+        const baseSeq = getBaseSequenceForYear(year);
+        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
 
         const missing = [];
-        for (let i = 1; i <= maxSeq; i++) {
+        for (let i = baseSeq; i <= maxSeq; i++) {
             if (!seqs.includes(i)) missing.push(i);
         }
 
@@ -789,7 +804,7 @@
         if (missing.length > 0) {
             const vals = [];
             missing.forEach(n => vals.push(`FAT${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = maxSeq + 1;
+            const newSeq = Math.max(maxSeq + 1, baseSeq);
             const newVal = `FAT${year}-${String(newSeq).padStart(6, '0')}`;
             vals.push(newVal);
 
@@ -822,7 +837,7 @@
             predictedInput.disabled = true;
             selectEl.disabled = false;
         } else {
-            const seq = maxSeq + 1;
+            const seq = Math.max(maxSeq + 1, baseSeq);
             const predicted = `FAT${year}-${String(seq).padStart(6, '0')}`;
 
             if (currentInvoiceNumber && currentInvoiceNumber.startsWith(`FAT${year}-`)) {

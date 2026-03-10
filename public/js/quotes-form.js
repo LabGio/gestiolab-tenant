@@ -7,10 +7,24 @@
     const productVatRates = DATA.productVatRates || {};
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const quoteSeqs = DATA.quoteSeqs || {};
+    const quoteNumbering = DATA.quoteNumbering || {};
 
     // Allow reusing this form script for other document types.
     // Defaults to quotes (QUOyyyy-xxxxxx).
     const NUMBER_PREFIX = (DATA.numberPrefix || 'QUO').toString();
+
+    function getBaseSequenceForYear(year) {
+        const y = Number(year);
+        const startYear = Number(quoteNumbering.start_year);
+        const configuredStart = Number(quoteNumbering.quote_start);
+        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
+
+        if (Number.isFinite(startYear) && startYear === y) {
+            return hasValidStart ? Math.floor(configuredStart) : 1;
+        }
+
+        return 1;
+    }
 
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
     // and moving focus there (instead of allowing duplicates).
@@ -190,10 +204,11 @@
 
     function renderPredictedForYear(year) {
         const seqs = (quoteSeqs[year] || []).map(Number);
-        const maxSeq = seqs.length ? Math.max(...seqs) : 0;
+        const baseSeq = getBaseSequenceForYear(year);
+        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
 
         const missing = [];
-        for (let i = 1; i <= maxSeq; i++) {
+        for (let i = baseSeq; i <= maxSeq; i++) {
             if (!seqs.includes(i)) missing.push(i);
         }
 
@@ -207,7 +222,7 @@
         if (missing.length > 0) {
             const vals = [];
             missing.forEach(n => vals.push(`${NUMBER_PREFIX}${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = maxSeq + 1;
+            const newSeq = Math.max(maxSeq + 1, baseSeq);
             const newVal = `${NUMBER_PREFIX}${year}-${String(newSeq).padStart(6, '0')}`;
             vals.push(newVal);
 
@@ -240,7 +255,7 @@
             predictedInput.disabled = true;
             selectEl.disabled = false;
         } else {
-            const seq = maxSeq + 1;
+            const seq = Math.max(maxSeq + 1, baseSeq);
             const predicted = `${NUMBER_PREFIX}${year}-${String(seq).padStart(6, '0')}`;
             if (currentQuoteNumber && currentQuoteNumber.startsWith(`${NUMBER_PREFIX}${year}-`)) {
                 selectEl.innerHTML = '';

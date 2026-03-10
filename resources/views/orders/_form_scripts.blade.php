@@ -15,6 +15,7 @@
         productVatRates: @json($products->pluck('vat_rate', 'name')),
         productCatalog: @json($productCatalog ?? []),
         orderSeqs: @json($orderSeqs ?? []),
+        orderNumbering: @json($orderNumberingConfig ?? null),
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         productModalId: "orderProductModal",

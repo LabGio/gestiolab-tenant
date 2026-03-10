@@ -114,12 +114,11 @@ class OrderController extends Controller
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        $nextOrderNumber = sprintf('ORD%d-%06d', $year, $seq);
+        $nextOrderNumber = $this->nextOrderNumberForYear($year, $seqs);
+        $orderNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'order_start' => (int) config('accounting.document_numbering.order_start', 1),
+        ];
 
         // prepare order sequences per year for client-side preview
         $orders = Order::whereNotNull('order_number')->get(['order_number', 'order_date']);
@@ -131,7 +130,7 @@ class OrderController extends Controller
             $orderSeqs[$y][] = $s;
         }
 
-        return view('orders.create', compact('customers', 'products', 'productCatalog', 'nextOrderNumber', 'orderSeqs'));
+        return view('orders.create', compact('customers', 'products', 'productCatalog', 'nextOrderNumber', 'orderSeqs', 'orderNumberingConfig'));
     }
 
     /**
@@ -292,13 +291,12 @@ class OrderController extends Controller
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
         $year = $orderYear;
-        $nextOrderNumber = sprintf('ORD%d-%06d', $year, $seq);
+        $nextOrderNumber = $this->nextOrderNumberForYear($year, $seqs);
+        $orderNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'order_start' => (int) config('accounting.document_numbering.order_start', 1),
+        ];
 
         // prepare order sequences per year for client-side preview (excluding this order handled above)
         $orders = Order::whereNotNull('order_number')->get(['order_number', 'order_date']);
@@ -312,7 +310,7 @@ class OrderController extends Controller
             }
         }
 
-        return view('orders.edit', compact('order', 'customers', 'products', 'productCatalog', 'nextOrderNumber', 'orderSeqs'));
+        return view('orders.edit', compact('order', 'customers', 'products', 'productCatalog', 'nextOrderNumber', 'orderSeqs', 'orderNumberingConfig'));
     }
 
     /**
@@ -401,5 +399,28 @@ class OrderController extends Controller
 
         $filename = 'ordine_' . ($order->order_number ?: $order->id) . '.pdf';
         return $pdf->stream($filename);
+    }
+
+    private function orderBaseSequenceForYear(int $year): int
+    {
+        $startYear = config('accounting.document_numbering.start_year');
+        $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
+
+        if (!$isConfiguredYear) {
+            return 1;
+        }
+
+        return max(1, (int) config('accounting.document_numbering.order_start', 1));
+    }
+
+    private function nextOrderNumberForYear(int $year, array $seqs): string
+    {
+        $seq = $this->orderBaseSequenceForYear($year);
+
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        return sprintf('ORD%d-%06d', $year, $seq);
     }
 }

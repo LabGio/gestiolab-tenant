@@ -1,5 +1,6 @@
 (function() {
     const DATA = window.DDT_DATA || {};
+    const ddtNumbering = DATA.ddtNumbering || {};
 
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
@@ -891,13 +892,27 @@
         updateDdtTotal();
     };
 
+    function getBaseSequenceForYear(year) {
+        const y = Number(year);
+        const startYear = Number(ddtNumbering.start_year);
+        const configuredStart = Number(ddtNumbering.ddt_start);
+        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
+
+        if (Number.isFinite(startYear) && startYear === y) {
+            return hasValidStart ? Math.floor(configuredStart) : 1;
+        }
+
+        return 1;
+    }
+
     // handle predicted DDT number
     function renderPredictedForYear(year) {
         const seqs = (DATA.ddtSeqs && DATA.ddtSeqs[year]) ? (DATA.ddtSeqs[year].map(Number)) : [];
-        const maxSeq = seqs.length ? Math.max(...seqs) : 0;
+        const baseSeq = getBaseSequenceForYear(year);
+        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
 
         const missing = [];
-        for (let i = 1; i <= maxSeq; i++) {
+        for (let i = baseSeq; i <= maxSeq; i++) {
             if (!seqs.includes(i)) missing.push(i);
         }
 
@@ -911,7 +926,7 @@
         if (missing.length > 0) {
             const vals = [];
             missing.forEach(n => vals.push(`DDT${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = maxSeq + 1;
+            const newSeq = Math.max(maxSeq + 1, baseSeq);
             const newVal = `DDT${year}-${String(newSeq).padStart(6, '0')}`;
             vals.push(newVal);
 
@@ -944,7 +959,7 @@
             predictedInput.disabled = true;
             selectEl.disabled = false;
         } else {
-            const seq = maxSeq + 1;
+            const seq = Math.max(maxSeq + 1, baseSeq);
             const predicted = `DDT${year}-${String(seq).padStart(6, '0')}`;
 
             if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`)) {

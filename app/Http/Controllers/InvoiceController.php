@@ -140,12 +140,11 @@ class InvoiceController extends Controller
 				return $pos !== false ? (int) substr($num, $pos + 1) : 0;
 			})->toArray();
 
-		$seq = 1;
-		while (in_array($seq, $seqs, true)) {
-			$seq++;
-		}
-
-		$nextInvoiceNumber = sprintf('FAT%d-%06d', $year, $seq);
+		$nextInvoiceNumber = $this->nextInvoiceNumberForYear($year, $seqs);
+		$invoiceNumberingConfig = [
+			'start_year' => config('accounting.document_numbering.start_year'),
+			'invoice_start' => (int) config('accounting.document_numbering.invoice_start', 1),
+		];
 
 		$invoices = Invoice::whereNotNull('invoice_number')->get(['invoice_number', 'invoice_date']);
 		$invoiceSeqs = [];
@@ -156,7 +155,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create', compact('customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices'));
+		return view('invoices.create', compact('customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function create2()
@@ -187,12 +186,11 @@ class InvoiceController extends Controller
 				return $pos !== false ? (int) substr($num, $pos + 1) : 0;
 			})->toArray();
 
-		$seq = 1;
-		while (in_array($seq, $seqs, true)) {
-			$seq++;
-		}
-
-		$nextInvoiceNumber = sprintf('FAT%d-%06d', $year, $seq);
+		$nextInvoiceNumber = $this->nextInvoiceNumberForYear($year, $seqs);
+		$invoiceNumberingConfig = [
+			'start_year' => config('accounting.document_numbering.start_year'),
+			'invoice_start' => (int) config('accounting.document_numbering.invoice_start', 1),
+		];
 
 		$invoices = Invoice::whereNotNull('invoice_number')->get(['invoice_number', 'invoice_date']);
 		$invoiceSeqs = [];
@@ -203,7 +201,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create2', compact('customers', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs'));
+		return view('invoices.create2', compact('customers', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
 	}
 
 	public function customerShippingAddresses(Request $request)
@@ -541,13 +539,12 @@ class InvoiceController extends Controller
 				return $pos !== false ? (int) substr($num, $pos + 1) : 0;
 			})->toArray();
 
-		$seq = 1;
-		while (in_array($seq, $seqs, true)) {
-			$seq++;
-		}
-
 		$year = $invoiceYear;
-		$nextInvoiceNumber = sprintf('FAT%d-%06d', $year, $seq);
+		$nextInvoiceNumber = $this->nextInvoiceNumberForYear($year, $seqs);
+		$invoiceNumberingConfig = [
+			'start_year' => config('accounting.document_numbering.start_year'),
+			'invoice_start' => (int) config('accounting.document_numbering.invoice_start', 1),
+		];
 
 		$invoices = Invoice::whereNotNull('invoice_number')->get(['invoice_number', 'invoice_date']);
 		$invoiceSeqs = [];
@@ -560,7 +557,7 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return view('invoices.edit', compact('invoice', 'customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices'));
+		return view('invoices.edit', compact('invoice', 'customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function update(InvoiceRequest $request, string $id)
@@ -835,6 +832,29 @@ class InvoiceController extends Controller
 		}
 
 		return $errors;
+	}
+
+	private function invoiceBaseSequenceForYear(int $year): int
+	{
+		$startYear = config('accounting.document_numbering.start_year');
+		$isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
+
+		if (!$isConfiguredYear) {
+			return 1;
+		}
+
+		return max(1, (int) config('accounting.document_numbering.invoice_start', 1));
+	}
+
+	private function nextInvoiceNumberForYear(int $year, array $seqs): string
+	{
+		$seq = $this->invoiceBaseSequenceForYear($year);
+
+		while (in_array($seq, $seqs, true)) {
+			$seq++;
+		}
+
+		return sprintf('FAT%d-%06d', $year, $seq);
 	}
 
 	private function resolveAdvancePlaceholderProduct(): Product

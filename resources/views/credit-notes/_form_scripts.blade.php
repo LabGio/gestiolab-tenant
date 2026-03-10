@@ -21,7 +21,8 @@
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         defaultDate: "{{ old('quote_date', $defaultDate ?? (isset($creditNote) ? $creditNote->credit_note_date : now()->toDateString())) }}",
-        currentQuoteNumber: "{{ old('quote_number', $currentQuoteNumber ?? ($creditNote->credit_note_number ?? '')) }}"
+        currentQuoteNumber: "{{ old('quote_number', $currentQuoteNumber ?? ($creditNote->credit_note_number ?? '')) }}",
+        quoteNumbering: @json($creditNoteNumberingConfig ?? null)
     };
 </script>
 

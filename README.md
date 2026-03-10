@@ -77,6 +77,30 @@ php artisan tinker
 - **[FATTURAPA_GUIDE.md](FATTURAPA_GUIDE.md)** - Guida unica (setup + comandi + troubleshooting)
 - **[COMPANY_SETTINGS_README.md](COMPANY_SETTINGS_README.md)** - Configurazione dati aziendali
 
+## 🔢 Numerazione documenti da .env
+
+Puoi configurare il numero iniziale dei documenti per un anno specifico:
+
+```dotenv
+DOCNUM_START_YEAR=2026
+DOCNUM_INVOICE_START=50
+DOCNUM_CREDIT_NOTE_START=1
+DOCNUM_DDT_START=1
+DOCNUM_QUOTE_START=1
+DOCNUM_ORDER_START=1
+```
+
+Regole applicate:
+- `DOCNUM_*_START` vale solo per l'anno indicato in `DOCNUM_START_YEAR`
+- negli anni diversi da `DOCNUM_START_YEAR` la numerazione parte da `1`
+- il sistema usa sempre il primo numero libero disponibile a partire dal valore base
+
+Dopo ogni modifica del `.env`, se la config è in cache, eseguire:
+
+```bash
+php artisan config:clear
+```
+
 ## 🏗️ Architettura Tecnica
 
 ### Servizi Implementati

@@ -104,12 +104,11 @@ class CreditNoteController extends Controller
                 return $pos !== false ? (int) substr((string) $num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        $nextCreditNoteNumber = sprintf('NC%d-%06d', $year, $seq);
+        $nextCreditNoteNumber = $this->nextCreditNoteNumberForYear($year, $seqs);
+        $creditNoteNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'quote_start' => (int) config('accounting.document_numbering.credit_note_start', 1),
+        ];
 
         $docs = CreditNote::whereNotNull('credit_note_number')->get(['credit_note_number', 'credit_note_date']);
         $creditNoteSeqs = [];
@@ -128,7 +127,8 @@ class CreditNoteController extends Controller
             'productCatalog',
             'nextCreditNoteNumber',
             'creditNoteSeqs',
-            'initialItemIndex'
+            'initialItemIndex',
+            'creditNoteNumberingConfig'
         ));
     }
 
@@ -162,12 +162,11 @@ class CreditNoteController extends Controller
                 return $pos !== false ? (int) substr((string) $num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        $nextCreditNoteNumber = sprintf('NC%d-%06d', $year, $seq);
+        $nextCreditNoteNumber = $this->nextCreditNoteNumberForYear($year, $seqs);
+        $creditNoteNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'quote_start' => (int) config('accounting.document_numbering.credit_note_start', 1),
+        ];
 
         $docs = CreditNote::whereNotNull('credit_note_number')->get(['credit_note_number', 'credit_note_date']);
         $creditNoteSeqs = [];
@@ -203,7 +202,8 @@ class CreditNoteController extends Controller
             'prefillTotal',
             'prefillTotalWithVat',
             'defaultDate',
-            'prefillNotes'
+            'prefillNotes',
+            'creditNoteNumberingConfig'
         ));
     }
 
@@ -400,12 +400,11 @@ class CreditNoteController extends Controller
                 return $pos !== false ? (int) substr((string) $num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        $nextCreditNoteNumber = sprintf('NC%d-%06d', $docYear, $seq);
+        $nextCreditNoteNumber = $this->nextCreditNoteNumberForYear($docYear, $seqs);
+        $creditNoteNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'quote_start' => (int) config('accounting.document_numbering.credit_note_start', 1),
+        ];
 
         $docs = CreditNote::whereNotNull('credit_note_number')->get(['credit_note_number', 'credit_note_date']);
         $creditNoteSeqs = [];
@@ -424,7 +423,8 @@ class CreditNoteController extends Controller
             'products',
             'productCatalog',
             'nextCreditNoteNumber',
-            'creditNoteSeqs'
+            'creditNoteSeqs',
+            'creditNoteNumberingConfig'
         ));
     }
 
@@ -508,5 +508,28 @@ class CreditNoteController extends Controller
 
         $filename = 'credit_note_' . ($creditNote->credit_note_number ?: $creditNote->id) . '.pdf';
         return $pdf->stream($filename);
+    }
+
+    private function creditNoteBaseSequenceForYear(int $year): int
+    {
+        $startYear = config('accounting.document_numbering.start_year');
+        $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
+
+        if (!$isConfiguredYear) {
+            return 1;
+        }
+
+        return max(1, (int) config('accounting.document_numbering.credit_note_start', 1));
+    }
+
+    private function nextCreditNoteNumberForYear(int $year, array $seqs): string
+    {
+        $seq = $this->creditNoteBaseSequenceForYear($year);
+
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        return sprintf('NC%d-%06d', $year, $seq);
     }
 }

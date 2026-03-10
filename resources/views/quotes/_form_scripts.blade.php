@@ -19,7 +19,8 @@
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         defaultDate: "{{ old('quote_date', isset($quote) ? $quote->quote_date : now()->toDateString()) }}",
-        currentQuoteNumber: "{{ old('quote_number', $quote->quote_number ?? '') }}"
+        currentQuoteNumber: "{{ old('quote_number', $quote->quote_number ?? '') }}",
+        quoteNumbering: @json($quoteNumberingConfig ?? null)
     };
 </script>
 

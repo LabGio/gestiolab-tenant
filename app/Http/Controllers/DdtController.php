@@ -111,12 +111,11 @@ class DdtController extends Controller
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        $nextDdtNumber = sprintf('DDT%d-%06d', $year, $seq);
+        $nextDdtNumber = $this->nextDdtNumberForYear($year, $seqs);
+        $ddtNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'ddt_start' => (int) config('accounting.document_numbering.ddt_start', 1),
+        ];
 
         $ddts = Ddt::whereNotNull('ddt_number')->get(['ddt_number', 'ddt_date']);
         $ddtSeqs = [];
@@ -148,7 +147,7 @@ class DdtController extends Controller
 
         $processingTypes = ProcessingType::query()->where('is_active', true)->orderBy('name')->get();
 
-        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes'));
+        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig'));
     }
 
     public function customerShippingAddresses(Request $request)
@@ -407,13 +406,12 @@ class DdtController extends Controller
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
-        $seq = 1;
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
         $year = $ddtYear;
-        $nextDdtNumber = sprintf('DDT%d-%06d', $year, $seq);
+        $nextDdtNumber = $this->nextDdtNumberForYear($year, $seqs);
+        $ddtNumberingConfig = [
+            'start_year' => config('accounting.document_numbering.start_year'),
+            'ddt_start' => (int) config('accounting.document_numbering.ddt_start', 1),
+        ];
 
         $ddts = Ddt::whereNotNull('ddt_number')->get(['ddt_number', 'ddt_date']);
         $ddtSeqs = [];
@@ -426,7 +424,7 @@ class DdtController extends Controller
             }
         }
 
-        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes'));
+        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig'));
     }
 
     public function update(Request $request, string $id)
@@ -555,5 +553,28 @@ class DdtController extends Controller
 
         $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';
         return $pdf->stream($filename);
+    }
+
+    private function ddtBaseSequenceForYear(int $year): int
+    {
+        $startYear = config('accounting.document_numbering.start_year');
+        $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
+
+        if (!$isConfiguredYear) {
+            return 1;
+        }
+
+        return max(1, (int) config('accounting.document_numbering.ddt_start', 1));
+    }
+
+    private function nextDdtNumberForYear(int $year, array $seqs): string
+    {
+        $seq = $this->ddtBaseSequenceForYear($year);
+
+        while (in_array($seq, $seqs, true)) {
+            $seq++;
+        }
+
+        return sprintf('DDT%d-%06d', $year, $seq);
     }
 }

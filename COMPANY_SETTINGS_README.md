@@ -224,6 +224,30 @@ $this->companyService->clearCache();
 5. Il regime fiscale segue i codici standard (RF01, RF02, RF19, etc.)
 6. I dati sono ottimizzati sia per PDF che per XML FatturaPA
 
+## Numerazione Documenti Annuale (.env)
+
+La numerazione iniziale dei documenti è configurabile tramite variabili ambiente:
+
+```dotenv
+DOCNUM_START_YEAR=2026
+DOCNUM_INVOICE_START=50
+DOCNUM_CREDIT_NOTE_START=1
+DOCNUM_DDT_START=1
+DOCNUM_QUOTE_START=1
+DOCNUM_ORDER_START=1
+```
+
+Comportamento:
+- il valore `DOCNUM_*_START` si applica solo se l'anno del documento coincide con `DOCNUM_START_YEAR`
+- per anni diversi, la base torna automaticamente a `1`
+- il sistema assegna sempre il primo progressivo libero disponibile
+
+Se la configurazione è in cache, dopo la modifica eseguire:
+
+```bash
+php artisan config:clear
+```
+
 ## Regimi Fiscali Standard
 
 - **RF01**: Regime ordinario

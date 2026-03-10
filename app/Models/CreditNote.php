@@ -84,7 +84,13 @@ class CreditNote extends Model
                         return $pos !== false ? (int) substr((string) $num, $pos + 1) : 0;
                     })->toArray();
 
-                $seq = 1;
+                $startYear = config('accounting.document_numbering.start_year');
+                $isConfiguredYear = is_numeric($startYear) && (int) $startYear === (int) $year;
+                $baseSeq = $isConfiguredYear
+                    ? (int) config('accounting.document_numbering.credit_note_start', 1)
+                    : 1;
+
+                $seq = max(1, $baseSeq);
                 while (in_array($seq, $seqs, true)) {
                     $seq++;
                 }

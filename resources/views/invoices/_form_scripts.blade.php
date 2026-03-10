@@ -14,6 +14,7 @@
         invoiceSeqs: @json($invoiceSeqs ?? []),
         currentInvoiceNumber: "{{ old('invoice_number', isset($invoice) ? $invoice->invoice_number : '') }}",
         nextInvoiceNumber: "{{ $nextInvoiceNumber ?? '' }}",
+        invoiceNumbering: @json($invoiceNumberingConfig ?? null),
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         productModalId: "invoiceProductModal",

@@ -4,6 +4,7 @@
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const orderSeqs = DATA.orderSeqs || {};
+    const orderNumbering = DATA.orderNumbering || {};
 
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
     // and moving focus there (instead of allowing duplicates).
@@ -192,12 +193,26 @@
         });
     }
 
+    function getBaseSequenceForYear(year) {
+        const y = Number(year);
+        const startYear = Number(orderNumbering.start_year);
+        const configuredStart = Number(orderNumbering.order_start);
+        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
+
+        if (Number.isFinite(startYear) && startYear === y) {
+            return hasValidStart ? Math.floor(configuredStart) : 1;
+        }
+
+        return 1;
+    }
+
     function renderPredictedForYear(year) {
         const seqs = (orderSeqs[year] || []).map(Number);
-        const maxSeq = seqs.length ? Math.max(...seqs) : 0;
+        const baseSeq = getBaseSequenceForYear(year);
+        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
 
         const missing = [];
-        for (let i = 1; i <= maxSeq; i++) {
+        for (let i = baseSeq; i <= maxSeq; i++) {
             if (!seqs.includes(i)) missing.push(i);
         }
 
@@ -212,7 +227,7 @@
             // build values array (missing + new) and include currentOrderNumber if applicable
             const vals = [];
             missing.forEach(n => vals.push(`ORD${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = maxSeq + 1;
+            const newSeq = Math.max(maxSeq + 1, baseSeq);
             const newVal = `ORD${year}-${String(newSeq).padStart(6, '0')}`;
             vals.push(newVal);
 
@@ -247,7 +262,7 @@
             predictedInput.disabled = true;
             selectEl.disabled = false;
         } else {
-            const seq = maxSeq + 1;
+            const seq = Math.max(maxSeq + 1, baseSeq);
             const predicted = `ORD${year}-${String(seq).padStart(6, '0')}`;
             // If editing and the current order number matches this year, show it in the select
             if (currentOrderNumber && currentOrderNumber.startsWith(`ORD${year}-`)) {

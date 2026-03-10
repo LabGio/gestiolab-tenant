@@ -246,7 +246,13 @@ class Invoice extends Model
                         return $pos !== false ? (int) substr($num, $pos + 1) : 0;
                     })->toArray();
 
-                $seq = 1;
+                $startYear = config('accounting.document_numbering.start_year');
+                $isConfiguredYear = is_numeric($startYear) && (int) $startYear === (int) $year;
+                $baseSeq = $isConfiguredYear
+                    ? (int) config('accounting.document_numbering.invoice_start', 1)
+                    : 1;
+
+                $seq = max(1, $baseSeq);
                 while (in_array($seq, $seqs, true)) {
                     $seq++;
                 }
