@@ -103,7 +103,9 @@
         </tbody>
     </table>
 
-    <a href="{{ route('ddts.edit', $ddt) }}" class="btn btn-warning mt-3">Modifica DDT</a>
+    @if(empty($ddt->invoice_id))
+        <a href="{{ route('ddts.edit', $ddt) }}" class="btn btn-warning mt-3">Modifica DDT</a>
+    @endif
     <a href="{{ route('ddts.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
     <a href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3">Stampa PDF</a>
 

@@ -128,9 +128,15 @@
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item action-item action-edit" href="{{ route('ddts.edit', $ddt) }}">
-                                    <i class="bi bi-pencil"></i> Modifica
-                                </a>
+                                @if(!$invoiced)
+                                    <a class="dropdown-item action-item action-edit" href="{{ route('ddts.edit', $ddt) }}">
+                                        <i class="bi bi-pencil"></i> Modifica
+                                    </a>
+                                @else
+                                    <span class="dropdown-item text-muted">
+                                        <i class="bi bi-lock"></i> Modifica bloccata (fatturato)
+                                    </span>
+                                @endif
                             </li>
                             <li>
                                 <a class="dropdown-item action-item action-pdf" href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener">
@@ -139,13 +145,19 @@
                             </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <form action="{{ route('ddts.destroy', $ddt) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo DDT?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="dropdown-item action-item action-delete">
-                                        <i class="bi bi-trash"></i> Elimina
-                                    </button>
-                                </form>
+                                @if(!$invoiced)
+                                    <form action="{{ route('ddts.destroy', $ddt) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo DDT?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="dropdown-item action-item action-delete">
+                                            <i class="bi bi-trash"></i> Elimina
+                                        </button>
+                                    </form>
+                                @else
+                                    <span class="dropdown-item text-muted">
+                                        <i class="bi bi-lock"></i> Eliminazione bloccata (fatturato)
+                                    </span>
+                                @endif
                             </li>
                         </ul>
                     </div>

@@ -361,6 +361,9 @@ class DdtController extends Controller
     public function edit(string $id)
     {
 		$ddt = Ddt::with('customer', 'principalCustomer', 'inboundDdt', 'items.product', 'items.processingTypeModel')->findOrFail($id);
+        if (!empty($ddt->invoice_id)) {
+            abort(403, 'DDT già fatturato: modifica non consentita.');
+        }
         $customers = Customer::all();
         $products = Product::with(['serials:id,product_id,serial_number'])->get();
         $principalCustomers = Customer::query()
@@ -429,6 +432,11 @@ class DdtController extends Controller
 
     public function update(Request $request, string $id)
     {
+        $ddt = Ddt::findOrFail($id);
+        if (!empty($ddt->invoice_id)) {
+            abort(403, 'DDT già fatturato: modifica non consentita.');
+        }
+
         $request->validate([
             'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
@@ -470,7 +478,6 @@ class DdtController extends Controller
             }
         }
 
-        $ddt = Ddt::findOrFail($id);
         $thirdPartyEnabled = (bool) config('features.third_party');
         $ddtType = $request->input('ddt_type', 'normal');
 
@@ -536,6 +543,9 @@ class DdtController extends Controller
     public function destroy(string $id)
     {
         $ddt = Ddt::findOrFail($id);
+        if (!empty($ddt->invoice_id)) {
+            abort(403, 'DDT già fatturato: eliminazione non consentita.');
+        }
         $ddt->delete();
 
         return redirect()->route('ddts.index')->with('success', 'DDT eliminato con successo.');
