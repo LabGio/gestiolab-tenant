@@ -105,6 +105,85 @@
         </div>
         @endif
 
+        <div class="row g-3 mt-1">
+            <div class="col-md-2">
+                <label for="packages_count">N. colli</label>
+                <input type="number" min="0" id="packages_count" name="packages_count" class="form-control" value="{{ old('packages_count', $ddt->packages_count) }}">
+            </div>
+            <div class="col-md-3">
+                <label for="goods_appearance">Aspetto beni</label>
+                <select id="goods_appearance" name="goods_appearance" class="form-control">
+                    <option value="">-- Seleziona aspetto beni --</option>
+                    @foreach(($goodsAppearanceOptions ?? collect()) as $option)
+                        <option value="{{ $option }}" {{ old('goods_appearance', $ddt->goods_appearance) === $option ? 'selected' : '' }}>{{ $option }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="transportation_method">Mezzo di trasporto</label>
+                <select id="transportation_method" name="transportation_method" class="form-control">
+                    <option value="">-- Seleziona mezzo --</option>
+                    @foreach(($transportationMethodOptions ?? collect()) as $option)
+                        <option value="{{ $option }}" {{ old('transportation_method', $ddt->transportation_method) === $option ? 'selected' : '' }}>{{ $option }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="freight_type">Porto</label>
+                <select id="freight_type" name="freight_type" class="form-control">
+                    <option value="">-- Seleziona porto --</option>
+                    @foreach(($freightTypeOptions ?? collect()) as $option)
+                        <option value="{{ $option }}" {{ old('freight_type', $ddt->freight_type) === $option ? 'selected' : '' }}>{{ $option }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="reason">Causale</label>
+                <select id="reason" name="reason" class="form-control">
+                    <option value="">-- Seleziona causale --</option>
+                    @foreach(($reasonOptions ?? collect()) as $option)
+                        <option value="{{ $option }}" {{ old('reason', $ddt->reason) === $option ? 'selected' : '' }}>{{ $option }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="driver_signature">Firma Conducente</label>
+                <input type="text" id="driver_signature" name="driver_signature" class="form-control mb-2" value="{{ old('driver_signature', $ddt->driver_signature) }}" placeholder="Nome firmatario conducente">
+                <div class="border rounded bg-white ddt-signature-pad" data-signature-role="driver" style="touch-action:none;">
+                    <canvas id="driver_signature_canvas" style="width:100%; height:160px; display:block;"></canvas>
+                </div>
+                <input type="hidden" name="driver_signature_data" id="driver_signature_data" value="{{ old('driver_signature_data') }}">
+                <input type="hidden" name="driver_signature_clear" id="driver_signature_clear" value="0">
+                <div class="d-flex gap-2 mt-2 align-items-center">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="driver_signature_clear_btn">Pulisci firma</button>
+                    @if(!empty($ddt->driver_signature_path))
+                        <img src="{{ asset('storage/' . ltrim($ddt->driver_signature_path, '/')) }}" alt="Firma conducente" id="driver_signature_preview" style="max-height:48px; border:1px solid #ddd; background:#fff;">
+                    @else
+                        <img src="" alt="Firma conducente" id="driver_signature_preview" style="max-height:48px; border:1px solid #ddd; background:#fff; display:none;">
+                    @endif
+                </div>
+                <div class="form-text">Firma con dito o pennino.</div>
+            </div>
+            <div class="col-md-6">
+                <label for="recipient_signature">Firma destinatario</label>
+                <input type="text" id="recipient_signature" name="recipient_signature" class="form-control mb-2" value="{{ old('recipient_signature', $ddt->recipient_signature) }}" placeholder="Nome firmatario destinatario">
+                <div class="border rounded bg-white ddt-signature-pad" data-signature-role="recipient" style="touch-action:none;">
+                    <canvas id="recipient_signature_canvas" style="width:100%; height:160px; display:block;"></canvas>
+                </div>
+                <input type="hidden" name="recipient_signature_data" id="recipient_signature_data" value="{{ old('recipient_signature_data') }}">
+                <input type="hidden" name="recipient_signature_clear" id="recipient_signature_clear" value="0">
+                <div class="d-flex gap-2 mt-2 align-items-center">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="recipient_signature_clear_btn">Pulisci firma</button>
+                    @if(!empty($ddt->recipient_signature_path))
+                        <img src="{{ asset('storage/' . ltrim($ddt->recipient_signature_path, '/')) }}" alt="Firma destinatario" id="recipient_signature_preview" style="max-height:48px; border:1px solid #ddd; background:#fff;">
+                    @else
+                        <img src="" alt="Firma destinatario" id="recipient_signature_preview" style="max-height:48px; border:1px solid #ddd; background:#fff; display:none;">
+                    @endif
+                </div>
+                <div class="form-text">Firma con dito o pennino.</div>
+            </div>
+        </div>
+
         <div class="form-group">
             <div>
                 <div class="d-flex justify-content-end align-items-baseline gap-3 flex-wrap" aria-live="polite">

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>DDT PDF</title>
     <style>
-        @page { margin: 135px 25px 55px 25px; }
+        @page { margin: 135px 25px 180px 25px; }
 
         body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; font-size: 12px; color: #333; }
         .header { text-align: left; margin-bottom: 8px; }
@@ -43,6 +43,8 @@
 
         .page-header { position: fixed; top: -115px; left: 0; right: 0; }
         .page-footer { position: fixed; bottom: -90px; left: 0; right: 0; }
+        .signatures-footer { position: fixed; left: 0; right: 0; bottom: -150px; }
+        .signatures-footer .muted { margin-top: 4px; text-align: right; }
     </style>
 </head>
 <body>
@@ -219,6 +221,23 @@
         </tbody>
     </table>
 
+    <table class="box" style="width:100%; margin-top: 8px;">
+        <tr>
+            <th style="width: 16%;">N. colli</th>
+            <th style="width: 22%;">Aspetto beni</th>
+            <th style="width: 22%;">Mezzo di trasporto</th>
+            <th style="width: 14%;">Porto</th>
+            <th style="width: 26%;">Causale</th>
+        </tr>
+        <tr>
+            <td>{{ $ddt->packages_count ?? '-' }}</td>
+            <td>{{ $ddt->goods_appearance ?: '-' }}</td>
+            <td>{{ $ddt->transportation_method ?: '-' }}</td>
+            <td>{{ $ddt->freight_type ?: '-' }}</td>
+            <td>{{ $ddt->reason ?: '-' }}</td>
+        </tr>
+    </table>
+
     <div>
         <strong>Note:</strong>
         <div style="margin-top:6px;">{{ $ddt->notes ?? '-' }}</div>
@@ -230,24 +249,70 @@
         if ($woSig && !empty($woSig->signature_path)) {
             $sigSrc = public_path('storage/' . ltrim((string) $woSig->signature_path, '/'));
         }
+
+        $driverSigSrc = null;
+        if (!empty($ddt->driver_signature_path)) {
+            $driverSigSrc = public_path('storage/' . ltrim((string) $ddt->driver_signature_path, '/'));
+        }
+
+        $recipientSigSrc = null;
+        if (!empty($ddt->recipient_signature_path)) {
+            $recipientSigSrc = public_path('storage/' . ltrim((string) $ddt->recipient_signature_path, '/'));
+        }
     @endphp
-    @if($woSig && $sigSrc && file_exists($sigSrc))
-        <div style="margin-top:16px;">
-            <table class="box" style="width:100%;">
-                <tr>
-                    <th>Firma cliente</th>
-                </tr>
-                <tr>
-                    <td>
-                        <div><strong>Firmato da:</strong> {{ $woSig->signed_by_name }} — <strong>Data:</strong> {{ $woSig->signed_at ? \Carbon\Carbon::parse($woSig->signed_at)->format('d/m/Y H:i') : '' }}</div>
-                        <div style="margin-top:8px;">
-                            <img src="{{ $sigSrc }}" alt="Firma" style="max-width: 320px; max-height: 140px;">
-                        </div>
-                    </td>
-                </tr>
-            </table>
-        </div>
-    @endif
+    <div class="signatures-footer">
+        <table class="boxes">
+            <tr>
+                <td style="width: 50%; padding-right: 6px;">
+                    <table class="box" style="margin:0;">
+                        <tr>
+                            <th>Firma corriere / conducente</th>
+                        </tr>
+                        <tr>
+                            <td style="height: 95px;">
+                                <div><strong>Nominativo:</strong> {{ $ddt->driver_signature ?: '-' }}</div>
+                                @if($driverSigSrc && file_exists($driverSigSrc))
+                                    <div style="margin-top:8px;">
+                                        <img src="{{ $driverSigSrc }}" alt="Firma conducente" style="max-width: 220px; max-height: 60px;">
+                                    </div>
+                                @else
+                                    <div style="margin-top: 44px; border-top: 1px solid #bbb;"></div>
+                                @endif
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td style="width: 50%; padding-left: 6px;">
+                    <table class="box" style="margin:0;">
+                        <tr>
+                            <th>Firma cliente / destinatario</th>
+                        </tr>
+                        <tr>
+                            <td style="height: 95px;">
+                                <div><strong>Nominativo:</strong> {{ $ddt->recipient_signature ?: ($woSig->signed_by_name ?? '-') }}</div>
+                                @if($recipientSigSrc && file_exists($recipientSigSrc))
+                                    <div style="margin-top:8px;">
+                                        <img src="{{ $recipientSigSrc }}" alt="Firma destinatario" style="max-width: 220px; max-height: 60px;">
+                                    </div>
+                                @elseif($woSig && $sigSrc && file_exists($sigSrc))
+                                    <div style="margin-top:8px;">
+                                        <img src="{{ $sigSrc }}" alt="Firma destinatario" style="max-width: 220px; max-height: 60px;">
+                                    </div>
+                                @else
+                                    <div style="margin-top: 44px; border-top: 1px solid #bbb;"></div>
+                                @endif
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+        @if($woSig && $woSig->signed_at)
+            <div class="muted">
+                Firma cliente registrata il {{ \Carbon\Carbon::parse($woSig->signed_at)->format('d/m/Y H:i') }}
+            </div>
+        @endif
+    </div>
 
   <script type="text/php">
     if (isset($pdf)) {

@@ -21,6 +21,15 @@ class Ddt extends Model
         'ddt_date',
         'total',
         'status',
+        'packages_count',
+        'goods_appearance',
+        'transportation_method',
+        'freight_type',
+        'reason',
+        'driver_signature',
+        'driver_signature_path',
+        'recipient_signature',
+        'recipient_signature_path',
         'ddt_type',
         'inbound_ddt_id',
         'principal_customer_id',
@@ -32,6 +41,7 @@ class Ddt extends Model
     protected $casts = [
         'ddt_date' => 'date',
         'total' => 'decimal:2',
+        'packages_count' => 'integer',
     ];
 
     public function customer(): BelongsTo

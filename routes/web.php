@@ -7,6 +7,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\DdtController;
+use App\Http\Controllers\DdtOptionController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QuoteToOrderController;
 use App\Http\Controllers\CompanySettingController;
@@ -158,6 +159,10 @@ Route::middleware('auth')->group(function () {
     // DDT (Documenti di Trasporto)
     Route::get('ddts/customer-shipping-addresses', [DdtController::class, 'customerShippingAddresses'])->name('ddts.customer_shipping_addresses');
     Route::resource('ddts', DdtController::class);
+    Route::get('ddt-options', [DdtOptionController::class, 'index'])->name('ddt-options.index');
+    Route::post('ddt-options/{type}', [DdtOptionController::class, 'store'])->name('ddt-options.store');
+    Route::put('ddt-options/{type}/{id}', [DdtOptionController::class, 'update'])->name('ddt-options.update');
+    Route::delete('ddt-options/{type}/{id}', [DdtOptionController::class, 'destroy'])->name('ddt-options.destroy');
     Route::post('ddts/from-orders', [DdtController::class, 'storeFromOrders'])->name('ddts.from_orders');
     Route::get('ddts/{ddt}/pdf', [DdtController::class, 'pdf'])->name('ddts.pdf');
     Route::post('ddts/{ddt}/send-pdf-email', [DdtController::class, 'sendPdfEmail'])->name('ddts.send_pdf_email');

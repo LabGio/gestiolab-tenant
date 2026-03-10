@@ -293,6 +293,7 @@
                         <li class="nav-item dropdown">
                             @php
                                 $opzioniActive = request()->routeIs('company.*')
+                                    || request()->routeIs('ddt-options.*')
                                     || request()->routeIs('audit.*')
                                     || request()->routeIs('users.*');
                             @endphp
@@ -308,6 +309,11 @@
                                 <li>
                                     <a class="dropdown-item {{ request()->routeIs('audit.*') ? 'active' : '' }}" href="{{ route('audit.index') }}">
                                         <i class="bi bi-journal-text me-2"></i> Audit
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('ddt-options.*') ? 'active' : '' }}" href="{{ route('ddt-options.index') }}">
+                                        <i class="bi bi-list-check me-2"></i> Opzioni DDT
                                     </a>
                                 </li>
                                 <li><hr class="dropdown-divider"></li>

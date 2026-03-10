@@ -32,6 +32,23 @@
             @endphp
             <p class="card-text"><strong>Indirizzo spedizione:</strong> {{ $shipLine ?: '-' }}</p>
             <p class="card-text"><strong>Data:</strong> {{ $ddt->ddt_date ? $ddt->ddt_date->format('d/m/Y') : '' }}</p>
+            <p class="card-text"><strong>N. colli:</strong> {{ $ddt->packages_count ?? '-' }}</p>
+            <p class="card-text"><strong>Aspetto beni:</strong> {{ $ddt->goods_appearance ?: '-' }}</p>
+            <p class="card-text"><strong>Mezzo di trasporto:</strong> {{ $ddt->transportation_method ?: '-' }}</p>
+            <p class="card-text"><strong>Porto:</strong> {{ $ddt->freight_type ?: '-' }}</p>
+            <p class="card-text"><strong>Causale:</strong> {{ $ddt->reason ?: '-' }}</p>
+            <p class="card-text"><strong>Firma Conducente:</strong> {{ $ddt->driver_signature ?: '-' }}</p>
+            @if(!empty($ddt->driver_signature_path))
+                <p class="card-text">
+                    <img src="{{ asset('storage/' . ltrim($ddt->driver_signature_path, '/')) }}" alt="Firma conducente" style="max-height:80px; border:1px solid #ddd; background:#fff;">
+                </p>
+            @endif
+            <p class="card-text"><strong>Firma destinatario:</strong> {{ $ddt->recipient_signature ?: '-' }}</p>
+            @if(!empty($ddt->recipient_signature_path))
+                <p class="card-text">
+                    <img src="{{ asset('storage/' . ltrim($ddt->recipient_signature_path, '/')) }}" alt="Firma destinatario" style="max-height:80px; border:1px solid #ddd; background:#fff;">
+                </p>
+            @endif
             <p class="card-text"><strong>Tipo DDT:</strong> {{ ($ddt->ddt_type ?? 'normal') === 'third_party_outbound' ? 'Scarico Conto Terzi' : 'Normale' }}</p>
             @if(($ddt->ddt_type ?? 'normal') === 'third_party_outbound')
                 <p class="card-text"><strong>Committente:</strong> {{ optional($ddt->principalCustomer)->company_name ?: '-' }}</p>

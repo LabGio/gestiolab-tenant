@@ -6,6 +6,10 @@ use App\Mail\DdtPdfMail;
 use App\Models\Ddt;
 use App\Models\Address;
 use App\Models\Customer;
+use App\Models\DdtFreightType;
+use App\Models\DdtGoodsAppearance;
+use App\Models\DdtReason;
+use App\Models\DdtTransportationMethod;
 use App\Models\InboundDdt;
 use App\Models\Order;
 use App\Models\ProcessingType;
@@ -17,6 +21,8 @@ use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class DdtController extends Controller
@@ -149,7 +155,32 @@ class DdtController extends Controller
 
         $processingTypes = ProcessingType::query()->where('is_active', true)->orderBy('name')->get();
 
-        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig'));
+        $goodsAppearanceOptions = DdtGoodsAppearance::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+        $transportationMethodOptions = DdtTransportationMethod::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+        $freightTypeOptions = DdtFreightType::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+        $reasonOptions = DdtReason::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+
+        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions'));
     }
 
     public function customerShippingAddresses(Request $request)
@@ -203,6 +234,15 @@ class DdtController extends Controller
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
+            'packages_count' => 'nullable|integer|min:0',
+            'goods_appearance' => 'nullable|string|max:255|exists:ddt_goods_appearances,name',
+            'transportation_method' => 'nullable|string|max:255|exists:ddt_transportation_methods,name',
+            'freight_type' => 'nullable|string|max:255|exists:ddt_freight_types,name',
+            'reason' => 'nullable|string|max:255|exists:ddt_reasons,name',
+            'driver_signature' => 'nullable|string|max:255',
+            'recipient_signature' => 'nullable|string|max:255',
+            'driver_signature_data' => 'nullable|string',
+            'recipient_signature_data' => 'nullable|string',
             'ddt_type' => 'nullable|in:normal,third_party_outbound',
             'inbound_ddt_id' => 'nullable|integer|exists:inbound_ddts,id',
             'principal_customer_id' => 'nullable|integer|exists:subjects,id',
@@ -276,6 +316,13 @@ class DdtController extends Controller
                     'status' => $request->status,
                     'notes' => $request->notes ?? null,
                     'shipping_address_id' => $shippingAddressId,
+                    'packages_count' => $request->filled('packages_count') ? (int) $request->packages_count : null,
+                    'goods_appearance' => $request->goods_appearance ?? null,
+                    'transportation_method' => $request->transportation_method ?? null,
+                    'freight_type' => $request->freight_type ?? null,
+                    'reason' => $request->reason ?? null,
+                    'driver_signature' => $request->driver_signature ?? null,
+                    'recipient_signature' => $request->recipient_signature ?? null,
                 ],
                 false
             );
@@ -284,6 +331,8 @@ class DdtController extends Controller
                 $ddt->ddt_number = $request->ddt_number;
                 $ddt->saveQuietly();
             }
+
+            $this->applySignatureImages($ddt, $request, false);
 
             return redirect()->route('ddts.index')->with('success', 'DDT scarico conto terzi creato con successo.');
         }
@@ -294,6 +343,13 @@ class DdtController extends Controller
             'ddt_date' => $request->ddt_date,
             'total' => $request->total,
             'status' => $request->status,
+            'packages_count' => $request->filled('packages_count') ? (int) $request->packages_count : null,
+            'goods_appearance' => $request->goods_appearance ?? null,
+            'transportation_method' => $request->transportation_method ?? null,
+            'freight_type' => $request->freight_type ?? null,
+            'reason' => $request->reason ?? null,
+            'driver_signature' => $request->driver_signature ?? null,
+            'recipient_signature' => $request->recipient_signature ?? null,
             'ddt_type' => $ddtType,
             'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
             'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
@@ -304,6 +360,8 @@ class DdtController extends Controller
             $ddt->ddt_number = $request->ddt_number;
             $ddt->saveQuietly();
         }
+
+        $this->applySignatureImages($ddt, $request, false);
 
         if ($request->has('items')) {
             foreach ($request->items as $itemData) {
@@ -387,6 +445,31 @@ class DdtController extends Controller
             ->get();
         $processingTypes = ProcessingType::query()->where('is_active', true)->orderBy('name')->get();
 
+        $goodsAppearanceOptions = DdtGoodsAppearance::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+        $transportationMethodOptions = DdtTransportationMethod::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+        $freightTypeOptions = DdtFreightType::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+        $reasonOptions = DdtReason::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+
         $productCatalog = $products->map(function ($p) {
             return [
                 'id' => $p->id,
@@ -429,7 +512,7 @@ class DdtController extends Controller
             }
         }
 
-        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig'));
+        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions'));
     }
 
     public function update(Request $request, string $id)
@@ -445,6 +528,17 @@ class DdtController extends Controller
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
+            'packages_count' => 'nullable|integer|min:0',
+            'goods_appearance' => 'nullable|string|max:255|exists:ddt_goods_appearances,name',
+            'transportation_method' => 'nullable|string|max:255|exists:ddt_transportation_methods,name',
+            'freight_type' => 'nullable|string|max:255|exists:ddt_freight_types,name',
+            'reason' => 'nullable|string|max:255|exists:ddt_reasons,name',
+            'driver_signature' => 'nullable|string|max:255',
+            'recipient_signature' => 'nullable|string|max:255',
+            'driver_signature_data' => 'nullable|string',
+            'recipient_signature_data' => 'nullable|string',
+            'driver_signature_clear' => 'nullable|boolean',
+            'recipient_signature_clear' => 'nullable|boolean',
             'ddt_type' => 'nullable|in:normal,third_party_outbound',
             'inbound_ddt_id' => 'nullable|integer|exists:inbound_ddts,id',
             'principal_customer_id' => 'nullable|integer|exists:subjects,id',
@@ -502,6 +596,13 @@ class DdtController extends Controller
             'ddt_date' => $request->ddt_date,
             'total' => $request->total,
             'status' => $request->status,
+            'packages_count' => $request->filled('packages_count') ? (int) $request->packages_count : null,
+            'goods_appearance' => $request->goods_appearance ?? null,
+            'transportation_method' => $request->transportation_method ?? null,
+            'freight_type' => $request->freight_type ?? null,
+            'reason' => $request->reason ?? null,
+            'driver_signature' => $request->driver_signature ?? null,
+            'recipient_signature' => $request->recipient_signature ?? null,
             'ddt_type' => $ddtType,
             'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
             'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
@@ -512,6 +613,8 @@ class DdtController extends Controller
             $ddt->ddt_number = $request->ddt_number;
             $ddt->saveQuietly();
         }
+
+        $this->applySignatureImages($ddt, $request, true);
 
         // replace items
         $ddt->items()->delete();
@@ -626,5 +729,70 @@ class DdtController extends Controller
         }
 
         return sprintf('DDT%d-%06d', $year, $seq);
+    }
+
+    private function applySignatureImages(Ddt $ddt, Request $request, bool $allowClear): void
+    {
+        $shouldClearDriver = $allowClear && $request->boolean('driver_signature_clear');
+        $shouldClearRecipient = $allowClear && $request->boolean('recipient_signature_clear');
+
+        if ($shouldClearDriver) {
+            $this->deleteSignaturePath($ddt->driver_signature_path);
+            $ddt->driver_signature_path = null;
+        }
+
+        if ($shouldClearRecipient) {
+            $this->deleteSignaturePath($ddt->recipient_signature_path);
+            $ddt->recipient_signature_path = null;
+        }
+
+        $driverData = trim((string) $request->input('driver_signature_data', ''));
+        if ($driverData !== '') {
+            $newPath = $this->storeSignatureDataUrl($driverData, 'driver', $ddt->id);
+            $this->deleteSignaturePath($ddt->driver_signature_path);
+            $ddt->driver_signature_path = $newPath;
+        }
+
+        $recipientData = trim((string) $request->input('recipient_signature_data', ''));
+        if ($recipientData !== '') {
+            $newPath = $this->storeSignatureDataUrl($recipientData, 'recipient', $ddt->id);
+            $this->deleteSignaturePath($ddt->recipient_signature_path);
+            $ddt->recipient_signature_path = $newPath;
+        }
+
+        if ($ddt->isDirty(['driver_signature_path', 'recipient_signature_path'])) {
+            $ddt->saveQuietly();
+        }
+    }
+
+    private function storeSignatureDataUrl(string $dataUrl, string $kind, int $ddtId): string
+    {
+        if (!str_starts_with($dataUrl, 'data:image/png;base64,')) {
+            throw ValidationException::withMessages([
+                $kind . '_signature_data' => 'Firma non valida (atteso PNG).',
+            ]);
+        }
+
+        $base64 = substr($dataUrl, strlen('data:image/png;base64,'));
+        $binary = base64_decode($base64, true);
+
+        if ($binary === false) {
+            throw ValidationException::withMessages([
+                $kind . '_signature_data' => 'Firma non valida (base64).',
+            ]);
+        }
+
+        $fileName = 'ddt_' . $ddtId . '_' . $kind . '_' . now()->format('Ymd_His') . '_' . Str::random(8) . '.png';
+        $path = 'ddt-signatures/' . $fileName;
+        Storage::disk('public')->put($path, $binary);
+
+        return $path;
+    }
+
+    private function deleteSignaturePath(?string $path): void
+    {
+        if (!empty($path)) {
+            Storage::disk('public')->delete(ltrim((string) $path, '/'));
+        }
     }
 }
