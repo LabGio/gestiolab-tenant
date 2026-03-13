@@ -5,6 +5,7 @@
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const processingTypes = Array.isArray(DATA.processingTypes) ? DATA.processingTypes : [];
+    const thirdPartyEnabled = !!DATA.thirdPartyEnabled;
 
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
     // and moving focus there (instead of allowing duplicates).
@@ -333,6 +334,22 @@
     }
 
     function createBottomRow(index, barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
+        const processingColumnHtml = thirdPartyEnabled
+            ? `
+                    <div class="col-md-2">
+                        <label class="form-label mb-1">Lavorazione</label>
+                        <select class="form-control" name="items[${index}][processing_type_id]">
+                            <option value="">Generica</option>
+                            ${processingTypes.map((t) => `<option value="${t.id}">${(t.name || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</option>`).join('')}
+                        </select>
+                        <input type="hidden" name="items[${index}][processing_type]" value="">
+                        <input type="hidden" name="items[${index}][third_party_price_list_id]" value="">
+                        <input type="hidden" name="items[${index}][price_manually_overridden]" value="0">
+                    </div>
+              `
+            : '';
+        const subtotalColClass = thirdPartyEnabled ? 'col-md-1' : 'col-md-2';
+
         const row = document.createElement('tr');
         row.className = 'ddt-item-row-bottom table-light border-top-0';
         row.setAttribute('data-item-index', String(index));
@@ -356,21 +373,12 @@
                         <label class="form-label mb-1">IVA (%)</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][vat_rate]" value="${vat_rate}">
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label mb-1">Lavorazione</label>
-                        <select class="form-control" name="items[${index}][processing_type_id]">
-                            <option value="">Generica</option>
-                            ${processingTypes.map((t) => `<option value="${t.id}">${(t.name || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</option>`).join('')}
-                        </select>
-                        <input type="hidden" name="items[${index}][processing_type]" value="">
-                        <input type="hidden" name="items[${index}][third_party_price_list_id]" value="">
-                        <input type="hidden" name="items[${index}][price_manually_overridden]" value="0">
-                    </div>
-                    <div class="col-md-1">
+                    ${processingColumnHtml}
+                    <div class="${subtotalColClass}">
                         <label class="form-label mb-1">Subtotale</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal]" value="${subtotal}" required readonly>
                     </div>
-                    <div class="col-md-1">
+                    <div class="${subtotalColClass}">
                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal_with_vat]" value="" readonly>
                     </div>

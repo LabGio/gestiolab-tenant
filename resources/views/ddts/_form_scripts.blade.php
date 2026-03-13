@@ -21,6 +21,7 @@
         productModalFormId: "ddtProductModalForm",
         productModalErrorId: "ddtProductModalError",
         productModalSaveBtnId: "ddtProductModalSaveBtn",
+        thirdPartyEnabled: @json((bool) config('features.third_party')),
         processingTypes: @json(($processingTypes ?? collect())->map(fn($t) => ['id' => $t->id, 'name' => $t->name])->values()),
         thirdPartyOpenInboundsUrl: "{{ \Illuminate\Support\Facades\Route::has('third-party.open-inbounds') ? route('third-party.open-inbounds') : '' }}",
         thirdPartyInboundAvailabilityUrlTemplate: "{{ \Illuminate\Support\Facades\Route::has('third-party.inbound-availability') ? route('third-party.inbound-availability', ['inboundDdt' => '__INBOUND_ID__']) : '' }}",

@@ -103,7 +103,9 @@
                 <th>Prodotto</th>
                 <th>Quantità</th>
                 <th>Prezzo</th>
+                @if(config('features.third_party'))
                 <th>Lavorazione</th>
+                @endif
                 <th>Subtotale</th>
             </tr>
         </thead>
@@ -113,7 +115,9 @@
                 <td>{{ optional($item->product)->name }}</td>
                 <td>{{ $item->quantity }}</td>
                 <td>€ {{ number_format($item->price, 2, ',', '.') }}</td>
+                @if(config('features.third_party'))
                 <td>{{ $item->processing_type ?: '-' }}</td>
+                @endif
                 <td>€ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
             </tr>
             @endforeach
