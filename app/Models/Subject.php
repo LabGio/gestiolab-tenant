@@ -27,6 +27,8 @@ class Subject extends Model
         'address',
         'email',
         'phone',
+        'dichiarazione_intento_protocollo',
+        'dichiarazione_intento_data',
         'notes',
         'created_by',
         'is_customer',
@@ -37,6 +39,7 @@ class Subject extends Model
         'is_customer' => 'boolean',
         'is_supplier' => 'boolean',
         'is_third_party_principal' => 'boolean',
+        'dichiarazione_intento_data' => 'date',
     ];
 
     public function addresses(): HasMany

@@ -4,6 +4,15 @@
     $prefillRole = $role ?? request('role');
     $defaultIsCustomer = old('is_customer', $subject?->is_customer ?? ($prefillRole === 'customer'));
     $defaultIsSupplier = old('is_supplier', $subject?->is_supplier ?? ($prefillRole === 'supplier'));
+    $isEdit = (bool) ($subject?->id ?? false);
+    $cancelUrl = $isEdit ? route('subjects.show', $subject) : route('subjects.index');
+    $saveLabel = $isEdit ? 'Salva modifiche' : 'Salva';
+    $extraOpen =
+        filled(old('dichiarazione_intento_protocollo', $subject?->dichiarazione_intento_protocollo)) ||
+        filled(old('dichiarazione_intento_data', optional($subject?->dichiarazione_intento_data)->format('Y-m-d'))) ||
+        (float) old('credit_limit', $subject?->credit_limit ?? 0) > 0 ||
+        strtoupper((string) old('currency_code', $subject?->currency_code ?? 'EUR')) !== 'EUR' ||
+        (int) old('payment_terms', $subject?->payment_terms ?? 30) !== 30;
 @endphp
 
 <div class="row g-3">
@@ -60,17 +69,52 @@
         <input type="text" class="form-control" name="phone" value="{{ old('phone', $subject?->phone) }}">
     </div>
     <div class="col-12 col-md-4">
-        <label class="form-label">Termini pagamento (gg)</label>
-        <input type="number" min="0" max="3650" class="form-control" name="payment_terms" value="{{ old('payment_terms', $subject?->payment_terms ?? 30) }}">
+        <label class="form-label d-block">&nbsp;</label>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button class="btn btn-primary" type="submit">{{ $saveLabel }}</button>
+            <a href="{{ $cancelUrl }}" class="btn btn-outline-secondary">Annulla</a>
+            <button
+                class="btn btn-outline-warning"
+                type="button"
+                id="subjectsExtraToggle"
+                data-bs-toggle="collapse"
+                data-bs-target="#subjectsExtraFields"
+                aria-expanded="{{ $extraOpen ? 'true' : 'false' }}"
+                aria-controls="subjectsExtraFields"
+            >
+                {{ $extraOpen ? 'Nascondi altri dati' : 'Mostra altri dati' }}
+            </button>
+        </div>
     </div>
 
-    <div class="col-12 col-md-4">
-        <label class="form-label">Fido</label>
-        <input type="number" step="0.01" min="0" class="form-control" name="credit_limit" value="{{ old('credit_limit', $subject?->credit_limit ?? 0) }}">
+    <div class="col-12">
+        <label class="form-label">Note</label>
+        <textarea class="form-control" rows="3" name="notes">{{ old('notes', $subject?->notes) }}</textarea>
     </div>
-    <div class="col-12 col-md-4">
-        <label class="form-label">Valuta</label>
-        <input type="text" class="form-control" name="currency_code" value="{{ old('currency_code', $subject?->currency_code ?? 'EUR') }}">
+
+    <div class="col-12 collapse {{ $extraOpen ? 'show' : '' }}" id="subjectsExtraFields">
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <label class="form-label">Termini pagamento (gg)</label>
+                <input type="number" min="0" max="365" class="form-control" name="payment_terms" value="{{ old('payment_terms', $subject?->payment_terms ?? 30) }}">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Fido</label>
+                <input type="number" step="0.01" min="0" class="form-control" name="credit_limit" value="{{ old('credit_limit', $subject?->credit_limit ?? 0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Valuta</label>
+                <input type="text" class="form-control" name="currency_code" value="{{ old('currency_code', $subject?->currency_code ?? 'EUR') }}">
+            </div>
+               <div class="col-12 col-md-4">
+                <label class="form-label">Protocollo dichiarazione d'intento</label>
+                <input type="text" class="form-control" name="dichiarazione_intento_protocollo" value="{{ old('dichiarazione_intento_protocollo', $subject?->dichiarazione_intento_protocollo) }}">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Data dichiarazione d'intento</label>
+                <input type="text" class="form-control" id="dichiarazione_intento_data" name="dichiarazione_intento_data" value="{{ old('dichiarazione_intento_data', optional($subject?->dichiarazione_intento_data)->format('Y-m-d')) }}">
+            </div>
+        </div>
     </div>
     @if(config('features.third_party'))
         <div class="col-12 col-md-4 d-flex align-items-end">
@@ -81,10 +125,6 @@
         </div>
     @endif
 
-    <div class="col-12">
-        <label class="form-label">Note</label>
-        <textarea class="form-control" rows="3" name="notes">{{ old('notes', $subject?->notes) }}</textarea>
-    </div>
 </div>
 
 @include('partials.it_taxid_validation')

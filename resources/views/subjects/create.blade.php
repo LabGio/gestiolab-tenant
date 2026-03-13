@@ -12,12 +12,10 @@
             <form method="POST" action="{{ route('subjects.store') }}">
                 @csrf
                 @include('subjects._form', ['subject' => null])
-                <div class="mt-3 d-flex gap-2">
-                    <button class="btn btn-primary" type="submit">Salva</button>
-                    <a href="{{ route('subjects.index') }}" class="btn btn-outline-secondary">Annulla</a>
-                </div>
             </form>
         </div>
     </div>
 </div>
 @endsection
+
+@include('subjects._form_scripts')

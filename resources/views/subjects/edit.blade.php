@@ -13,12 +13,10 @@
                 @csrf
                 @method('PUT')
                 @include('subjects._form')
-                <div class="mt-3 d-flex gap-2">
-                    <button class="btn btn-primary" type="submit">Salva modifiche</button>
-                    <a href="{{ route('subjects.show', $subject) }}" class="btn btn-outline-secondary">Annulla</a>
-                </div>
             </form>
         </div>
     </div>
 </div>
 @endsection
+
+@include('subjects._form_scripts')
