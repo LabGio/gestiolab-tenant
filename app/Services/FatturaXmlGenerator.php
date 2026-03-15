@@ -174,7 +174,7 @@ class FatturaXmlGenerator
             $line = $datiBeni->addChild('DettaglioLinee');
             $line->addChild('Descrizione', (string) ($item->nameproduct ?? optional($item->product)->name ?? ''));
             $qta = is_numeric($item->quantity) ? (float) $item->quantity : 0.0;
-            $line->addChild('Quantita', number_format($qta, 2, '.', ''));
+            $line->addChild('Quantita', number_format($qta, 3, '.', ''));
             $line->addChild('PrezzoUnitario', number_format((float) $item->price, 2, '.', ''));
             $line->addChild('PrezzoTotale', number_format((float) $item->subtotal, 2, '.', ''));
             $aliquota = (float) ($item->vat_rate ?? optional($item->product)->vat_rate ?? 22.0);

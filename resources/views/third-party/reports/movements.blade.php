@@ -58,7 +58,7 @@
                     <td><a href="{{ route('ddts.show', $row->ddt_id) }}">{{ $row->ddt_number ?: ('#'.$row->ddt_id) }}</a></td>
                     <td>{{ $row->principal_name }}</td>
                     <td>{{ $row->product_name }}</td>
-                    <td>{{ number_format((float) $row->quantity, 2, ',', '.') }}</td>
+                    <td>{{ number_format((float) $row->quantity, 3, ',', '.') }}</td>
                     <td>€ {{ number_format((float) $row->price, 2, ',', '.') }}</td>
                     <td>€ {{ number_format((float) $row->subtotal, 2, ',', '.') }}</td>
                 </tr>

@@ -117,7 +117,7 @@
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label mb-1">Quantità</label>
-                                <input type="number" class="form-control" name="items[{{ $i }}][quantity]" value="{{ $item->quantity }}" required>
+                                <input type="number" step="0.001" min="0.001" class="form-control" name="items[{{ $i }}][quantity]" value="{{ $item->quantity }}" required>
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label mb-1">IVA (%)</label>

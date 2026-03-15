@@ -429,8 +429,8 @@ class InvoiceController extends Controller
 			}
 
 			$hasRemaining = $invoice->items->sum(function ($it) use ($shippedByInvoiceItemId) {
-				$shipped = (int) ($shippedByInvoiceItemId[$it->id] ?? 0);
-				return max(0, (int) $it->quantity - $shipped);
+				$shipped = round((float) ($shippedByInvoiceItemId[$it->id] ?? 0), 3);
+				return max(0, round((float) $it->quantity - $shipped, 3));
 			}) > 0;
 		}
 
@@ -471,9 +471,9 @@ class InvoiceController extends Controller
 			if ($qty === null || $qty === '') {
 				continue;
 			}
-			if (!is_numeric($qty) || (int) $qty < 0) {
+			if (!is_numeric($qty) || (float) $qty < 0 || !preg_match('/^\d+(\.\d{1,3})?$/', (string) $qty)) {
 				throw ValidationException::withMessages([
-					'ship' => 'Le quantità da spedire devono essere numeriche e >= 0.'
+					'ship' => 'Le quantità da spedire devono essere numeriche, >= 0 e con massimo 3 decimali.'
 				]);
 			}
 		}

@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 class CreateDdtFromInvoice
 {
     /**
-     * @param array<int,int>|array<string,mixed> $quantitiesByInvoiceItemId  [invoice_item_id => quantity]
+     * @param array<int,float|int|string>|array<string,mixed> $quantitiesByInvoiceItemId  [invoice_item_id => quantity]
      * @param array<string,mixed> $attributes
      */
     public function execute(Invoice $invoice, array $quantitiesByInvoiceItemId = [], array $attributes = []): Ddt
@@ -39,11 +39,11 @@ class CreateDdtFromInvoice
                 if ($qty === null || $qty === '') {
                     continue;
                 }
-                $qtyInt = (int) $qty;
-                if ($qtyInt <= 0) {
+                $qtyFloat = round((float) $qty, 3);
+                if ($qtyFloat <= 0) {
                     continue;
                 }
-                $requested[(int) $invoiceItemId] = $qtyInt;
+                $requested[(int) $invoiceItemId] = $qtyFloat;
             }
 
             $invoiceItemIds = $invoice->items->pluck('id')->filter()->values();
@@ -61,8 +61,8 @@ class CreateDdtFromInvoice
             // Default: ship all remaining quantities
             if (empty($requested)) {
                 foreach ($invoice->items as $item) {
-                    $shipped = (int) ($shippedByInvoiceItemId[$item->id] ?? 0);
-                    $remaining = max(0, (int) $item->quantity - $shipped);
+                    $shipped = round((float) ($shippedByInvoiceItemId[$item->id] ?? 0), 3);
+                    $remaining = max(0, round((float) $item->quantity - $shipped, 3));
                     if ($remaining > 0) {
                         $requested[$item->id] = $remaining;
                     }
@@ -109,8 +109,8 @@ class CreateDdtFromInvoice
                     ]);
                 }
 
-                $alreadyShipped = (int) ($shippedByInvoiceItemId[$invoiceItemId] ?? 0);
-                $remaining = max(0, (int) $invoiceItem->quantity - $alreadyShipped);
+                $alreadyShipped = round((float) ($shippedByInvoiceItemId[$invoiceItemId] ?? 0), 3);
+                $remaining = max(0, round((float) $invoiceItem->quantity - $alreadyShipped, 3));
 
                 if ($qty > $remaining) {
                     throw ValidationException::withMessages([

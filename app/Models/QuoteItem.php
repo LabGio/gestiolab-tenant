@@ -24,6 +24,7 @@ class QuoteItem extends Model
     ];
 
     protected $casts = [
+        'quantity' => 'decimal:3',
         'price' => 'decimal:2',
         'subtotal' => 'decimal:2',
         'vat_rate' => 'decimal:2',

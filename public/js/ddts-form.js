@@ -387,7 +387,7 @@
                     </div>
                     <div class="col-md-2">
                         <label class="form-label mb-1">Quantità</label>
-                        <input type="number" step="0.01" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
+                        <input type="number" step="0.001" min="0.001" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label mb-1">IVA (%)</label>
@@ -779,7 +779,7 @@
         if (!hintEl) return;
 
         const available = parseFloat(availability.available_quantity || 0) || 0;
-        hintEl.textContent = `Residuo articolo selezionato: ${available.toFixed(2)} (richiesti ${qty.toFixed(2)}).`;
+        hintEl.textContent = `Residuo articolo selezionato: ${available.toFixed(3)} (richiesti ${qty.toFixed(3)}).`;
         hintEl.classList.toggle('text-danger', qty > available);
         hintEl.classList.toggle('text-muted', qty <= available);
     }

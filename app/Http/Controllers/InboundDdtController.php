@@ -47,7 +47,7 @@ class InboundDdtController extends Controller
             'notes' => 'nullable|string',
             'rows' => 'required|array|min:1',
             'rows.*.product_id' => 'required|integer|exists:products,id',
-            'rows.*.quantity' => 'required|numeric|min:0.01',
+            'rows.*.quantity' => 'required|numeric|min:0.001|regex:/^\d+(\.\d{1,3})?$/',
             'rows.*.batch' => 'nullable|string|max:255',
             'rows.*.line_notes' => 'nullable|string|max:1000',
         ]);

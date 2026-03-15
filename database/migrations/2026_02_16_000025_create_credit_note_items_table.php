@@ -24,7 +24,7 @@ return new class extends Migration
             $table->string('sku')->nullable();
             $table->string('barcode')->nullable();
 
-            $table->integer('quantity');
+            $table->decimal('quantity', 10, 3);
             $table->decimal('price', 8, 2);
             $table->decimal('vat_rate', 5, 2)->default(22.00);
             $table->decimal('subtotal', 10, 2);

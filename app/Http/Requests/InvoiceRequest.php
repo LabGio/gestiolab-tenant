@@ -69,7 +69,9 @@ class InvoiceRequest extends FormRequest
             'items.*.description' => 'nullable|string|max:1000',
             'items.*.sku' => 'nullable|string|max:255',
             'items.*.barcode' => 'nullable|string|max:255',
-            'items.*.quantity' => $isAdvance ? 'nullable|integer|min:1' : 'required|integer|min:1',
+            'items.*.quantity' => $isAdvance
+                ? 'nullable|numeric|min:0.001|regex:/^\d+(\.\d{1,3})?$/'
+                : 'required|numeric|min:0.001|regex:/^\d+(\.\d{1,3})?$/',
             'items.*.price' => $isAdvance ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
             'items.*.nature_id' => 'nullable|integer|exists:nature,id',

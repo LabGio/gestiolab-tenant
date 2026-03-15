@@ -148,7 +148,7 @@ class OrderController extends Controller
             'items.*.description' => 'nullable|string|max:1000',
             'items.*.sku' => 'nullable|string|max:255',
             'items.*.barcode' => 'nullable|string|max:255',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|numeric|min:0.001|regex:/^\d+(\.\d{1,3})?$/',
             'items.*.price' => 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
             'items.*.subtotal' => 'required|numeric|min:0',
@@ -224,9 +224,9 @@ class OrderController extends Controller
             if ($qty === null || $qty === '') {
                 continue;
             }
-            if (!is_numeric($qty) || (int) $qty < 0) {
+            if (!is_numeric($qty) || (float) $qty < 0 || !preg_match('/^\d+(\.\d{1,3})?$/', (string) $qty)) {
                 throw ValidationException::withMessages([
-                    'ship' => 'Le quantità da spedire devono essere numeriche e >= 0.'
+                    'ship' => 'Le quantità da spedire devono essere numeriche, >= 0 e con massimo 3 decimali.'
                 ]);
             }
         }
@@ -328,7 +328,7 @@ class OrderController extends Controller
             'items.*.description' => 'nullable|string|max:1000',
             'items.*.sku' => 'nullable|string|max:255',
             'items.*.barcode' => 'nullable|string|max:255',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|numeric|min:0.001|regex:/^\d+(\.\d{1,3})?$/',
             'items.*.price' => 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
             'items.*.subtotal' => 'required|numeric|min:0',

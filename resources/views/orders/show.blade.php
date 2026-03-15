@@ -114,7 +114,7 @@
                                     <td>{{ $item->product->name }}</td>
                                     <td>{{ $item->remaining_quantity }}</td>
                                     <td style="max-width:140px;">
-                                        <input type="number" min="0" step="1" name="ship[{{ $item->id }}]" class="form-control form-control-sm" value="{{ $item->remaining_quantity }}">
+                                        <input type="number" min="0" step="0.001" name="ship[{{ $item->id }}]" class="form-control form-control-sm" value="{{ $item->remaining_quantity }}">
                                     </td>
                                 </tr>
                             @endforeach

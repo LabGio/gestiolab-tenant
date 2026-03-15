@@ -69,7 +69,7 @@
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td><select name="rows[${idx}][product_id]" class="form-control" required>${productOptions()}</select></td>
-            <td><input type="number" step="0.01" min="0.01" name="rows[${idx}][quantity]" class="form-control" required></td>
+            <td><input type="number" step="0.001" min="0.001" name="rows[${idx}][quantity]" class="form-control" required></td>
             <td><input type="text" name="rows[${idx}][batch]" class="form-control"></td>
             <td><input type="text" name="rows[${idx}][line_notes]" class="form-control"></td>
             <td><button type="button" class="btn btn-sm btn-outline-danger">X</button></td>

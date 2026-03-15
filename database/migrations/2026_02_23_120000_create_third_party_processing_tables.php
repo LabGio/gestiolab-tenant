@@ -47,7 +47,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('inbound_ddt_id')->constrained('inbound_ddts')->cascadeOnDelete();
             $table->foreignId('product_id')->constrained()->restrictOnDelete();
-            $table->decimal('quantity', 10, 2);
+            $table->decimal('quantity', 10, 3);
             $table->string('batch')->nullable();
             $table->text('line_notes')->nullable();
             $table->timestamps();

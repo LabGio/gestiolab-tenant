@@ -81,8 +81,8 @@ class CreateDdtFromOrders
 
             foreach ($collection as $order) {
                 foreach ($order->items as $orderItem) {
-                    $shipped = (int) ($shippedByOrderItemId[$orderItem->id] ?? 0);
-                    $remaining = max(0, (int) $orderItem->quantity - $shipped);
+                    $shipped = round((float) ($shippedByOrderItemId[$orderItem->id] ?? 0), 3);
+                    $remaining = max(0, round((float) $orderItem->quantity - $shipped, 3));
 
                     if ($remaining <= 0) {
                         continue;

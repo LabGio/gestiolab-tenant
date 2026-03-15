@@ -354,8 +354,8 @@
                             <tbody>
                                 @foreach($invoice->items as $item)
                                     @php
-                                        $shipped = (int) (($shippedByInvoiceItemId[$item->id] ?? 0));
-                                        $remaining = max(0, (int) $item->quantity - $shipped);
+                                        $shipped = round((float) (($shippedByInvoiceItemId[$item->id] ?? 0)), 3);
+                                        $remaining = max(0, round((float) $item->quantity - $shipped, 3));
                                     @endphp
                                     <tr>
                                         <td>{{ optional($item->product)->name }}</td>
@@ -363,7 +363,7 @@
                                         <td>{{ $shipped }}</td>
                                         <td>{{ $remaining }}</td>
                                         <td style="max-width:160px;">
-                                            <input type="number" min="0" step="1" max="{{ $remaining }}" name="ship[{{ $item->id }}]" class="form-control form-control-sm" value="{{ $remaining }}">
+                                            <input type="number" min="0" step="0.001" max="{{ $remaining }}" name="ship[{{ $item->id }}]" class="form-control form-control-sm" value="{{ $remaining }}">
                                         </td>
                                     </tr>
                                 @endforeach

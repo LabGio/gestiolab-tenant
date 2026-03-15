@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 class CreateDdtFromOrder
 {
     /**
-     * @param array<int,int>|array<string,mixed> $quantitiesByOrderItemId  [order_item_id => quantity]
+     * @param array<int,float|int|string>|array<string,mixed> $quantitiesByOrderItemId  [order_item_id => quantity]
      * @param array<string,mixed> $attributes
      */
     public function execute(Order $order, array $quantitiesByOrderItemId = [], array $attributes = []): Ddt
@@ -36,11 +36,11 @@ class CreateDdtFromOrder
                 if ($qty === null || $qty === '') {
                     continue;
                 }
-                $qtyInt = (int) $qty;
-                if ($qtyInt <= 0) {
+                $qtyFloat = round((float) $qty, 3);
+                if ($qtyFloat <= 0) {
                     continue;
                 }
-                $requested[(int) $orderItemId] = $qtyInt;
+                $requested[(int) $orderItemId] = $qtyFloat;
             }
 
             // Default: ship all remaining quantities

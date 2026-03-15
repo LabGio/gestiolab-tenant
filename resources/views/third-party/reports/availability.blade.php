@@ -39,9 +39,9 @@
                         @foreach(($availabilityByInboundId[$inbound->id] ?? collect()) as $row)
                             <tr>
                                 <td>{{ $row['product_name'] }}</td>
-                                <td>{{ number_format($row['loaded_quantity'], 2, ',', '.') }}</td>
-                                <td>{{ number_format($row['unloaded_quantity'], 2, ',', '.') }}</td>
-                                <td>{{ number_format($row['available_quantity'], 2, ',', '.') }}</td>
+                                <td>{{ number_format($row['loaded_quantity'], 3, ',', '.') }}</td>
+                                <td>{{ number_format($row['unloaded_quantity'], 3, ',', '.') }}</td>
+                                <td>{{ number_format($row['available_quantity'], 3, ',', '.') }}</td>
                             </tr>
                         @endforeach
                     </tbody>

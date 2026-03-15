@@ -157,7 +157,7 @@ class CreditNoteFatturaPaXmlGenerator
             $line = $datiBeni->addChild('DettaglioLinee');
             $line->addChild('Descrizione', (string) ($item->product_name ?? optional($item->product)->name ?? ''));
             $qta = is_numeric($item->quantity) ? (float) $item->quantity : 0.0;
-            $line->addChild('Quantita', number_format($qta, 2, '.', ''));
+            $line->addChild('Quantita', number_format($qta, 3, '.', ''));
 
             $unit = $sign * (is_numeric($item->price) ? (float) $item->price : 0.0);
             $tot = $sign * (is_numeric($item->subtotal) ? (float) $item->subtotal : 0.0);

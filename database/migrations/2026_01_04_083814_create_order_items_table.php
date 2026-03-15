@@ -22,7 +22,7 @@ return new class extends Migration
                   ->constrained()
                   ->restrictOnDelete();
 
-            $table->integer('quantity');
+            $table->decimal('quantity', 10, 3);
             $table->decimal('price', 8, 2); // prezzo unitario al momento dell’ordine
             $table->decimal('subtotal', 10, 2);
 

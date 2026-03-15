@@ -30,6 +30,7 @@ class OrderItem extends Model
     ];
 
     protected $casts = [
+        'quantity' => 'decimal:3',
         'price' => 'decimal:2',
         'subtotal' => 'decimal:2',
         'vat_rate' => 'decimal:2',
@@ -50,15 +51,15 @@ class OrderItem extends Model
         return $this->hasMany(DdtItem::class);
     }
 
-    public function getShippedQuantityAttribute(): int
+    public function getShippedQuantityAttribute(): float
     {
         // Sum quantities shipped across all linked DDT items
-        return (int) ($this->ddtItems()->sum('quantity') ?? 0);
+        return round((float) ($this->ddtItems()->sum('quantity') ?? 0), 3);
     }
 
-    public function getRemainingQuantityAttribute(): int
+    public function getRemainingQuantityAttribute(): float
     {
-        $remaining = (int) $this->quantity - (int) $this->shipped_quantity;
+        $remaining = round((float) $this->quantity - (float) $this->shipped_quantity, 3);
         return max(0, $remaining);
     }
 }

@@ -19,7 +19,7 @@ class InboundDdtItem extends Model
     ];
 
     protected $casts = [
-        'quantity' => 'decimal:2',
+        'quantity' => 'decimal:3',
     ];
 
     public function inboundDdt(): BelongsTo

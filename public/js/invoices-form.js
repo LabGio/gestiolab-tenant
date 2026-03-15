@@ -494,7 +494,7 @@
                     </div>
                     <div class="col-md-1">
                         <label class="form-label mb-1">Q.tà</label>
-                        <input type="number" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
+                        <input type="number" step="0.001" min="0.001" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
                     </div>
                     <div class="col-md-1">
                         <label class="form-label mb-1">IVA</label>
