@@ -32,7 +32,7 @@ return new class extends Migration
             $table->decimal('cost_price', 8, 2);
             $table->decimal('selling_price', 8, 2);
             $table->decimal('vat_rate', 5, 2)->default(22.00);
-            $table->integer('stock')->default(0);
+            $table->decimal('stock', 15, 3)->default(0);
             $table->unsignedBigInteger('category_id')->nullable()->index('idx_category_id');
             $table->boolean('is_active')->default(true)->index('idx_is_active');
             $table->timestamps();

@@ -179,7 +179,7 @@
 
     function buildProductOptionsHtml(selectedId = '') {
         const selectedKey = selectedId != null ? String(selectedId) : '';
-        const opts = ['<option value="">Cerca per Nome Codice Interno o Barcode</option>'];
+        const opts = ['<option value="">Cerca Prodotto</option>'];
         productCatalog.forEach(p => {
             if (!p || p.id == null) return;
             const id = String(p.id);
@@ -198,7 +198,7 @@
             create: false,
             allowEmptyOption: true,
             maxOptions: 2000,
-            placeholder: 'Cerca per Nome Codice Interno o Barcode',
+            placeholder: 'Cerca Prodotto',
             render: {
                 option: function(data, escape) {
                     // Dropdown: keep the full label (name — sku — barcode)

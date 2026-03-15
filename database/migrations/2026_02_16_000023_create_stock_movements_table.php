@@ -26,8 +26,8 @@ return new class extends Migration
             // in|out
             $table->string('direction');
 
-            // Keep integer to match products.stock (integer)
-            $table->integer('quantity');
+            // Keep 3 decimals to match products.stock
+            $table->decimal('quantity', 15, 3);
 
             $table->string('reason')->nullable();
             $table->json('meta')->nullable();

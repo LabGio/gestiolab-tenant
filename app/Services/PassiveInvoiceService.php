@@ -937,9 +937,9 @@ class PassiveInvoiceService
                 }
             }
 
-            $qty = $line->quantita !== null ? (float) $line->quantita : null;
-            if ($qty !== null && abs($qty - round($qty)) < 0.00001 && $qty > 0) {
-                $line->inventory_qty = (int) round($qty);
+            $qty = $line->quantita !== null ? round((float) $line->quantita, 3) : null;
+            if ($qty !== null && $qty > 0) {
+                $line->inventory_qty = $qty;
                 // Auto-enable only if product matched
                 $line->inventory_enabled = (bool) $line->product_id;
                 $changed = true;
@@ -993,7 +993,7 @@ class PassiveInvoiceService
                     'received_invoice_id' => $invoice->id,
                     'received_invoice_line_id' => $line->id,
                     'direction' => 'in',
-                    'quantity' => (int) $line->inventory_qty,
+                    'quantity' => round((float) $line->inventory_qty, 3),
                     'reason' => 'received_invoice',
                     'meta' => [
                         'fatturapa_key' => $invoice->fatturapa_key,
@@ -1001,7 +1001,7 @@ class PassiveInvoiceService
                     ],
                 ]);
 
-                $product->stock = (int) $product->stock + (int) $line->inventory_qty;
+                $product->stock = round((float) $product->stock + (float) $line->inventory_qty, 3);
                 $product->save();
 
                 $created++;

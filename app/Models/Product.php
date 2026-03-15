@@ -36,7 +36,7 @@ class Product extends Model
         'selling_price' => 'decimal:2',
         'vat_rate' => 'decimal:2',
         'nature_id' => 'integer',
-        'stock' => 'integer',
+        'stock' => 'decimal:3',
         'is_active' => 'boolean',
     ];
 

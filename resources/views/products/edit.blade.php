@@ -69,7 +69,7 @@
             </div>
             <div class="col-md-2">
                 <label for="stock" class="form-label">Disponibilità</label>
-                <input type="number" class="form-control" id="stock" name="stock" value="{{ $product->stock }}" required>
+                <input type="number" step="0.001" min="0" class="form-control" id="stock" name="stock" value="{{ $product->stock }}" required>
             </div>
         </div>
 

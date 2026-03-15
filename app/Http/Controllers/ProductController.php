@@ -85,7 +85,7 @@ class ProductController extends Controller
                 'exists:nature,id',
                 Rule::requiredIf(fn () => (float) $request->input('vat_rate', 0) === 0.0),
             ],
-            'stock' => 'required|integer|min:0',
+            'stock' => 'required|numeric|min:0|regex:/^\d+(\.\d{1,3})?$/',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
         ], $messages, $attributes);
@@ -196,7 +196,7 @@ class ProductController extends Controller
                 'exists:nature,id',
                 Rule::requiredIf(fn () => (float) $request->input('vat_rate', 0) === 0.0),
             ],
-            'stock' => 'required|integer|min:0',
+            'stock' => 'required|numeric|min:0|regex:/^\d+(\.\d{1,3})?$/',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
         ], $messages, $attributes);

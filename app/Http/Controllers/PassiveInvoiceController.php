@@ -683,7 +683,7 @@ class PassiveInvoiceController extends Controller
             ],
             'lines.*.new_product_name' => ['nullable', 'string', 'max:190'],
             'lines.*.inventory_enabled' => ['nullable'],
-            'lines.*.inventory_qty' => ['nullable', 'integer', 'min:1'],
+            'lines.*.inventory_qty' => ['nullable', 'numeric', 'min:0.001', 'regex:/^\d+(\.\d{1,3})?$/'],
             'lines.*.accounting_mode' => ['nullable', 'in:auto,manual'],
             'lines.*.inventory_mode' => ['nullable', 'in:auto,manual'],
         ]);
@@ -706,16 +706,16 @@ class PassiveInvoiceController extends Controller
                 // Determina la qty di magazzino prima di creare il prodotto.
                 $qty = null;
                 if (array_key_exists('inventory_qty', $row) && $row['inventory_qty'] !== null) {
-                    $qty = (int) $row['inventory_qty'];
+                    $qty = round((float) $row['inventory_qty'], 3);
                 } elseif ($line->quantita !== null) {
-                    $q = (float) $line->quantita;
-                    if ($q > 0 && abs($q - round($q)) < 0.00001) {
-                        $qty = (int) round($q);
+                    $q = round((float) $line->quantita, 3);
+                    if ($q > 0) {
+                        $qty = $q;
                     }
                 }
 
                 if (!$qty || $qty <= 0) {
-                    return redirect()->back()->with('error', 'Per creare un nuovo prodotto devi indicare una quantità di magazzino (o avere Quantità intera in XML).');
+                    return redirect()->back()->with('error', 'Per creare un nuovo prodotto devi indicare una quantità di magazzino valida (o avere una quantità valida nel file XML).');
                 }
 
                 // Nome e descrizione: partono dalla descrizione della riga XML.
@@ -837,7 +837,7 @@ class PassiveInvoiceController extends Controller
             $line->product_id = ($row['product_id'] ?? null) !== null && $row['product_id'] !== '' ? (int) $row['product_id'] : null;
             $line->inventory_enabled = array_key_exists('inventory_enabled', $row) ? (bool) $row['inventory_enabled'] : false;
             if (array_key_exists('inventory_qty', $row)) {
-                $line->inventory_qty = $row['inventory_qty'] !== null ? (int) $row['inventory_qty'] : null;
+                $line->inventory_qty = $row['inventory_qty'] !== null ? round((float) $row['inventory_qty'], 3) : null;
             }
 
             if (isset($row['accounting_mode'])) {

@@ -45,7 +45,7 @@ return new class extends Migration
 
             $table->boolean('inventory_enabled')->default(false);
             $table->string('inventory_mode')->default('auto'); // auto|manual
-            $table->integer('inventory_qty')->nullable();
+            $table->decimal('inventory_qty', 15, 3)->nullable();
 
             $table->json('meta')->nullable();
 

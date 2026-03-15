@@ -40,7 +40,7 @@ class ReceivedInvoiceLine extends Model
         'imponibile' => 'decimal:2',
         'aliquota_iva' => 'decimal:2',
         'inventory_enabled' => 'boolean',
-        'inventory_qty' => 'integer',
+        'inventory_qty' => 'decimal:3',
         'meta' => 'array',
     ];
 

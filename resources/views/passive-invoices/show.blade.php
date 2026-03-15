@@ -245,7 +245,7 @@
                                             <div class="text-muted small">
                                                 <div class="d-flex align-items-center" style="gap: .5rem;">
                                                     <span class="text-muted">Qty</span>
-                                                    <input type="number" min="1" class="form-control form-control-sm" style="width: 90px;" name="lines[{{ $line->id }}][inventory_qty]" value="{{ $line->inventory_qty ?? '' }}" placeholder="auto">
+                                                    <input type="number" min="0.001" step="0.001" class="form-control form-control-sm" style="width: 90px;" name="lines[{{ $line->id }}][inventory_qty]" value="{{ $line->inventory_qty ?? '' }}" placeholder="auto">
                                                 </div>
                                                 <div class="text-muted">Mode: {{ strtoupper($line->inventory_mode ?? 'AUTO') }}</div>
                                             </div>

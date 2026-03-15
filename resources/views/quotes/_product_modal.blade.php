@@ -59,7 +59,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Giacenza *</label>
-                            <input type="number" class="form-control" name="stock" required min="0" value="0">
+                            <input type="number" step="0.001" class="form-control" name="stock" required min="0" value="0">
                         </div>
 
                         <div class="col-md-12 form-check">
