@@ -23,6 +23,9 @@
                 <p class="card-text"><strong>Prezzo di costo:</strong> € {{ number_format($product->cost_price ?? 0, 2, ',', '.') }}</p>
                 <p class="card-text"><strong>Prezzo di vendita:</strong> <span class="order-total" style="font-size:1.15rem; font-weight:700; color:#000;">€ {{ number_format($product->selling_price, 2, ',', '.') }}</span></p>
                 <p class="card-text"><strong>IVA:</strong> {{ $product->vat_rate }}%</p>
+                @if((float) $product->vat_rate === 0.0)
+                    <p class="card-text"><strong>Natura IVA:</strong> {{ $product->nature?->nome ?? '—' }}</p>
+                @endif
                 <p class="card-text"><strong>Disponibilità:</strong> {{ $product->stock }}</p>
                 <p class="card-text"><strong>Attivo:</strong> {{ $product->is_active ? 'Sì' : 'No' }}</p>
         </div>

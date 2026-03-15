@@ -130,6 +130,9 @@ class CreateDdtFromInvoice
                     'quantity' => $qty,
                     'price' => $invoiceItem->price,
                     'vat_rate' => $invoiceItem->vat_rate ?? ($invoiceItem->product->vat_rate ?? 22.00),
+                    'nature_id' => (float) ($invoiceItem->vat_rate ?? ($invoiceItem->product->vat_rate ?? 22.00)) === 0.0
+                        ? ($invoiceItem->nature_id ?? ($invoiceItem->product->nature_id ?? null))
+                        : null,
                     'subtotal' => $subtotal,
                 ]);
 

@@ -22,6 +22,7 @@ class DdtItem extends Model
         'quantity',
         'price',
         'vat_rate',
+        'nature_id',
         'subtotal',
         'processing_type',
         'processing_type_id',
@@ -34,6 +35,7 @@ class DdtItem extends Model
         'price' => 'decimal:2',
         'subtotal' => 'decimal:2',
         'vat_rate' => 'decimal:2',
+        'nature_id' => 'integer',
         'price_manually_overridden' => 'boolean',
     ];
 
@@ -55,6 +57,11 @@ class DdtItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function nature(): BelongsTo
+    {
+        return $this->belongsTo(Nature::class, 'nature_id');
     }
 
     public function thirdPartyPriceList(): BelongsTo

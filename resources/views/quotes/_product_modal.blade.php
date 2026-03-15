@@ -30,7 +30,13 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">IVA (%)</label>
-                            <input type="number" step="0.01" class="form-control" name="vat_rate" value="22.00" min="0" max="100">
+                            @php($selectedVat = 22.0)
+                            <select class="form-select" name="vat_rate">
+                                @foreach($vatRates as $rate)
+                                    @php($rateValue = (float) $rate)
+                                    <option value="{{ $rateValue }}" {{ $rateValue === $selectedVat ? 'selected' : '' }}>{{ rtrim(rtrim(number_format($rateValue, 2, '.', ''), '0'), '.') }}%</option>
+                                @endforeach
+                            </select>
                         </div>
 
                         <div class="col-md-12">

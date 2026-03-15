@@ -16,7 +16,9 @@ class FatturaXmlGenerator
         $this->invoice = $invoice->loadMissing([
             'customer',
             'customer.addresses',
+            'items.nature',
             'items.product',
+            'items.product.nature',
             'advanceInvoices',
         ]);
 
@@ -167,6 +169,7 @@ class FatturaXmlGenerator
         $ivaSummary = [];
         $sumImponibile = 0.0;
         $sumImposta = 0.0;
+        $intentDeclarationData = null;
         foreach ($this->invoice->items as $item) {
             $line = $datiBeni->addChild('DettaglioLinee');
             $line->addChild('Descrizione', (string) ($item->nameproduct ?? optional($item->product)->name ?? ''));
@@ -176,20 +179,31 @@ class FatturaXmlGenerator
             $line->addChild('PrezzoTotale', number_format((float) $item->subtotal, 2, '.', ''));
             $aliquota = (float) ($item->vat_rate ?? optional($item->product)->vat_rate ?? 22.0);
             $aliquotaFmt = number_format($aliquota, 2, '.', '');
+            $natureCode = $this->resolveNatureCodeForItem($item, $aliquota);
             $line->addChild('AliquotaIVA', $aliquotaFmt);
-            if ((float) $aliquotaFmt == 0.0) {
-                $line->addChild('Natura', (string) config('fatturapa.xml.natura_when_zero', 'N2.2'));
+            if ((float) $aliquotaFmt == 0.0 && $natureCode !== null) {
+                $line->addChild('Natura', $natureCode);
+            }
+            if ($this->shouldAddIntentDeclarationData($aliquota, $natureCode)) {
+                $intentDeclarationData ??= $this->getIntentDeclarationData($customer);
+                $this->appendIntentDeclarationData($line, $intentDeclarationData);
             }
 
             $imponibile = (float) $item->subtotal;
             $imposta = round($imponibile * ($aliquota / 100), 2);
             $sumImponibile += $imponibile;
             $sumImposta += $imposta;
-            if (!isset($ivaSummary[$aliquotaFmt])) {
-                $ivaSummary[$aliquotaFmt] = ['imponibile' => 0.0, 'imposta' => 0.0];
+            $summaryKey = $aliquotaFmt . '|' . ($natureCode ?? '');
+            if (!isset($ivaSummary[$summaryKey])) {
+                $ivaSummary[$summaryKey] = [
+                    'aliquota' => $aliquotaFmt,
+                    'natura' => $natureCode,
+                    'imponibile' => 0.0,
+                    'imposta' => 0.0,
+                ];
             }
-            $ivaSummary[$aliquotaFmt]['imponibile'] += $imponibile;
-            $ivaSummary[$aliquotaFmt]['imposta'] += $imposta;
+            $ivaSummary[$summaryKey]['imponibile'] += $imponibile;
+            $ivaSummary[$summaryKey]['imposta'] += $imposta;
         }
 
         $advanceCompensation = 0.0;
@@ -205,20 +219,27 @@ class FatturaXmlGenerator
                 $line->addChild('PrezzoUnitario', number_format(-$advanceCompensation, 2, '.', ''));
                 $line->addChild('PrezzoTotale', number_format(-$advanceCompensation, 2, '.', ''));
                 $line->addChild('AliquotaIVA', '0.00');
-                $line->addChild('Natura', (string) config('fatturapa.xml.natura_when_zero', 'N2.2'));
+                $advanceNature = (string) config('fatturapa.xml.natura_when_zero', 'N2.2');
+                $line->addChild('Natura', $advanceNature);
 
-                if (!isset($ivaSummary['0.00'])) {
-                    $ivaSummary['0.00'] = ['imponibile' => 0.0, 'imposta' => 0.0];
+                $advanceSummaryKey = '0.00|' . $advanceNature;
+                if (!isset($ivaSummary[$advanceSummaryKey])) {
+                    $ivaSummary[$advanceSummaryKey] = [
+                        'aliquota' => '0.00',
+                        'natura' => $advanceNature,
+                        'imponibile' => 0.0,
+                        'imposta' => 0.0,
+                    ];
                 }
-                $ivaSummary['0.00']['imponibile'] -= $advanceCompensation;
+                $ivaSummary[$advanceSummaryKey]['imponibile'] -= $advanceCompensation;
             }
         }
 
-        foreach ($ivaSummary as $aliquota => $vals) {
+        foreach ($ivaSummary as $vals) {
             $ri = $datiBeni->addChild('DatiRiepilogo');
-            $ri->addChild('AliquotaIVA', $aliquota);
-            if ((float) $aliquota == 0.0) {
-                $ri->addChild('Natura', (string) config('fatturapa.xml.natura_when_zero', 'N2.2'));
+            $ri->addChild('AliquotaIVA', $vals['aliquota']);
+            if ((float) $vals['aliquota'] == 0.0 && !empty($vals['natura'])) {
+                $ri->addChild('Natura', (string) $vals['natura']);
             }
             $ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
             $ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));
@@ -251,5 +272,67 @@ class FatturaXmlGenerator
         $seed = 'INV' . (string) ($this->invoice->id ?? now()->timestamp);
         $seed = preg_replace('/[^A-Za-z0-9]/', '', $seed);
         return substr($seed, -10);
+    }
+
+    private function resolveNatureCodeForItem($item, float $aliquota): ?string
+    {
+        if ((float) $aliquota !== 0.0) {
+            return null;
+        }
+
+        $natureCode = trim((string) ($item->nature->nome ?? optional(optional($item->product)->nature)->nome ?? ''));
+
+        if ($natureCode !== '') {
+            return $natureCode;
+        }
+
+        return (string) config('fatturapa.xml.natura_when_zero', 'N2.2');
+    }
+
+    private function shouldAddIntentDeclarationData(float $aliquota, ?string $natureCode): bool
+    {
+        if ((float) $aliquota !== 0.0 || empty($natureCode)) {
+            return false;
+        }
+
+        $normalizedNatureCode = strtoupper(trim((string) $natureCode));
+        if ($normalizedNatureCode !== '' && !str_starts_with($normalizedNatureCode, 'N')) {
+            $normalizedNatureCode = 'N' . $normalizedNatureCode;
+        }
+
+        return $normalizedNatureCode === 'N3.5';
+    }
+
+    private function getIntentDeclarationData($customer): array
+    {
+        $protocol = trim((string) ($customer->dichiarazione_intento_protocollo ?? ''));
+        $date = $customer->dichiarazione_intento_data ?? null;
+
+        if ($protocol === '' || empty($date)) {
+            throw new Exception('Per le righe con Natura N3.5 il cliente deve avere protocollo e data della dichiarazione d\'intento valorizzati.');
+        }
+
+        if ($date instanceof \DateTimeInterface) {
+            $formattedDate = $date->format('Y-m-d');
+        } else {
+            try {
+                $formattedDate = (new \DateTimeImmutable((string) $date))->format('Y-m-d');
+            } catch (\Throwable $e) {
+                throw new Exception('Data dichiarazione d\'intento del cliente non valida.');
+            }
+        }
+
+        return [
+            'protocollo' => $protocol,
+            'data' => $formattedDate,
+        ];
+    }
+
+    private function appendIntentDeclarationData(\SimpleXMLElement $line, array $intentDeclarationData): void
+    {
+        $altriDati = $line->addChild('AltriDatiGestionali');
+        $altriDati->addChild('TipoDato', 'INTENTO');
+        $altriDati->addChild('RiferimentoTesto', (string) $intentDeclarationData['protocollo']);
+        $altriDati->addChild('RiferimentoData', (string) $intentDeclarationData['data']);
     }
 }

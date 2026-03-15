@@ -14,6 +14,40 @@ class InvoiceRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $items = (array) $this->input('items', []);
+        if ($items === []) {
+            return;
+        }
+
+        $productIds = collect($items)
+            ->pluck('product_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $products = Product::query()
+            ->whereIn('id', $productIds->all())
+            ->get(['id', 'vat_rate', 'nature_id'])
+            ->keyBy('id');
+
+        foreach ($items as $index => $item) {
+            $product = $products->get((int) ($item['product_id'] ?? 0));
+            $vatRate = $item['vat_rate'] ?? ($product?->vat_rate ?? null);
+            $vatValue = is_numeric($vatRate) ? (float) $vatRate : 0.0;
+
+            if ((float) $vatValue === 0.0) {
+                $items[$index]['nature_id'] = $item['nature_id'] ?? ($product?->nature_id ?? null);
+            } else {
+                $items[$index]['nature_id'] = null;
+            }
+        }
+
+        $this->merge(['items' => $items]);
+    }
+
     public function rules(): array
     {
         $isAdvance = filter_var($this->input('is_advance', false), FILTER_VALIDATE_BOOLEAN);
@@ -38,6 +72,7 @@ class InvoiceRequest extends FormRequest
             'items.*.quantity' => $isAdvance ? 'nullable|integer|min:1' : 'required|integer|min:1',
             'items.*.price' => $isAdvance ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
+            'items.*.nature_id' => 'nullable|integer|exists:nature,id',
             'items.*.subtotal' => $isAdvance ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
         ];
     }
@@ -96,6 +131,17 @@ class InvoiceRequest extends FormRequest
 
                     if ($physicalCount > 0) {
                         $validator->errors()->add('items', 'Per le fatture d\'acconto non sono ammessi prodotti fisici: usa solo servizi/voci descrittive.');
+                    }
+                }
+            }
+
+            if (!$isAdvance) {
+                foreach ((array) $this->input('items', []) as $index => $item) {
+                    $vatRate = is_numeric($item['vat_rate'] ?? null) ? (float) $item['vat_rate'] : 0.0;
+                    $natureId = $item['nature_id'] ?? null;
+
+                    if ((float) $vatRate === 0.0 && empty($natureId)) {
+                        $validator->errors()->add("items.$index.nature_id", 'La natura IVA è obbligatoria quando l\'aliquota IVA della riga è 0%.');
                     }
                 }
             }

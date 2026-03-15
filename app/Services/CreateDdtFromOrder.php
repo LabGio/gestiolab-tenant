@@ -95,9 +95,13 @@ class CreateDdtFromOrder
                 $ddt->items()->create([
                     'order_item_id' => $orderItem->id,
                     'product_id' => $orderItem->product_id,
+                    'nameproduct' => $orderItem->nameproduct ?? ($orderItem->product->name ?? null),
                     'quantity' => $qty,
                     'price' => $orderItem->price,
                     'vat_rate' => $orderItem->vat_rate ?? ($orderItem->product->vat_rate ?? 22.00),
+                    'nature_id' => (float) ($orderItem->vat_rate ?? ($orderItem->product->vat_rate ?? 22.00)) === 0.0
+                        ? ($orderItem->product->nature_id ?? null)
+                        : null,
                     'subtotal' => $subtotal,
                 ]);
 

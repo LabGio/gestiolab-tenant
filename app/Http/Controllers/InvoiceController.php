@@ -7,6 +7,7 @@ use App\Http\Requests\InvoiceRequest;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Address;
+use App\Models\Nature;
 use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\CreateDdtFromInvoice;
@@ -112,6 +113,7 @@ class InvoiceController extends Controller
 	{
 		$customers = Customer::all();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
 		$availableAdvanceInvoices = Invoice::query()
 			->where('is_advance', true)
 			->whereNull('final_invoice_id')
@@ -128,6 +130,7 @@ class InvoiceController extends Controller
 				'description' => $p->description,
 				'selling_price' => $p->selling_price,
 				'vat_rate' => $p->vat_rate,
+				'nature_id' => $p->nature_id,
 				'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
 			];
 		})->values()->all();
@@ -157,13 +160,14 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create', compact('customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.create', compact('customers', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function create2()
 	{
 		$customers = Customer::all();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
 
 		$productCatalog = $products->map(function ($p) {
 			return [
@@ -174,6 +178,7 @@ class InvoiceController extends Controller
 				'description' => $p->description,
 				'selling_price' => $p->selling_price,
 				'vat_rate' => $p->vat_rate,
+				'nature_id' => $p->nature_id,
 				'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
 			];
 		})->values()->all();
@@ -203,7 +208,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create2', compact('customers', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
+		return view('invoices.create2', compact('customers', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
 	}
 
 	public function customerShippingAddresses(Request $request)
@@ -312,6 +317,7 @@ class InvoiceController extends Controller
 					'quantity' => 1,
 					'price' => $total,
 					'vat_rate' => $placeholderProduct->vat_rate ?? 22,
+					'nature_id' => $this->resolveNatureIdForItem(['vat_rate' => $placeholderProduct->vat_rate ?? 22], $placeholderProduct),
 					'subtotal' => $total,
 				]);
 			} elseif ($request->has('items')) {
@@ -325,6 +331,7 @@ class InvoiceController extends Controller
 						? mb_substr($resolvedName, 0, 100)
 						: substr($resolvedName, 0, 100);
 					$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+					$itemData['nature_id'] = $this->resolveNatureIdForItem($itemData, $product);
 					$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
 					$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
 					$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
@@ -507,6 +514,7 @@ class InvoiceController extends Controller
 		$invoice = Invoice::with('customer', 'items.product', 'advanceInvoices')->findOrFail($id);
 		$customers = Customer::all();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
+		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
 		$availableAdvanceInvoices = Invoice::query()
 			->where(function ($query) use ($invoice) {
 				$query->where(function ($q) {
@@ -526,6 +534,7 @@ class InvoiceController extends Controller
 				'description' => $p->description,
 				'selling_price' => $p->selling_price,
 				'vat_rate' => $p->vat_rate,
+				'nature_id' => $p->nature_id,
 				'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
 			];
 		})->values()->all();
@@ -559,7 +568,7 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return view('invoices.edit', compact('invoice', 'customers', 'products', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.edit', compact('invoice', 'customers', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function update(InvoiceRequest $request, string $id)
@@ -623,6 +632,7 @@ class InvoiceController extends Controller
 				'quantity' => 1,
 				'price' => (float) ($invoice->advance_amount ?? $invoice->total),
 				'vat_rate' => $placeholderProduct->vat_rate ?? 22,
+				'nature_id' => $this->resolveNatureIdForItem(['vat_rate' => $placeholderProduct->vat_rate ?? 22], $placeholderProduct),
 				'subtotal' => (float) ($invoice->advance_amount ?? $invoice->total),
 			]);
 		} elseif ($request->has('items')) {
@@ -636,6 +646,7 @@ class InvoiceController extends Controller
 					? mb_substr($resolvedName, 0, 100)
 					: substr($resolvedName, 0, 100);
 				$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+				$itemData['nature_id'] = $this->resolveNatureIdForItem($itemData, $product);
 				$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
 				$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
 				$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
@@ -739,7 +750,7 @@ class InvoiceController extends Controller
 
 	public function generateXml(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product', 'advanceInvoices')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'items.product.nature', 'items.nature', 'advanceInvoices')->findOrFail($id);
 
 		// helper: sanitize VAT (remove IT prefix and non-digits)
 		$sanitizeVat = function ($vat) {
@@ -812,6 +823,20 @@ class InvoiceController extends Controller
 		]);
 	}
 
+	private function resolveNatureIdForItem(array $itemData, Product $product): ?int
+	{
+		$vatRate = $itemData['vat_rate'] ?? $product->vat_rate ?? null;
+		$vatValue = is_numeric($vatRate) ? (float) $vatRate : 0.0;
+
+		if ((float) $vatValue !== 0.0) {
+			return null;
+		}
+
+		$natureId = $itemData['nature_id'] ?? $product->nature_id ?? null;
+
+		return $natureId ? (int) $natureId : null;
+	}
+
 	/**
 	 * Validate invoice and related data before XML generation.
 	 * Returns an array of error messages (empty if ok).
@@ -819,6 +844,14 @@ class InvoiceController extends Controller
 	private function validateFatturaData(Invoice $invoice, $company = null, array $context = []): array
 	{
 		$errors = [];
+		$normalizeNatureCode = static function ($natureCode): string {
+			$normalizedNatureCode = strtoupper(trim((string) $natureCode));
+			if ($normalizedNatureCode !== '' && !str_starts_with($normalizedNatureCode, 'N')) {
+				$normalizedNatureCode = 'N' . $normalizedNatureCode;
+			}
+
+			return $normalizedNatureCode;
+		};
 		// CodiceDestinatario: must be 7 chars (or PEC handled separately)
 		$codDest = $context['codice_destinatario'] ?? null;
 		if (empty($codDest)) {
@@ -861,6 +894,7 @@ class InvoiceController extends Controller
 		if ($invoice->items->isEmpty()) {
 			$errors[] = 'La fattura non contiene righe (items).';
 		} else {
+			$requiresIntentDeclarationData = false;
 			foreach ($invoice->items as $i => $item) {
 				$idx = $i + 1;
 				if (!is_numeric($item->quantity)) {
@@ -875,6 +909,22 @@ class InvoiceController extends Controller
 				$aliquota = $item->vat_rate ?? optional($item->product)->vat_rate ?? null;
 				if ($aliquota === null) {
 					$errors[] = "Riga {$idx}: aliquota IVA mancante.";
+				}
+
+				$natureCode = $item->nature->nome ?? optional(optional($item->product)->nature)->nome ?? null;
+				if ((float) $aliquota === 0.0 && $normalizeNatureCode($natureCode) === 'N3.5') {
+					$requiresIntentDeclarationData = true;
+				}
+			}
+
+			if ($requiresIntentDeclarationData) {
+				$protocollo = trim((string) ($customer->dichiarazione_intento_protocollo ?? ''));
+				if ($protocollo === '') {
+					$errors[] = 'Per le righe con Natura N3.5 il cliente deve avere il protocollo della dichiarazione d\'intento.';
+				}
+
+				if (empty($customer?->dichiarazione_intento_data)) {
+					$errors[] = 'Per le righe con Natura N3.5 il cliente deve avere la data della dichiarazione d\'intento.';
 				}
 			}
 		}

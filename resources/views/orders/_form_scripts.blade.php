@@ -8,12 +8,14 @@
 <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
 
 <script>
+    @php($formVatRates = ($vatRates ?? collect([0, 4, 5, 10, 22]))->values())
     window.ORDER_DATA = {
         initialItemIndex: {{ isset($order) ? $order->items->count() : 0 }},
         productPrices: @json($products->pluck('selling_price', 'id')),
         productNames: @json($products->pluck('selling_price', 'name')),
         productVatRates: @json($products->pluck('vat_rate', 'name')),
         productCatalog: @json($productCatalog ?? []),
+        vatRates: @json($formVatRates),
         orderSeqs: @json($orderSeqs ?? []),
         orderNumbering: @json($orderNumberingConfig ?? null),
         productStoreUrl: "{{ route('products.store') }}",

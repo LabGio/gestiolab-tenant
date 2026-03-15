@@ -4,6 +4,58 @@
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const invoiceNumbering = DATA.invoiceNumbering || {};
+    const NATURE_OPTIONS = Array.isArray(DATA.natures) ? DATA.natures : [];
+    const VAT_RATE_OPTIONS = Array.isArray(DATA.vatRates) && DATA.vatRates.length
+        ? DATA.vatRates.map((rate) => {
+            const numeric = parseFloat(rate);
+            return Number.isNaN(numeric) ? null : String(numeric).replace(/\.0+$/, '');
+        }).filter((rate) => rate !== null)
+        : ['0', '4', '5', '10', '22'];
+
+    function normalizeVatRateValue(value) {
+        const numeric = parseFloat(value);
+        if (Number.isNaN(numeric)) return '22';
+        const normalized = String(numeric).replace(/\.0+$/, '');
+        return VAT_RATE_OPTIONS.includes(normalized) ? normalized : '22';
+    }
+
+    function renderVatRateOptions(selectedValue) {
+        const selected = normalizeVatRateValue(selectedValue);
+        return VAT_RATE_OPTIONS
+            .map((rate) => `<option value="${rate}"${rate === selected ? ' selected' : ''}>${rate}%</option>`)
+            .join('');
+    }
+
+    function renderNatureOptions(selectedValue) {
+        const selected = selectedValue != null ? String(selectedValue) : '';
+        const options = ['<option value="">-- Seleziona natura --</option>'];
+
+        NATURE_OPTIONS.forEach((nature) => {
+            if (!nature || nature.id == null) return;
+            const id = String(nature.id);
+            const nome = nature.nome != null ? String(nature.nome) : '';
+            const rifLegge = nature.rif_legge != null ? String(nature.rif_legge) : '';
+            const optionTitle = rifLegge.replace(/"/g, '&quot;');
+            const label = nome.replace(/"/g, '&quot;');
+            options.push(`<option value="${id}" title="${optionTitle}" data-rif-legge="${optionTitle}"${id === selected ? ' selected' : ''}>${label}</option>`);
+        });
+
+        return options.join('');
+    }
+    function updateNatureSelectTitle(selectEl) {
+        if (!selectEl) return;
+        const selectedOption = selectEl.options && selectEl.selectedIndex >= 0
+            ? selectEl.options[selectEl.selectedIndex]
+            : null;
+        const title = selectedOption ? (selectedOption.getAttribute('data-rif-legge') || selectedOption.getAttribute('title') || '') : '';
+        selectEl.title = title;
+    }
+
+
+    function isZeroVatRate(value) {
+        const numeric = parseFloat(value);
+        return !Number.isNaN(numeric) && Math.abs(numeric) < 0.000001;
+    }
 
     // Shipping address select (loaded dynamically when customer changes)
     const customerSelectEl = document.getElementById('customer_name');
@@ -31,6 +83,42 @@
     const itemsTableEl = document.getElementById('itemsTable');
     const addItemBtnEl = document.getElementById('addItemBtn');
     const newProductBtnEl = document.getElementById('newProductBtn');
+    const invoiceFormEl = document.getElementById('invoiceForm');
+
+    function ensureNatureValidationAlert() {
+        if (!invoiceFormEl) return null;
+
+        let alertEl = document.getElementById('invoiceNatureValidationAlert');
+        if (alertEl) return alertEl;
+
+        alertEl = document.createElement('div');
+        alertEl.id = 'invoiceNatureValidationAlert';
+        alertEl.className = 'alert alert-danger d-none';
+        alertEl.setAttribute('role', 'alert');
+
+        const firstTable = document.getElementById('itemsTable');
+        if (firstTable && firstTable.parentNode) {
+            firstTable.parentNode.insertBefore(alertEl, firstTable);
+        } else {
+            invoiceFormEl.insertBefore(alertEl, invoiceFormEl.firstChild);
+        }
+
+        return alertEl;
+    }
+
+    function setNatureValidationMessage(message) {
+        const alertEl = ensureNatureValidationAlert();
+        if (!alertEl) return;
+
+        if (!message) {
+            alertEl.textContent = '';
+            alertEl.classList.add('d-none');
+            return;
+        }
+
+        alertEl.textContent = message;
+        alertEl.classList.remove('d-none');
+    }
 
     function getBaseSequenceForYear(year) {
         const y = Number(year);
@@ -388,7 +476,7 @@
         return row;
     }
 
-    function createBottomRow(index, barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
+    function createBottomRow(index, barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '', nature_id = '') {
         const row = document.createElement('tr');
         row.className = 'invoice-item-row-bottom table-light border-top-0';
         row.setAttribute('data-item-index', String(index));
@@ -404,13 +492,21 @@
                         <label class="form-label mb-1">Prezzo</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][price]" value="${price}" required>
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label mb-1">Quantità</label>
+                    <div class="col-md-1">
+                        <label class="form-label mb-1">Q.tà</label>
                         <input type="number" class="form-control" name="items[${index}][quantity]" value="${quantity}" required>
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label mb-1">IVA (%)</label>
-                        <input type="number" step="0.01" class="form-control" name="items[${index}][vat_rate]" value="${vat_rate}">
+                    <div class="col-md-1">
+                        <label class="form-label mb-1">IVA</label>
+                        <select class="form-select" name="items[${index}][vat_rate]">
+                            ${renderVatRateOptions(vat_rate)}
+                        </select>
+                    </div>
+                    <div class="col-md-2" data-nature-wrapper>
+                        <label class="form-label mb-1">Natura IVA</label>
+                        <select class="form-select" name="items[${index}][nature_id]">
+                            ${renderNatureOptions(nature_id)}
+                        </select>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label mb-1">Subtotale</label>
@@ -423,16 +519,17 @@
                 </div>
             </td>
         `;
+        updateNatureFieldVisibility(row);
         return row;
     }
 
-    function addItemRow(productId = '', quantity = 1, price = 0, vat_rate = '22.00', subtotal = 0, sku = '', barcode = '', description = '') {
+    function addItemRow(productId = '', quantity = 1, price = 0, vat_rate = '22.00', subtotal = 0, sku = '', barcode = '', description = '', nature_id = '') {
         const tbody = document.getElementById('itemsBody');
         if (!tbody) return;
 
         itemIndex = computeNextIndexFromDom();
         const topRow = createTopRow(itemIndex, productId, sku, description);
-        const bottomRow = createBottomRow(itemIndex, barcode, quantity, price, vat_rate, subtotal);
+        const bottomRow = createBottomRow(itemIndex, barcode, quantity, price, vat_rate, subtotal, nature_id);
 
         // Inserisci in alto (come Quote/Ordini)
         if (tbody.firstChild) {
@@ -575,13 +672,78 @@
         if (!row) return;
         const qty = parseFloat(row.querySelector('input[name*="[quantity]"]').value) || 0;
         const price = parseFloat(row.querySelector('input[name*="[price]"]').value) || 0;
-        const vat = parseFloat(row.querySelector('input[name*="[vat_rate]"]').value) || 0;
+        const vat = parseFloat(row.querySelector('[name*="[vat_rate]"]').value) || 0;
         const base = qty * price;
         const withVat = base * (1 + (vat / 100));
         const baseInput = row.querySelector('input[name*="[subtotal]"]');
         const withVatInput = row.querySelector('input[name*="[subtotal_with_vat]"]');
         if (baseInput) baseInput.value = base.toFixed(2);
         if (withVatInput) withVatInput.value = withVat.toFixed(2);
+        updateNatureFieldVisibility(row);
+    }
+
+    function updateNatureFieldVisibility(row) {
+        if (!row) return;
+        const vatInput = row.querySelector('[name*="[vat_rate]"]');
+        const natureWrapper = row.querySelector('[data-nature-wrapper]');
+        const natureInput = row.querySelector('select[name*="[nature_id]"]');
+        const shouldShow = vatInput ? isZeroVatRate(vatInput.value) : false;
+
+        if (natureWrapper) {
+            natureWrapper.style.display = shouldShow ? '' : 'none';
+        }
+
+        if (natureInput) {
+            natureInput.disabled = !shouldShow;
+            if (!shouldShow) {
+                natureInput.value = '';
+            }
+            natureInput.classList.remove('is-invalid');
+            updateNatureSelectTitle(natureInput);
+        }
+    }
+
+    function validateNatureRequirements() {
+        const bottomRows = document.querySelectorAll('#itemsBody tr.invoice-item-row-bottom');
+        let firstInvalidInput = null;
+
+        bottomRows.forEach((row) => {
+            const vatInput = row.querySelector('select[name*="[vat_rate]"]');
+            const natureInput = row.querySelector('select[name*="[nature_id]"]');
+            const productTopRow = row.previousElementSibling && row.previousElementSibling.classList.contains('invoice-item-row-top')
+                ? row.previousElementSibling
+                : null;
+            const productInput = productTopRow ? productTopRow.querySelector('select[name*="[product_id]"]') : null;
+            const hasProduct = !!(productInput && String(productInput.value || '').trim() !== '');
+            const requiresNature = hasProduct && vatInput && isZeroVatRate(vatInput.value);
+            const hasNature = !!(natureInput && String(natureInput.value || '').trim() !== '');
+
+            if (natureInput) {
+                const isInvalid = requiresNature && !hasNature;
+                natureInput.classList.toggle('is-invalid', isInvalid);
+                if (isInvalid && !firstInvalidInput) {
+                    firstInvalidInput = natureInput;
+                }
+            }
+        });
+
+        if (firstInvalidInput) {
+            setNatureValidationMessage('Compila la natura IVA per tutte le righe con IVA pari a 0.');
+            try {
+                firstInvalidInput.focus({ preventScroll: true });
+            } catch (e) {
+                firstInvalidInput.focus();
+            }
+            try {
+                firstInvalidInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } catch (e) {
+                // ignore
+            }
+            return false;
+        }
+
+        setNatureValidationMessage(null);
+        return true;
     }
 
     function getProductIdForTopRow(topRow) {
@@ -681,8 +843,11 @@
         const qtyInput = rowForDetails.querySelector('input[name*="[quantity]"]');
         if (qtyInput) qtyInput.value = '';
 
-        const vatInput = rowForDetails.querySelector('input[name*="[vat_rate]"]');
-        if (vatInput) vatInput.value = '';
+        const vatInput = rowForDetails.querySelector('[name*="[vat_rate]"]');
+        if (vatInput) vatInput.value = '22';
+
+        const natureInput = rowForDetails.querySelector('select[name*="[nature_id]"]');
+        if (natureInput) natureInput.value = '';
 
         const subtotalInput = rowForDetails.querySelector('input[name*="[subtotal]"]');
         if (subtotalInput) subtotalInput.value = '';
@@ -694,7 +859,7 @@
     }
 
     document.addEventListener('input', function(e) {
-        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
+        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"]')) {
             let row = e.target.closest('tr');
             if (row && row.classList.contains('invoice-item-row-top')) {
                 row = getBottomRowForTopRow(row);
@@ -702,6 +867,24 @@
             updateRowSubtotals(row);
             updateInvoiceTotal();
         }
+    });
+
+    document.addEventListener('change', function(e) {
+        if (!e.target.matches('select[name*="[vat_rate]"]')) return;
+        let row = e.target.closest('tr');
+        if (row && row.classList.contains('invoice-item-row-top')) {
+            row = getBottomRowForTopRow(row);
+        }
+        updateNatureFieldVisibility(row);
+        updateRowSubtotals(row);
+        updateInvoiceTotal();
+    });
+
+    document.addEventListener('change', function(e) {
+        if (!e.target.matches('select[name*="[nature_id]"]')) return;
+        e.target.classList.remove('is-invalid');
+        updateNatureSelectTitle(e.target);
+        validateNatureRequirements();
     });
 
     function handleProductSelectChange(e) {
@@ -748,6 +931,7 @@
 
         const resolvedPrice = resolved.selling_price != null ? resolved.selling_price : null;
         const resolvedVat = resolved.vat_rate != null ? resolved.vat_rate : null;
+        const resolvedNatureId = resolved.nature_id != null ? String(resolved.nature_id) : '';
 
         if (resolvedPrice != null) {
             const priceInput = (bottomRow || row).querySelector('input[name*="[price]"]');
@@ -755,13 +939,24 @@
         }
 
         if (resolvedVat != null) {
-            const vatInput = (bottomRow || row).querySelector('input[name*="[vat_rate]"]');
-            if (vatInput) vatInput.value = resolvedVat;
+            const vatInput = (bottomRow || row).querySelector('[name*="[vat_rate]"]');
+            if (vatInput) vatInput.value = normalizeVatRateValue(resolvedVat);
+        }
+
+        const natureInput = (bottomRow || row).querySelector('select[name*="[nature_id]"]');
+        if (natureInput) {
+            if (isZeroVatRate(resolvedVat)) {
+                natureInput.value = resolvedNatureId;
+            } else {
+                natureInput.value = '';
+            }
+            updateNatureSelectTitle(natureInput);
         }
 
         const qtyInput = (bottomRow || row).querySelector('input[name*="[quantity]"]');
         if (qtyInput && (!qtyInput.value || parseFloat(qtyInput.value) === 0)) qtyInput.value = 1;
 
+        if (bottomRow) updateNatureFieldVisibility(bottomRow);
         if (bottomRow) updateRowSubtotals(bottomRow);
         updateInvoiceTotal();
 
@@ -1030,9 +1225,25 @@
         renderPredictedForYear(year);
 
         // initialize totals and recalculate existing rows
-        document.querySelectorAll('#itemsBody tr.invoice-item-row-bottom').forEach(row => updateRowSubtotals(row));
+        document.querySelectorAll('#itemsBody tr.invoice-item-row-bottom').forEach(row => {
+            updateNatureFieldVisibility(row);
+            updateRowSubtotals(row);
+        });
         updateInvoiceTotal();
         applyAdvanceInvoiceUiState();
+
+        if (invoiceFormEl) {
+            invoiceFormEl.addEventListener('submit', function(e) {
+                if (isAdvanceEl && isAdvanceEl.checked) {
+                    setNatureValidationMessage(null);
+                    return;
+                }
+
+                if (!validateNatureRequirements()) {
+                    e.preventDefault();
+                }
+            });
+        }
     });
 
     const dateEl = document.getElementById('invoice_date');

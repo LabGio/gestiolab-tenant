@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Nature;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
@@ -51,7 +53,8 @@ class ProductController extends Controller
     public function create()
     {
         $categories = $this->categoryTreeOptions();
-        return view('products.create', compact('categories'));
+        $natures = Nature::orderBy('nome')->get(['id', 'nome']);
+        return view('products.create', compact('categories', 'natures'));
     }
 
     /**
@@ -77,14 +80,22 @@ class ProductController extends Controller
             'cost_price' => 'nullable|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'vat_rate' => 'nullable|numeric|min:0|max:100',
+            'nature_id' => [
+                'nullable',
+                'exists:nature,id',
+                Rule::requiredIf(fn () => (float) $request->input('vat_rate', 0) === 0.0),
+            ],
             'stock' => 'required|integer|min:0',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
         ], $messages, $attributes);
 
         $data = $request->only([
-            'sku','barcode','name','description','cost_price','selling_price','vat_rate','stock','category_id'
+            'sku','barcode','name','description','cost_price','selling_price','vat_rate','nature_id','stock','category_id'
         ]);
+        if ((float) ($data['vat_rate'] ?? 0) !== 0.0) {
+            $data['nature_id'] = null;
+        }
         $data['is_active'] = $request->has('is_active') ? (bool) $request->input('is_active') : true;
 
         $product = Product::create($data);
@@ -100,6 +111,7 @@ class ProductController extends Controller
                     'description' => $product->description,
                     'selling_price' => $product->selling_price,
                     'vat_rate' => $product->vat_rate,
+                    'nature_id' => $product->nature_id,
                     'serials' => [],
                 ],
             ]);
@@ -113,7 +125,7 @@ class ProductController extends Controller
      */
     public function show(string $id)
     {
-        $product = Product::with(['serials' => function ($query) {
+        $product = Product::with(['nature', 'serials' => function ($query) {
             $query->orderBy('created_at', 'desc');
         }])->findOrFail($id);
         return view('products.show', compact('product'));
@@ -124,11 +136,12 @@ class ProductController extends Controller
      */
     public function edit(string $id)
     {
-        $product = Product::with(['serials' => function ($query) {
+        $product = Product::with(['nature', 'serials' => function ($query) {
             $query->orderBy('created_at', 'desc');
         }])->findOrFail($id);
         $categories = $this->categoryTreeOptions();
-        return view('products.edit', compact('product', 'categories'));
+        $natures = Nature::orderBy('nome')->get(['id', 'nome']);
+        return view('products.edit', compact('product', 'categories', 'natures'));
     }
 
     private function categoryTreeOptions(): array
@@ -178,14 +191,22 @@ class ProductController extends Controller
             'cost_price' => 'nullable|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'vat_rate' => 'nullable|numeric|min:0|max:100',
+            'nature_id' => [
+                'nullable',
+                'exists:nature,id',
+                Rule::requiredIf(fn () => (float) $request->input('vat_rate', 0) === 0.0),
+            ],
             'stock' => 'required|integer|min:0',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
         ], $messages, $attributes);
 
         $data = $request->only([
-            'sku','barcode','name','description','cost_price','selling_price','vat_rate','stock','category_id'
+            'sku','barcode','name','description','cost_price','selling_price','vat_rate','nature_id','stock','category_id'
         ]);
+        if ((float) ($data['vat_rate'] ?? 0) !== 0.0) {
+            $data['nature_id'] = null;
+        }
         $data['is_active'] = $request->has('is_active') ? (bool) $request->input('is_active') : $product->is_active;
 
         $product->update($data);

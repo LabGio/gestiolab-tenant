@@ -83,14 +83,17 @@ class CreateInvoiceFromDdts
             foreach ($collection as $ddt) {
                 foreach ($ddt->items as $item) {
                     $subtotal = (float) $item->subtotal;
+                    $vatRate = $item->vat_rate ?? ($item->product->vat_rate ?? 22.00);
                     $invoice->items()->create([
                         'product_id' => $item->product_id,
+                        'nameproduct' => $item->nameproduct ?? ($item->product->name ?? null),
                         'description' => $item->description ?? ($item->product->description ?? null),
                         'sku' => $item->sku ?? ($item->product->sku ?? null),
                         'barcode' => $item->barcode ?? ($item->product->barcode ?? null),
                         'quantity' => $item->quantity,
                         'price' => $item->price,
-                        'vat_rate' => $item->vat_rate ?? ($item->product->vat_rate ?? 22.00),
+                        'vat_rate' => $vatRate,
+                        'nature_id' => (float) $vatRate === 0.0 ? ($item->nature_id ?? ($item->product->nature_id ?? null)) : null,
                         'subtotal' => $subtotal,
                     ]);
                     $total += $subtotal;

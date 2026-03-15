@@ -10,7 +10,7 @@
         </div>
     </div>
 
-    <form method="POST" action="{{ route('invoices.store') }}" class="mt-3" autocomplete="off">
+    <form method="POST" action="{{ route('invoices.store') }}" class="mt-3" id="invoiceForm" autocomplete="off">
         @csrf
 
         <div class="row g-3 align-items-end">

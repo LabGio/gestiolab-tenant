@@ -5,6 +5,26 @@
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const orderSeqs = DATA.orderSeqs || {};
     const orderNumbering = DATA.orderNumbering || {};
+    const VAT_RATE_OPTIONS = Array.isArray(DATA.vatRates) && DATA.vatRates.length
+        ? DATA.vatRates.map((rate) => {
+            const numeric = parseFloat(rate);
+            return Number.isNaN(numeric) ? null : String(numeric).replace(/\.0+$/, '');
+        }).filter((rate) => rate !== null)
+        : ['0', '4', '5', '10', '22'];
+
+    function normalizeVatRateValue(value) {
+        const numeric = parseFloat(value);
+        if (Number.isNaN(numeric)) return '22';
+        const normalized = String(numeric).replace(/\.0+$/, '');
+        return VAT_RATE_OPTIONS.includes(normalized) ? normalized : '22';
+    }
+
+    function renderVatRateOptions(selectedValue) {
+        const selected = normalizeVatRateValue(selectedValue);
+        return VAT_RATE_OPTIONS
+            .map((rate) => `<option value="${rate}"${rate === selected ? ' selected' : ''}>${rate}%</option>`)
+            .join('');
+    }
 
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
     // and moving focus there (instead of allowing duplicates).
@@ -340,7 +360,9 @@
                 </div>
                 <div class="col-md-2">
                     <label class="form-label mb-1">IVA (%)</label>
-                    <input type="number" step="0.01" class="form-control" name="items[${currentIndex}][vat_rate]" value="${vat_rate}">
+                    <select class="form-select" name="items[${currentIndex}][vat_rate]">
+                        ${renderVatRateOptions(vat_rate)}
+                    </select>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label mb-1">Subtotale</label>
@@ -450,7 +472,7 @@
         if (!bottomRow) return;
         const qtyEl = bottomRow.querySelector('input[name*="[quantity]"]');
         const priceEl = bottomRow.querySelector('input[name*="[price]"]');
-        const vatEl = bottomRow.querySelector('input[name*="[vat_rate]"]');
+        const vatEl = bottomRow.querySelector('[name*="[vat_rate]"]');
         const qty = parseFloat(qtyEl ? qtyEl.value : '') || 0;
         const price = parseFloat(priceEl ? priceEl.value : '') || 0;
         const vat = parseFloat(vatEl ? vatEl.value : '') || 0;
@@ -559,8 +581,8 @@
         const qtyInput = rowForDetails.querySelector('input[name*="[quantity]"]');
         if (qtyInput) qtyInput.value = '';
 
-        const vatInput = rowForDetails.querySelector('input[name*="[vat_rate]"]');
-        if (vatInput) vatInput.value = '';
+        const vatInput = rowForDetails.querySelector('[name*="[vat_rate]"]');
+        if (vatInput) vatInput.value = '22';
 
         const subtotalInput = rowForDetails.querySelector('input[name*="[subtotal]"]');
         if (subtotalInput) subtotalInput.value = '';
@@ -572,12 +594,21 @@
     }
 
     document.addEventListener('input', function(e) {
-        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"], input[name*="[vat_rate]"]')) {
+        if (e.target.matches('input[name*="[quantity]"], input[name*="[price]"]')) {
             const row = e.target.closest('tr');
             if (row && row.classList && row.classList.contains('order-item-row-bottom')) {
                 updateItemSubtotals(row);
                 updateTotal();
             }
+        }
+    });
+
+    document.addEventListener('change', function(e) {
+        if (!e.target.matches('select[name*="[vat_rate]"]')) return;
+        const row = e.target.closest('tr');
+        if (row && row.classList && row.classList.contains('order-item-row-bottom')) {
+            updateItemSubtotals(row);
+            updateTotal();
         }
     });
 
@@ -625,8 +656,8 @@
         const priceInput = bottomRow.querySelector('input[name*="[price]"]');
         if (priceInput && product.selling_price != null) priceInput.value = product.selling_price;
 
-        const vatInput = bottomRow.querySelector('input[name*="[vat_rate]"]');
-        if (vatInput && product.vat_rate != null) vatInput.value = product.vat_rate;
+        const vatInput = bottomRow.querySelector('[name*="[vat_rate]"]');
+        if (vatInput && product.vat_rate != null) vatInput.value = normalizeVatRateValue(product.vat_rate);
 
         const qtyInput = bottomRow.querySelector('input[name*="[quantity]"]');
         if (qtyInput && (!qtyInput.value || parseFloat(qtyInput.value) === 0)) qtyInput.value = 1;

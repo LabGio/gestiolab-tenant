@@ -34,6 +34,8 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             RolesAndPermissionsSeeder::class,
+            VatRateSeeder::class,
+            NatureSeeder::class,
             CustomerSeeder::class,
             AddressSeeder::class,
             ContactSeeder::class,

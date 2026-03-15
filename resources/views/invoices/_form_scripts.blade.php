@@ -4,9 +4,12 @@
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
 
 <script>
+    @php($formVatRates = ($vatRates ?? collect([0, 4, 5, 10, 22]))->values())
     window.INVOICE_DATA = {
         initialItemIndex: {{ isset($invoice) ? $invoice->items->count() : 0 }},
         productCatalog: @json($productCatalog ?? []),
+        vatRates: @json($formVatRates),
+        natures: @json(($natures ?? collect())->map(fn ($nature) => ['id' => $nature->id, 'nome' => $nature->nome, 'rif_legge' => $nature->rif_legge])->values()),
         defaultDate: "{{ old('invoice_date', isset($invoice) ? $invoice->invoice_date : now()->toDateString()) }}",
         customerShippingAddressesUrl: "{{ route('invoices.customer_shipping_addresses') }}",
         initialCustomerName: "{{ old('customer_name', isset($invoice) ? optional($invoice->customer)->company_name : '') }}",

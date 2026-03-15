@@ -8,6 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
 
 <script>
+    @php($formVatRates = ($vatRates ?? collect([0, 4, 5, 10, 22]))->values())
     window.QUOTE_DATA = {
         // Reuse quotes form JS for credit notes.
         numberPrefix: 'NC',
@@ -16,6 +17,7 @@
         productNames: @json($products->pluck('selling_price', 'name')),
         productVatRates: @json($products->pluck('vat_rate', 'name')),
         productCatalog: @json($productCatalog ?? []),
+        vatRates: @json($formVatRates),
         quoteSeqs: @json($creditNoteSeqs ?? []),
         productCreateUrl: "{{ route('products.create') }}",
         productStoreUrl: "{{ route('products.store') }}",

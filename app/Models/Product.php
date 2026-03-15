@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -24,6 +25,7 @@ class Product extends Model
         'cost_price',
         'selling_price',
         'vat_rate',
+        'nature_id',
         'stock',
         'category_id',
         'is_active',
@@ -33,9 +35,15 @@ class Product extends Model
         'cost_price' => 'decimal:2',
         'selling_price' => 'decimal:2',
         'vat_rate' => 'decimal:2',
+        'nature_id' => 'integer',
         'stock' => 'integer',
         'is_active' => 'boolean',
     ];
+
+    public function nature(): BelongsTo
+    {
+        return $this->belongsTo(Nature::class, 'nature_id');
+    }
 
     public function orderItems(): HasMany
     {

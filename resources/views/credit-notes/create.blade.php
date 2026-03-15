@@ -132,7 +132,13 @@
                                 </div>
                                 <div class="col-md-2">
                                     <label class="form-label mb-1">IVA (%)</label>
-                                    <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][vat_rate]" value="{{ old('items.'.$i.'.vat_rate', $item->vat_rate ?? optional($item->product)->vat_rate ?? 0) }}">
+                                    @php($selectedVat = (float) old('items.'.$i.'.vat_rate', $item->vat_rate ?? optional($item->product)->vat_rate ?? 0))
+                                    <select class="form-select" name="items[{{ $i }}][vat_rate]">
+                                        @foreach($vatRates as $rate)
+                                            @php($rateValue = (float) $rate)
+                                            <option value="{{ $rateValue }}" {{ $selectedVat === $rateValue ? 'selected' : '' }}>{{ rtrim(rtrim(number_format($rateValue, 2, '.', ''), '0'), '.') }}%</option>
+                                        @endforeach
+                                    </select>
                                 </div>
                                 <div class="col-md-2">
                                     <label class="form-label mb-1">Subtotale</label>

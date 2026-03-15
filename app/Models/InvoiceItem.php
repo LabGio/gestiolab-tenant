@@ -21,7 +21,16 @@ class InvoiceItem extends Model
         'quantity',
         'price',
         'vat_rate',
+        'nature_id',
         'subtotal',
+    ];
+
+    protected $casts = [
+        'quantity' => 'decimal:2',
+        'price' => 'decimal:2',
+        'vat_rate' => 'decimal:2',
+        'nature_id' => 'integer',
+        'subtotal' => 'decimal:2',
     ];
 
     public function invoice(): BelongsTo
@@ -32,6 +41,11 @@ class InvoiceItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function nature(): BelongsTo
+    {
+        return $this->belongsTo(Nature::class, 'nature_id');
     }
 
     public function serials(): HasMany

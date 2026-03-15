@@ -371,6 +371,9 @@ class DdtController extends Controller
                     ? mb_substr($resolvedName, 0, 100)
                     : substr($resolvedName, 0, 100);
                 $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+                $itemData['nature_id'] = (float) ($itemData['vat_rate'] ?? 0) === 0.0
+                    ? ((int) ($itemData['nature_id'] ?? $product->nature_id ?? 0) ?: null)
+                    : null;
                 $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
                 $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
                 $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
@@ -627,6 +630,9 @@ class DdtController extends Controller
                     ? mb_substr($resolvedName, 0, 100)
                     : substr($resolvedName, 0, 100);
                 $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+                $itemData['nature_id'] = (float) ($itemData['vat_rate'] ?? 0) === 0.0
+                    ? ((int) ($itemData['nature_id'] ?? $product->nature_id ?? 0) ?: null)
+                    : null;
                 $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
                 $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
                 $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;

@@ -182,13 +182,31 @@
                                         <label class="form-label mb-1">Prezzo</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][price]" value="{{ old('items.'.$i.'.price', $item->price) }}" required>
                                     </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">Quantità</label>
+                                    <div class="col-md-1">
+                                        <label class="form-label mb-1">Q.tà</label>
                                         <input type="number" class="form-control" name="items[{{ $i }}][quantity]" value="{{ old('items.'.$i.'.quantity', $item->quantity) }}" required>
                                     </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">IVA (%)</label>
-                                        <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][vat_rate]" value="{{ old('items.'.$i.'.vat_rate', $item->vat_rate ?? 22.00) }}">
+                                    <div class="col-md-1">
+                                        <label class="form-label mb-1">IVA</label>
+                                        @php($selectedVat = (float) old('items.'.$i.'.vat_rate', $item->vat_rate ?? 22.00))
+                                        <select class="form-select" name="items[{{ $i }}][vat_rate]">
+                                            @foreach($vatRates as $rate)
+                                                @php($rateValue = (float) $rate)
+                                                <option value="{{ $rateValue }}" {{ $selectedVat === $rateValue ? 'selected' : '' }}>{{ rtrim(rtrim(number_format($rateValue, 2, '.', ''), '0'), '.') }}%</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2" data-nature-wrapper style="display: {{ $selectedVat === 0.0 ? '' : 'none' }};">
+                                        <label class="form-label mb-1">Natura IVA</label>
+                                        @php($selectedNatureId = old('items.'.$i.'.nature_id', $item->nature_id))
+                                        <select class="form-select" name="items[{{ $i }}][nature_id]" {{ $selectedVat === 0.0 ? '' : 'disabled' }}>
+                                            <option value="">-- Seleziona natura --</option>
+                                            @foreach(($natures ?? collect()) as $nature)
+                                                <option value="{{ $nature->id }}" title="{{ $nature->rif_legge }}" data-rif-legge="{{ $nature->rif_legge }}" {{ (string) $selectedNatureId === (string) $nature->id ? 'selected' : '' }}>
+                                                    {{ $nature->nome }}
+                                                </option>
+                                            @endforeach
+                                        </select>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label mb-1">Subtotale</label>

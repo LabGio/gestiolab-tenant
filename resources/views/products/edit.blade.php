@@ -48,11 +48,26 @@
                 <label for="selling_price" class="form-label">Prezzo di vendita</label>
                 <input type="number" step="0.01" class="form-control" id="selling_price" name="selling_price" value="{{ $product->selling_price }}" required>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label for="vat_rate" class="form-label">Aliquota IVA (%)</label>
-                <input type="number" step="0.01" class="form-control" id="vat_rate" name="vat_rate" value="{{ $product->vat_rate }}">
+                @php($selectedVat = (float) old('vat_rate', $product->vat_rate))
+                <select class="form-select" id="vat_rate" name="vat_rate">
+                    @foreach($vatRates as $rate)
+                        @php($rateValue = (float) $rate)
+                        <option value="{{ $rateValue }}" {{ $selectedVat === $rateValue ? 'selected' : '' }}>{{ rtrim(rtrim(number_format($rateValue, 2, '.', ''), '0'), '.') }}%</option>
+                    @endforeach
+                </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2" id="nature-wrapper" style="display: none;">
+                <label for="nature_id" class="form-label">Natura IVA</label>
+                <select name="nature_id" id="nature_id" class="form-select">
+                    <option value="">-- Seleziona natura --</option>
+                    @foreach($natures as $nature)
+                        <option value="{{ $nature->id }}" {{ (string) old('nature_id', $product->nature_id) === (string) $nature->id ? 'selected' : '' }}>{{ $nature->nome }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
                 <label for="stock" class="form-label">Disponibilità</label>
                 <input type="number" class="form-control" id="stock" name="stock" value="{{ $product->stock }}" required>
             </div>
@@ -172,4 +187,28 @@
         </div>
     </div>
 </div>
+@endsection
+
+@section('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const vatInput = document.getElementById('vat_rate');
+    const natureWrapper = document.getElementById('nature-wrapper');
+    const natureSelect = document.getElementById('nature_id');
+
+    const toggleNature = () => {
+        const vatValue = parseFloat(vatInput.value || '0');
+        const showNature = !Number.isNaN(vatValue) && vatValue === 0;
+
+        natureWrapper.style.display = showNature ? '' : 'none';
+
+        if (!showNature) {
+            natureSelect.value = '';
+        }
+    };
+
+    vatInput.addEventListener('change', toggleNature);
+    toggleNature();
+});
+</script>
 @endsection

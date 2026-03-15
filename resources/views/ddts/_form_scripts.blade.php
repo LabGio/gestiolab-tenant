@@ -4,9 +4,11 @@
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
 
 <script>
+    @php($formVatRates = ($vatRates ?? collect([0, 4, 5, 10, 22]))->values())
     window.DDT_DATA = {
         initialItemIndex: {{ isset($ddt) ? $ddt->items->count() : 0 }},
         productCatalog: @json($productCatalog ?? []),
+        vatRates: @json($formVatRates),
         defaultDate: "{{ old('ddt_date', isset($ddt) ? $ddt->ddt_date : now()->toDateString()) }}",
         ddtSeqs: @json($ddtSeqs ?? []),
         currentDdtNumber: "{{ old('ddt_number', isset($ddt) ? $ddt->ddt_number : '') }}",
