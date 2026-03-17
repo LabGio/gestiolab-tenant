@@ -14,15 +14,22 @@
         <div class="card-body">
             <h5 class="card-title">{{ $subscription->name }}</h5>
             <div class="row">
-                <div class="col-md-3"><strong>Ore (totali):</strong> {{ $subscription->monthly_hours }}</div>
-                <div class="col-md-3"><strong>Costo orario:</strong> {{ number_format((float) ($subscription->hourly_rate ?? 0), 2, ',', '.') }}</div>
+                <div class="col-md-3"><strong>Tipo:</strong> {{ $subscription->type_label }}</div>
+                <div class="col-md-3"><strong>Ore (totali):</strong> {{ $subscription->isHourly() ? $subscription->monthly_hours : 'Non applicabile' }}</div>
+                <div class="col-md-3"><strong>Costo orario:</strong> {{ $subscription->isHourly() ? number_format((float) ($subscription->hourly_rate ?? 0), 2, ',', '.') : 'Non applicabile' }}</div>
                 <div class="col-md-3"><strong>Prezzo totale:</strong> {{ number_format((float) $subscription->price, 2, ',', '.') }}</div>
-                <div class="col-md-3"><strong>Durata:</strong> {{ $subscription->duration_months }} mesi</div>
             </div>
 
             <div class="row mt-2">
+                <div class="col-md-3"><strong>Durata:</strong> {{ $subscription->duration_months }} mesi</div>
                 <div class="col-md-3"><strong>Attivo:</strong> {{ $subscription->is_active ? 'Sì' : 'No' }}</div>
             </div>
+
+            @if($subscription->isFlatRate())
+                <div class="alert alert-info mt-3 mb-0">
+                    Questo piano è forfettario: la quota è fissa e non genera consumo di ore o residui minuti.
+                </div>
+            @endif
         </div>
     </div>
 </div>

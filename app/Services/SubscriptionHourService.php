@@ -18,6 +18,8 @@ class SubscriptionHourService
         }
 
         DB::transaction(function () use ($subscription, $ticket, $minutes, $description, $resolvedUserId) {
+            $subscription->loadMissing('subscription');
+
             // Safety: evita scalatura su abbonamenti scaduti per data
             if ($subscription->end_date && Carbon::today()->gt(Carbon::parse($subscription->end_date))) {
                 if ($subscription->status === 'active') {
@@ -26,6 +28,21 @@ class SubscriptionHourService
                 }
 
                 throw new \RuntimeException('Abbonamento scaduto: impossibile registrare ore.');
+            }
+
+            if ($subscription->isFlatRate()) {
+                $ticket->workLogs()->create([
+                    'user_id' => $resolvedUserId,
+                    'minutes' => $minutes,
+                    'included_minutes' => $minutes,
+                    'extra_minutes' => 0,
+                    'deferred_minutes' => 0,
+                    'description' => $description ?: 'Lavoro registrato',
+                ]);
+
+                $ticket->recalculateWorkedMinutes();
+
+                return;
             }
 
             $available = $subscription->remaining_minutes;

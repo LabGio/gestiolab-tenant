@@ -51,8 +51,22 @@ class CustomerSubscription extends Model
         return $this->hasMany(Invoice::class);
     }
 
+    public function tracksHours(): bool
+    {
+        return ($this->subscription?->type ?? Subscription::TYPE_HOURLY) === Subscription::TYPE_HOURLY;
+    }
+
+    public function isFlatRate(): bool
+    {
+        return !$this->tracksHours();
+    }
+
     public function hasEnoughMinutes(int $minutes): bool
     {
+        if ($this->isFlatRate()) {
+            return true;
+        }
+
         return $this->remaining_minutes >= $minutes;
     }
 }

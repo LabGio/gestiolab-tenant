@@ -13,6 +13,10 @@
                 @csrf
                 @method('PUT')
 
+                @php
+                    $flatRateType = \App\Models\Subscription::TYPE_FLAT_RATE;
+                @endphp
+
                 <div class="row">
                     <div class="col-md-6 mb-3">
                         <label class="form-label">Cliente</label>
@@ -24,9 +28,15 @@
                     </div>
                     <div class="col-md-6 mb-3">
                         <label class="form-label">Piano</label>
-                        <select name="subscription_id" class="form-select" required>
+                        <select name="subscription_id" id="subscription_id" class="form-select" required>
                             @foreach($subscriptions as $s)
-                                <option value="{{ $s->id }}" {{ (string)old('subscription_id', $customerSubscription->subscription_id) === (string)$s->id ? 'selected' : '' }}>{{ $s->name }}</option>
+                                <option
+                                    value="{{ $s->id }}"
+                                    data-type="{{ $s->type ?? \App\Models\Subscription::TYPE_HOURLY }}"
+                                    {{ (string)old('subscription_id', $customerSubscription->subscription_id) === (string)$s->id ? 'selected' : '' }}
+                                >
+                                    {{ $s->name }} - {{ $s->type_label }}
+                                </option>
                             @endforeach
                         </select>
                     </div>
@@ -55,29 +65,29 @@
                 </div>
 
                 <div class="row">
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-4 mb-3 hour-config-field">
                         <label class="form-label">Ore (totali)</label>
-                        <input type="number" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', $customerSubscription->monthly_hours) }}" required>
+                        <input type="number" id="monthly_hours" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', $customerSubscription->monthly_hours) }}">
                     </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-4 mb-3 hour-config-field">
                         <label class="form-label">Residuo minuti</label>
-                        <input type="number" name="remaining_minutes" class="form-control" value="{{ old('remaining_minutes', $customerSubscription->remaining_minutes) }}" required>
+                        <input type="number" id="remaining_minutes" name="remaining_minutes" class="form-control" value="{{ old('remaining_minutes', $customerSubscription->remaining_minutes) }}">
                     </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-4 mb-3 hour-config-field">
                         <label class="form-label">Limite negativo (min)</label>
-                        <input type="number" name="negative_minutes_limit" class="form-control" value="{{ old('negative_minutes_limit', $customerSubscription->negative_minutes_limit) }}" required>
+                        <input type="number" id="negative_minutes_limit" name="negative_minutes_limit" class="form-control" value="{{ old('negative_minutes_limit', $customerSubscription->negative_minutes_limit) }}">
                     </div>
                 </div>
 
                 <div class="row">
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-4 mb-3 hour-config-field">
                         <label class="form-label">Minuti differiti</label>
                         <input type="number" class="form-control" value="{{ $customerSubscription->deferred_minutes ?? 0 }}" readonly>
                         <div class="form-text">Extra non fatturati che verranno scalati al rinnovo.</div>
                     </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-4 mb-3 hour-config-field">
                         <label class="form-label">Ore fuori abbonamento</label>
-                        <select name="extra_billing_mode" class="form-select" required>
+                        <select name="extra_billing_mode" id="extra_billing_mode" class="form-select">
                             @php
                                 $extraModes = [
                                     'invoice_immediate' => 'Fattura immediata (ore extra fatturate)',
@@ -89,9 +99,9 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-4 mb-3 hour-config-field">
                         <label class="form-label">Minuti residui a scadenza</label>
-                        <select name="expiration_policy" class="form-select" required>
+                        <select name="expiration_policy" id="expiration_policy" class="form-select">
                             @php
                                 $expPolicies = [
                                     'expire' => 'Decadono (expire)',
@@ -105,6 +115,10 @@
                     </div>
                 </div>
 
+                <div class="alert alert-info d-none" id="flat_rate_notice">
+                    Questo abbonamento cliente è forfettario: i campi di consumo ore non vengono utilizzati.
+                </div>
+
                 <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i> Aggiorna</button>
             </form>
         </div>
@@ -114,4 +128,40 @@
 
 @section('scripts')
     @include('customer_subscriptions._form_scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const planSelect = document.getElementById('subscription_id');
+            const flatRateNotice = document.getElementById('flat_rate_notice');
+            const managedFields = [
+                document.getElementById('monthly_hours'),
+                document.getElementById('remaining_minutes'),
+                document.getElementById('negative_minutes_limit'),
+                document.getElementById('extra_billing_mode'),
+                document.getElementById('expiration_policy'),
+            ].filter(Boolean);
+            const wrappers = Array.from(document.querySelectorAll('.hour-config-field'));
+
+            if (!planSelect || !flatRateNotice || managedFields.length === 0) {
+                return;
+            }
+
+            const sync = function () {
+                const selected = planSelect.options[planSelect.selectedIndex];
+                const isFlatRate = selected && selected.dataset.type === '{{ $flatRateType }}';
+
+                wrappers.forEach(function (wrapper) {
+                    wrapper.classList.toggle('d-none', !!isFlatRate);
+                });
+
+                managedFields.forEach(function (field) {
+                    field.disabled = !!isFlatRate;
+                });
+
+                flatRateNotice.classList.toggle('d-none', !isFlatRate);
+            };
+
+            sync();
+            planSelect.addEventListener('change', sync);
+        });
+    </script>
 @endsection

@@ -7,11 +7,12 @@
         $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
         $expiringUntil = $today->copy()->addDays($expiringDays);
         $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
+        $tracksHours = $customerSubscription->tracksHours();
 
         $remaining = (int) ($customerSubscription->remaining_minutes ?? 0);
         $isExpiredByDate = $customerSubscription->end_date ? $customerSubscription->end_date->lt($today) : false;
-        $isDepleted = $remaining <= 0;
-        $isLow = !$isDepleted && $lowThreshold > 0 && $remaining <= $lowThreshold;
+        $isDepleted = $tracksHours && $remaining <= 0;
+        $isLow = $tracksHours && !$isDepleted && $lowThreshold > 0 && $remaining <= $lowThreshold;
         $isExpiring = !$isExpiredByDate && $customerSubscription->end_date ? $customerSubscription->end_date->between($today, $expiringUntil, true) : false;
     @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -28,11 +29,12 @@
                 <div class="card-body">
                     <h5 class="card-title">{{ $customerSubscription->customer?->company_name }}</h5>
                     <p class="mb-1"><strong>Piano:</strong> {{ $customerSubscription->subscription?->name }}</p>
+                    <p class="mb-1"><strong>Tipo:</strong> {{ $customerSubscription->subscription?->type_label ?? 'A scalare' }}</p>
                     <p class="mb-1"><strong>Periodo:</strong> {{ $customerSubscription->start_date?->format('d/m/Y') }} - {{ $customerSubscription->end_date?->format('d/m/Y') }}</p>
-                    <p class="mb-1"><strong>Ore (totali):</strong> {{ $customerSubscription->monthly_hours }}</p>
-                    <p class="mb-1"><strong>Residuo:</strong> {{ $customerSubscription->remaining_minutes }} min</p>
-                    <p class="mb-1"><strong>Differiti:</strong> {{ $customerSubscription->deferred_minutes ?? 0 }} min</p>
-                    <p class="mb-1"><strong>Limite negativo:</strong> {{ $customerSubscription->negative_minutes_limit }} min</p>
+                    <p class="mb-1"><strong>Ore (totali):</strong> {{ $tracksHours ? $customerSubscription->monthly_hours : 'Non applicabile' }}</p>
+                    <p class="mb-1"><strong>Residuo:</strong> {{ $tracksHours ? ($customerSubscription->remaining_minutes . ' min') : 'Non applicabile' }}</p>
+                    <p class="mb-1"><strong>Differiti:</strong> {{ $tracksHours ? (($customerSubscription->deferred_minutes ?? 0) . ' min') : 'Non applicabile' }}</p>
+                    <p class="mb-1"><strong>Limite negativo:</strong> {{ $tracksHours ? ($customerSubscription->negative_minutes_limit . ' min') : 'Non applicabile' }}</p>
                     @php
                         $extraBillingLabel = [
                             'invoice_immediate' => 'Fattura immediata',
@@ -44,12 +46,18 @@
                             'rollover' => 'Si trasferiscono',
                         ][$customerSubscription->expiration_policy ?? 'expire'] ?? ($customerSubscription->expiration_policy ?? '—');
                     @endphp
-                    <p class="mb-1"><strong>Extra:</strong> {{ $extraBillingLabel }}</p>
-                    <p class="mb-1"><strong>Policy scadenza:</strong> {{ $expirationLabel }}</p>
+                    <p class="mb-1"><strong>Extra:</strong> {{ $tracksHours ? $extraBillingLabel : 'Non applicabile' }}</p>
+                    <p class="mb-1"><strong>Policy scadenza:</strong> {{ $tracksHours ? $expirationLabel : 'Non applicabile' }}</p>
                     @php
                         $statusLabel = ['active' => 'Attivo', 'suspended' => 'Sospeso', 'expired' => 'Scaduto'][$customerSubscription->status] ?? $customerSubscription->status;
                     @endphp
                     <p class="mb-0"><strong>Stato:</strong> {{ $statusLabel }}</p>
+
+                    @if(!$tracksHours)
+                        <div class="alert alert-info mt-3 mb-0">
+                            Questo abbonamento cliente è forfettario: i ticket collegati non scalano ore e non generano extra minuti.
+                        </div>
+                    @endif
 
                     @if($customerSubscription->status === 'active')
                         <div class="mt-2">

@@ -8,6 +8,7 @@ use App\Mail\SubscriptionLowRemainingMail;
 use App\Mail\TicketClosedSummaryMail;
 use App\Models\CustomerSubscription;
 use App\Models\Invoice;
+use App\Models\Subscription;
 use App\Models\Ticket;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -75,7 +76,9 @@ class AssistanceNotificationService
             'hourly_rate' => $hourlyRate,
             'invoice_id' => $invoice?->id,
             'invoice_total' => $invoice ? (float) $invoice->total : null,
-            'remaining_minutes' => $ticket->subscription ? (int) $ticket->subscription->remaining_minutes : null,
+            'remaining_minutes' => $ticket->subscription && $ticket->subscription->tracksHours()
+                ? (int) $ticket->subscription->remaining_minutes
+                : null,
             'subscription_deferred_minutes' => $ticket->subscription ? (int) ($ticket->subscription->deferred_minutes ?? 0) : null,
         ];
     }
@@ -116,6 +119,13 @@ class AssistanceNotificationService
         // Depleted (<= 0)
         $depleted = CustomerSubscription::query()
             ->with('customer', 'subscription')
+            ->whereHas('subscription', function ($query) {
+                $query->where(function ($subscriptionQuery) {
+                    $subscriptionQuery
+                        ->where('type', Subscription::TYPE_HOURLY)
+                        ->orWhereNull('type');
+                });
+            })
             ->where('status', 'active')
             ->where('remaining_minutes', '<=', 0)
             ->whereNull('notified_depleted_at')
@@ -149,6 +159,13 @@ class AssistanceNotificationService
         if ($lowThreshold > 0) {
             $low = CustomerSubscription::query()
                 ->with('customer', 'subscription')
+                ->whereHas('subscription', function ($query) {
+                    $query->where(function ($subscriptionQuery) {
+                        $subscriptionQuery
+                            ->where('type', Subscription::TYPE_HOURLY)
+                            ->orWhereNull('type');
+                    });
+                })
                 ->where('status', 'active')
                 ->where('remaining_minutes', '>', 0)
                 ->where('remaining_minutes', '<=', $lowThreshold)

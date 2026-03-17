@@ -86,6 +86,7 @@
                 <th>ID</th>
                 <th>Cliente</th>
                 <th>Piano</th>
+                <th>Tipo</th>
                 <th>Periodo</th>
                 <th class="text-end">Ore</th>
                 <th class="text-end">Residuo (min)</th>
@@ -100,17 +101,19 @@
                     <td>{{ $cs->id }}</td>
                     <td>{{ $cs->customer?->company_name }}</td>
                     <td>{{ $cs->subscription?->name }}</td>
+                    <td><span class="badge bg-info text-dark">{{ $cs->subscription?->type_label ?? 'A scalare' }}</span></td>
                     <td>{{ $cs->start_date?->format('d/m/Y') }} - {{ $cs->end_date?->format('d/m/Y') }}</td>
-                    <td class="text-end">{{ $cs->monthly_hours }}</td>
-                    <td class="text-end">{{ $cs->remaining_minutes }}</td>
-                    <td class="text-end">{{ $cs->deferred_minutes ?? 0 }}</td>
+                    <td class="text-end">{{ $cs->tracksHours() ? $cs->monthly_hours : '—' }}</td>
+                    <td class="text-end">{{ $cs->tracksHours() ? $cs->remaining_minutes : '—' }}</td>
+                    <td class="text-end">{{ $cs->tracksHours() ? ($cs->deferred_minutes ?? 0) : '—' }}</td>
                     @php
                         $statusLabel = ['active' => 'Attivo', 'suspended' => 'Sospeso', 'expired' => 'Scaduto'][$cs->status] ?? $cs->status;
 
                         $remaining = (int) ($cs->remaining_minutes ?? 0);
                         $isExpiredByDate = $cs->end_date ? $cs->end_date->lt($today) : false;
-                        $isDepleted = $remaining <= 0;
-                        $isLow = !$isDepleted && $lowThreshold > 0 && $remaining <= $lowThreshold;
+                        $tracksHours = $cs->tracksHours();
+                        $isDepleted = $tracksHours && $remaining <= 0;
+                        $isLow = $tracksHours && !$isDepleted && $lowThreshold > 0 && $remaining <= $lowThreshold;
                         $isExpiring = !$isExpiredByDate && $cs->end_date ? $cs->end_date->between($today, $expiringUntil, true) : false;
                     @endphp
                     <td>

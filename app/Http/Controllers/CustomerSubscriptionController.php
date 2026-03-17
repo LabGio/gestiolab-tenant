@@ -66,25 +66,26 @@ class CustomerSubscriptionController extends Controller
         ]);
 
         $plan = Subscription::findOrFail($validated['subscription_id']);
+    $normalized = $this->normalizeAssignmentData($validated, $plan);
 
-        $startDate = Carbon::parse($validated['start_date'])->startOfDay();
+    $startDate = Carbon::parse($validated['start_date'])->startOfDay();
 
         $previous = CustomerSubscription::query()
             ->where('customer_id', (int) $validated['customer_id'])
             ->orderByDesc('end_date')
             ->first();
 
-        $customerSubscription = DB::transaction(function () use ($renewalService, $validated, $plan, $startDate, $previous) {
+        $customerSubscription = DB::transaction(function () use ($renewalService, $normalized, $plan, $startDate, $previous) {
             $next = $renewalService->buildNewAssignment([
-                'customer_id' => (int) $validated['customer_id'],
-                'subscription_id' => (int) $validated['subscription_id'],
+                'customer_id' => (int) $normalized['customer_id'],
+                'subscription_id' => (int) $normalized['subscription_id'],
                 'start_date' => $startDate,
-                'monthly_hours' => (int) ($validated['monthly_hours'] ?? $plan->monthly_hours),
-                'remaining_minutes' => isset($validated['remaining_minutes']) ? (int) $validated['remaining_minutes'] : null,
-                'negative_minutes_limit' => (int) ($validated['negative_minutes_limit'] ?? -120),
-                'extra_billing_mode' => (string) ($validated['extra_billing_mode'] ?? 'invoice_immediate'),
-                'expiration_policy' => (string) ($validated['expiration_policy'] ?? 'expire'),
-                'status' => (string) ($validated['status'] ?? 'active'),
+                'monthly_hours' => $normalized['monthly_hours'],
+                'remaining_minutes' => $normalized['remaining_minutes'],
+                'negative_minutes_limit' => $normalized['negative_minutes_limit'],
+                'extra_billing_mode' => $normalized['extra_billing_mode'],
+                'expiration_policy' => $normalized['expiration_policy'],
+                'status' => $normalized['status'],
             ], $plan);
 
             $next->save();
@@ -157,15 +158,18 @@ class CustomerSubscriptionController extends Controller
             'subscription_id' => ['required', 'integer', 'exists:subscriptions,id'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
-            'monthly_hours' => ['required', 'integer', 'min:0'],
-            'remaining_minutes' => ['required', 'integer'],
-            'negative_minutes_limit' => ['required', 'integer'],
-            'extra_billing_mode' => ['required', Rule::in(['invoice_immediate', 'defer_to_next_subscription'])],
-            'expiration_policy' => ['required', Rule::in(['expire', 'rollover'])],
+            'monthly_hours' => ['nullable', 'integer', 'min:0'],
+            'remaining_minutes' => ['nullable', 'integer'],
+            'negative_minutes_limit' => ['nullable', 'integer'],
+            'extra_billing_mode' => ['nullable', Rule::in(['invoice_immediate', 'defer_to_next_subscription'])],
+            'expiration_policy' => ['nullable', Rule::in(['expire', 'rollover'])],
             'status' => ['required', Rule::in(['active', 'expired', 'suspended'])],
         ]);
 
-        $customerSubscription->update($validated);
+        $plan = Subscription::findOrFail($validated['subscription_id']);
+        $normalized = $this->normalizeAssignmentData($validated, $plan, true);
+
+        $customerSubscription->update($normalized);
 
         $redirectTo = route('customer-subscriptions.index', ['customer_id' => $customerSubscription->customer_id], true);
 
@@ -180,5 +184,56 @@ class CustomerSubscriptionController extends Controller
         $redirectTo = route('customer-subscriptions.index', [], true);
 
         return redirect()->to($redirectTo)->with('success', 'Abbonamento cliente dichiarato eliminato.');
+    }
+
+    private function normalizeAssignmentData(array $validated, Subscription $plan, bool $isUpdate = false): array
+    {
+        $tracksHours = $plan->isHourly();
+
+        $data = [
+            'customer_id' => (int) $validated['customer_id'],
+            'subscription_id' => (int) $validated['subscription_id'],
+            'start_date' => $validated['start_date'],
+            'monthly_hours' => $tracksHours ? (int) ($validated['monthly_hours'] ?? $plan->monthly_hours) : 0,
+            'remaining_minutes' => $tracksHours
+                ? ((array_key_exists('remaining_minutes', $validated) && $validated['remaining_minutes'] !== null && $validated['remaining_minutes'] !== '')
+                    ? (int) $validated['remaining_minutes']
+                    : null)
+                : 0,
+            'negative_minutes_limit' => $tracksHours ? (int) ($validated['negative_minutes_limit'] ?? -120) : 0,
+            'extra_billing_mode' => $tracksHours
+                ? (string) ($validated['extra_billing_mode'] ?? 'invoice_immediate')
+                : 'invoice_immediate',
+            'expiration_policy' => $tracksHours
+                ? (string) ($validated['expiration_policy'] ?? 'expire')
+                : 'expire',
+            'status' => (string) ($validated['status'] ?? 'active'),
+        ];
+
+        if ($tracksHours) {
+            if ($data['monthly_hours'] <= 0) {
+                return back()->withErrors([
+                    'monthly_hours' => 'Per un piano a scalare le ore devono essere maggiori di zero.',
+                ])->withInput()->throwResponse();
+            }
+
+            if ($isUpdate && $data['remaining_minutes'] === null) {
+                return back()->withErrors([
+                    'remaining_minutes' => 'Per un piano a scalare il residuo minuti è obbligatorio.',
+                ])->withInput()->throwResponse();
+            }
+
+            if ($data['remaining_minutes'] !== null && $data['remaining_minutes'] < $data['negative_minutes_limit']) {
+                return back()->withErrors([
+                    'remaining_minutes' => 'Il residuo minuti non può essere inferiore al limite negativo impostato.',
+                ])->withInput()->throwResponse();
+            }
+        }
+
+        if ($isUpdate) {
+            $data['end_date'] = $validated['end_date'];
+        }
+
+        return $data;
     }
 }

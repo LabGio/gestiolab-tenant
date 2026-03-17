@@ -45,6 +45,10 @@ class TicketInvoicingService
             $vatRate = 22.00;
 
             if ($customerSubscription && $plan) {
+                if ($plan->isFlatRate()) {
+                    throw new \RuntimeException('Il ticket è coperto da un abbonamento forfettario: non ci sono extra da fatturare.');
+                }
+
                 // Ticket con abbonamento: nessun diritto di chiamata; fatturiamo solo le ore extra (se policy=invoice_immediate)
                 $extraMinutes = (int) ($ticket->extra_minutes ?? 0);
                 if ($extraMinutes <= 0) {
@@ -159,6 +163,10 @@ class TicketInvoicingService
 
     private function resolveHourlyRateForSubscription($plan, $customerSubscription): float
     {
+        if (method_exists($plan, 'isFlatRate') && $plan->isFlatRate()) {
+            return 0;
+        }
+
         $rate = (float) ($plan->hourly_rate ?? 0);
         if ($rate > 0) {
             return round($rate, 2);

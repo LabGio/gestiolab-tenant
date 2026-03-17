@@ -13,32 +13,50 @@
                 @csrf
                 @method('PUT')
 
+                @php
+                    $selectedType = old('type', $subscription->type ?? \App\Models\Subscription::TYPE_HOURLY);
+                @endphp
+
                 <div class="mb-3">
                     <label class="form-label">Nome</label>
                     <input name="name" class="form-control" value="{{ old('name', $subscription->name) }}" required>
                 </div>
 
-                <div class="row">
-                    <div class="col-md-4 mb-3">
+                <div class="mb-3">
+                    <label class="form-label">Tipo abbonamento</label>
+                    <select name="type" id="subscription_type" class="form-select" required>
+                        @foreach($typeOptions as $value => $label)
+                            <option value="{{ $value }}" {{ $selectedType === $value ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="row" id="hour_based_fields">
+                    <div class="col-md-6 mb-3">
                         <label class="form-label">Ore (totali)</label>
-                        <input type="number" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', $subscription->monthly_hours) }}" required>
+                        <input type="number" id="monthly_hours" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', $subscription->monthly_hours) }}">
                     </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-6 mb-3">
                         <label class="form-label">Costo orario</label>
-                        <input type="number" name="hourly_rate" class="form-control" min="0" step="0.01" value="{{ old('hourly_rate', $subscription->hourly_rate ?? 40) }}" required>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <label class="form-label">Prezzo totale (opzionale)</label>
-                        <input type="number" name="price" class="form-control" min="0" step="0.01" value="{{ old('price', $subscription->price) }}">
-                        <div class="form-text">Se vuoto: ore × costo orario.</div>
+                        <input type="number" id="hourly_rate" name="hourly_rate" class="form-control" min="0" step="0.01" value="{{ old('hourly_rate', $subscription->hourly_rate ?? 40) }}">
                     </div>
                 </div>
 
                 <div class="row">
                     <div class="col-md-4 mb-3">
+                        <label class="form-label">Prezzo totale (opzionale)</label>
+                        <input type="number" name="price" class="form-control" id="price" min="0" step="0.01" value="{{ old('price', $subscription->price) }}">
+                        <div class="form-text" id="price_help">Se vuoto: ore × costo orario.</div>
+                    </div>
+
+                    <div class="col-md-4 mb-3">
                         <label class="form-label">Durata (mesi)</label>
                         <input type="number" name="duration_months" class="form-control" min="1" value="{{ old('duration_months', $subscription->duration_months) }}" required>
                     </div>
+                </div>
+
+                <div class="alert alert-info d-none" id="flat_rate_notice">
+                    L'abbonamento forfettario non usa ore né costo orario: rimane solo il prezzo totale fisso.
                 </div>
 
                 <div class="form-check mb-3">
@@ -54,4 +72,38 @@
         </div>
     </div>
 </div>
+@endsection
+
+@section('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const typeSelect = document.getElementById('subscription_type');
+        const hourFields = document.getElementById('hour_based_fields');
+        const monthlyHours = document.getElementById('monthly_hours');
+        const hourlyRate = document.getElementById('hourly_rate');
+        const priceHelp = document.getElementById('price_help');
+        const flatRateNotice = document.getElementById('flat_rate_notice');
+
+        if (!typeSelect || !hourFields || !monthlyHours || !hourlyRate || !priceHelp || !flatRateNotice) {
+            return;
+        }
+
+        const sync = function () {
+            const isFlatRate = typeSelect.value === '{{ \App\Models\Subscription::TYPE_FLAT_RATE }}';
+
+            hourFields.classList.toggle('d-none', isFlatRate);
+            monthlyHours.disabled = isFlatRate;
+            hourlyRate.disabled = isFlatRate;
+            monthlyHours.required = !isFlatRate;
+            hourlyRate.required = !isFlatRate;
+            priceHelp.textContent = isFlatRate
+                ? 'Obbligatorio: importo fisso del servizio forfettario.'
+                : 'Se vuoto: ore × costo orario.';
+            flatRateNotice.classList.toggle('d-none', !isFlatRate);
+        };
+
+        sync();
+        typeSelect.addEventListener('change', sync);
+    });
+</script>
 @endsection
