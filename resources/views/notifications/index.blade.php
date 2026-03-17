@@ -115,9 +115,20 @@
                                     $ri = $n->receivedInvoice;
                                     $parsed = is_array($n->parsed_document ?? null) ? $n->parsed_document : null;
 
+                                    $notificationSupplier = collect([
+                                        data_get($n->notification_data, 'Denominazione'),
+                                        data_get($n->notification_data, 'denominazione'),
+                                        data_get($n->notification_data, 'CedentePrestatore.DatiAnagrafici.Anagrafica.Denominazione'),
+                                        data_get($n->notification_data, 'CedentePrestatore.Anagrafica.Denominazione'),
+                                        data_get($n->notification_data, 'DatiMittente.Anagrafica.Denominazione'),
+                                        data_get($n->notification_data, 'supplier_name'),
+                                    ])->first(function ($value) {
+                                        return is_string($value) && trim($value) !== '';
+                                    });
+
                                     $fornitore = $ri
                                         ? ($ri->supplier_name ?: (optional($ri->supplier)->company_name ?: '-'))
-                                        : (data_get($parsed, 'supplier_name') ?: '-');
+                                        : (data_get($parsed, 'supplier_name') ?: ($notificationSupplier ?: '-'));
 
                                     $numeroDocumento = $ri
                                         ? ($ri->invoice_number ?: ('#' . $ri->id))
@@ -133,7 +144,8 @@
                                     $hasUri = is_string($uri) && trim($uri) !== '';
                                     $alreadyLinked = !empty($n->received_invoice_id);
 
-                                    $hasSummary = ($fornitore !== '-' && $numeroDocumento !== '-' && $totaleDocumento !== '-');
+                                    $hasSupplier = ($fornitore !== '-');
+                                    $hasSummary = ($hasSupplier && $numeroDocumento !== '-' && $totaleDocumento !== '-');
                                 @endphp
                                 <tr>
                                     <td>
@@ -141,7 +153,7 @@
                                             {{ $isPurchaseReceipt ? 'Documento Ricevuto' : ($n->description ?: 'Notifica') }}
                                             @if($isPurchaseReceipt && !$hasSummary)
                                                 <i class="bi bi-info-circle ms-2 text-muted"
-                                                   title="I dati (Fornitore, N. documento, Totale) vengono letti dal file della fattura: saranno disponibili dopo lo scaricamento dal Pool (URI). Se il file è .p7m viene convertito in XML automaticamente."></i>
+                                                   title="Il fornitore viene mostrato appena disponibile nei dati della notifica. Numero documento e totale vengono letti dal file della fattura dopo lo scaricamento dal Pool (URI). Se il file è .p7m viene convertito in XML automaticamente."></i>
                                             @endif
                                         </div>
                                         <div class="text-muted small">Fornitore: {{ $fornitore }}</div>
