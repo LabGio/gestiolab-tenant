@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Invoice;
 use App\Models\FatturapaNotification;
+use App\Models\CompanySetting;
 use App\Services\FatturapaService;
 use App\Services\FatturaXmlGenerator;
+use App\Services\FatturaXmlPreflightService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -81,6 +83,17 @@ class FatturapaController extends Controller
 
         try {
             $service = $this->service();
+
+            $company = CompanySetting::active() ?? CompanySetting::first();
+            $preflightErrors = app(FatturaXmlPreflightService::class)->validateInvoice($invoice, $company);
+            if (!empty($preflightErrors)) {
+                return redirect()
+                    ->back()
+                    ->with('error_html', $this->buildXmlValidationErrorHtml(
+                        $preflightErrors,
+                        'Impossibile inviare la fattura a FatturaPA: dati XML incompleti o non validi.'
+                    ));
+            }
 
             // Verifica API Key
             if (!$service->verify()) {
@@ -208,6 +221,18 @@ class FatturapaController extends Controller
                 ->back()
                 ->with('error', 'Errore nel recupero dello stato');
         }
+    }
+
+    private function buildXmlValidationErrorHtml(array $errors, string $title): string
+    {
+        $items = '';
+        foreach (array_unique($errors) as $error) {
+            $items .= '<li>' . htmlspecialchars((string) $error, ENT_QUOTES, 'UTF-8') . '</li>';
+        }
+
+        return '<div class="fw-bold mb-1">' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</div>'
+            . '<div class="mb-2">Controlla questi campi prima di riprovare:</div>'
+            . '<ul class="mb-0">' . $items . '</ul>';
     }
 
     /**

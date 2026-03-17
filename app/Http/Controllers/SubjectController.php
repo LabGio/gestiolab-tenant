@@ -40,6 +40,8 @@ class SubjectController extends Controller
                     ->orWhere('vat_number', 'like', "%{$search}%")
                     ->orWhere('tax_code', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('pec', 'like', "%{$search}%")
+                    ->orWhere('sdi_code', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%");
             });
         }
@@ -77,6 +79,8 @@ class SubjectController extends Controller
         $request->merge([
             'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
             'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
+            'pec' => filled($request->input('pec')) ? strtolower(trim((string) $request->input('pec'))) : null,
+            'sdi_code' => filled($request->input('sdi_code')) ? strtoupper(trim((string) $request->input('sdi_code'))) : null,
         ]);
 
         $validated = $request->validate([
@@ -84,6 +88,8 @@ class SubjectController extends Controller
             'company_name' => ['required', 'string', 'max:150'],
             'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
             'tax_code' => ['nullable', 'string', 'max:16'],
+            'pec' => ['nullable', 'email', 'max:100'],
+            'sdi_code' => ['nullable', 'string', 'size:7', 'regex:/^[A-Z0-9]{7}$/'],
             'customer_type' => ['nullable', 'in:COMPANY,FREELANCE,PRIVATE'],
             'status' => ['required', 'in:ACTIVE,INACTIVE,SUSPENDED'],
             'is_third_party_principal' => ['nullable', 'boolean'],
@@ -146,6 +152,8 @@ class SubjectController extends Controller
         $request->merge([
             'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
             'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
+            'pec' => filled($request->input('pec')) ? strtolower(trim((string) $request->input('pec'))) : null,
+            'sdi_code' => filled($request->input('sdi_code')) ? strtoupper(trim((string) $request->input('sdi_code'))) : null,
         ]);
 
         $emailUnique = 'unique:subjects,email';
@@ -163,6 +171,8 @@ class SubjectController extends Controller
             'company_name' => ['required', 'string', 'max:150'],
             'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
             'tax_code' => ['nullable', 'string', 'max:16'],
+            'pec' => ['nullable', 'email', 'max:100'],
+            'sdi_code' => ['nullable', 'string', 'size:7', 'regex:/^[A-Z0-9]{7}$/'],
             'customer_type' => ['nullable', 'in:COMPANY,FREELANCE,PRIVATE'],
             'status' => ['required', 'in:ACTIVE,INACTIVE,SUSPENDED'],
             'is_third_party_principal' => ['nullable', 'boolean'],

@@ -13,6 +13,7 @@ use App\Services\CompanyService;
 use App\Services\CreateDdtFromInvoice;
 use App\Services\CreateInvoiceFromDdts;
 use App\Services\FatturaXmlGenerator;
+use App\Services\FatturaXmlPreflightService;
 use App\Services\ProductSerialInvoiceLinker;
 use App\Models\Ddt;
 use Illuminate\Http\Request;
@@ -804,14 +805,21 @@ class InvoiceController extends Controller
 		}
 
 		// Run stricter validations
-		$codiceDestinatario = optional($invoice->customer)->sdi_code
-			?? config('fatturapa.xml.default_codice_destinatario', '0000000');
+		$customerPec = trim((string) (optional($invoice->customer)->pec ?? ''));
+		$customerSdiCode = trim((string) (optional($invoice->customer)->sdi_code ?? ''));
+		$codiceDestinatario = $customerSdiCode !== ''
+			? $customerSdiCode
+			: ($customerPec !== '' ? '0000000' : (string) config('fatturapa.xml.default_codice_destinatario', '0000000'));
 
 		$validationErrors = $this->validateFatturaData($invoice, $company, [
 			'codice_destinatario' => $codiceDestinatario,
+			'pec_destinatario' => $customerPec,
 		]);
 		if (!empty($validationErrors)) {
-			return redirect()->back()->withErrors($validationErrors)->withInput();
+			return redirect()->back()->with('error_html', $this->buildXmlValidationErrorHtml(
+				$validationErrors,
+				'Impossibile generare l\'XML: dati mancanti o non validi.'
+			))->withInput();
 		}
 
 		$generator = new FatturaXmlGenerator($invoice);
@@ -843,93 +851,19 @@ class InvoiceController extends Controller
 	 */
 	private function validateFatturaData(Invoice $invoice, $company = null, array $context = []): array
 	{
-		$errors = [];
-		$normalizeNatureCode = static function ($natureCode): string {
-			$normalizedNatureCode = strtoupper(trim((string) $natureCode));
-			if ($normalizedNatureCode !== '' && !str_starts_with($normalizedNatureCode, 'N')) {
-				$normalizedNatureCode = 'N' . $normalizedNatureCode;
-			}
+		return app(FatturaXmlPreflightService::class)->validateInvoice($invoice, $company);
+	}
 
-			return $normalizedNatureCode;
-		};
-		// CodiceDestinatario: must be 7 chars (or PEC handled separately)
-		$codDest = $context['codice_destinatario'] ?? null;
-		if (empty($codDest)) {
-			$errors[] = 'Codice destinatario mancante.';
-		} else {
-			if (!preg_match('/^[A-Za-z0-9]{7}$/', $codDest) && $codDest !== '0000000') {
-				$errors[] = 'Codice destinatario non valido: normalmente 7 caratteri alfanumerici o 0000000.';
-			}
+	private function buildXmlValidationErrorHtml(array $errors, string $title): string
+	{
+		$items = '';
+		foreach (array_unique($errors) as $error) {
+			$items .= '<li>' . htmlspecialchars((string) $error, ENT_QUOTES, 'UTF-8') . '</li>';
 		}
 
-		// Invoice basic
-		if (empty($invoice->invoice_number) && empty($invoice->id)) {
-			$errors[] = 'Numero fattura mancante.';
-		}
-		if (empty($invoice->invoice_date)) {
-			$errors[] = 'Data fattura mancante.';
-		}
-
-		// Customer validations
-		$customer = $invoice->customer;
-		if (!$customer) {
-			$errors[] = 'Cliente non assegnato alla fattura.';
-		} else {
-			// VAT or tax code
-			if (!empty($customer->vat_number)) {
-				$cv = preg_replace('/[^0-9]/', '', $customer->vat_number);
-				if (!preg_match('/^[0-9]{11}$/', $cv)) {
-					$errors[] = 'Partita IVA cliente non valida (deve essere 11 cifre).';
-				}
-			} elseif (!empty($customer->tax_code)) {
-				if (!preg_match('/^[A-Za-z0-9]{16}$/', $customer->tax_code)) {
-					$errors[] = 'Codice fiscale cliente non valido (atteso 16 caratteri).';
-				}
-			} else {
-				$errors[] = 'Cliente privo di codice fiscale o partita IVA.';
-			}
-		}
-
-		// Items
-		if ($invoice->items->isEmpty()) {
-			$errors[] = 'La fattura non contiene righe (items).';
-		} else {
-			$requiresIntentDeclarationData = false;
-			foreach ($invoice->items as $i => $item) {
-				$idx = $i + 1;
-				if (!is_numeric($item->quantity)) {
-					$errors[] = "Riga {$idx}: quantità non numerica.";
-				}
-				if (!is_numeric($item->price)) {
-					$errors[] = "Riga {$idx}: prezzo non numerico.";
-				}
-				if (!is_numeric($item->subtotal)) {
-					$errors[] = "Riga {$idx}: subtotale non numerico.";
-				}
-				$aliquota = $item->vat_rate ?? optional($item->product)->vat_rate ?? null;
-				if ($aliquota === null) {
-					$errors[] = "Riga {$idx}: aliquota IVA mancante.";
-				}
-
-				$natureCode = $item->nature->nome ?? optional(optional($item->product)->nature)->nome ?? null;
-				if ((float) $aliquota === 0.0 && $normalizeNatureCode($natureCode) === 'N3.5') {
-					$requiresIntentDeclarationData = true;
-				}
-			}
-
-			if ($requiresIntentDeclarationData) {
-				$protocollo = trim((string) ($customer->dichiarazione_intento_protocollo ?? ''));
-				if ($protocollo === '') {
-					$errors[] = 'Per le righe con Natura N3.5 il cliente deve avere il protocollo della dichiarazione d\'intento.';
-				}
-
-				if (empty($customer?->dichiarazione_intento_data)) {
-					$errors[] = 'Per le righe con Natura N3.5 il cliente deve avere la data della dichiarazione d\'intento.';
-				}
-			}
-		}
-
-		return $errors;
+		return '<div class="fw-bold mb-1">' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</div>'
+			. '<div class="mb-2">Controlla questi campi prima di riprovare:</div>'
+			. '<ul class="mb-0">' . $items . '</ul>';
 	}
 
 	private function invoiceBaseSequenceForYear(int $year): int

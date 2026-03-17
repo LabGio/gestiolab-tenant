@@ -18,6 +18,8 @@ class Subject extends Model
         'company_name',
         'vat_number',
         'tax_code',
+        'pec',
+        'sdi_code',
         'customer_type',
         'status',
         'is_third_party_principal',

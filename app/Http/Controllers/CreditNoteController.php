@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\CreditNoteFatturaPaXmlGenerator;
+use App\Services\FatturaXmlPreflightService;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\RedirectResponse;
@@ -285,7 +286,10 @@ class CreditNoteController extends Controller
 
         $validationErrors = $this->validateCreditNoteData($creditNote);
         if (!empty($validationErrors)) {
-            return redirect()->back()->withErrors($validationErrors)->withInput();
+            return redirect()->back()->with('error_html', $this->buildXmlValidationErrorHtml(
+                $validationErrors,
+                'Impossibile generare l\'XML della nota di credito: dati mancanti o non validi.'
+            ))->withInput();
         }
 
         try {
@@ -309,65 +313,19 @@ class CreditNoteController extends Controller
      */
     private function validateCreditNoteData(CreditNote $creditNote): array
     {
-        $errors = [];
+        return app(FatturaXmlPreflightService::class)->validateCreditNote($creditNote);
+    }
 
-        if (empty($creditNote->credit_note_number) && empty($creditNote->id)) {
-            $errors[] = 'Numero nota di credito mancante.';
-        }
-        if (empty($creditNote->credit_note_date)) {
-            $errors[] = 'Data nota di credito mancante.';
-        }
-
-        $customer = $creditNote->customer;
-        if (!$customer) {
-            $errors[] = 'Cliente non assegnato alla nota di credito.';
-        } else {
-            if (!empty($customer->vat_number)) {
-                $cv = preg_replace('/[^0-9]/', '', (string) $customer->vat_number);
-                if (!preg_match('/^[0-9]{11}$/', $cv)) {
-                    $errors[] = 'Partita IVA cliente non valida (deve essere 11 cifre).';
-                }
-            } elseif (!empty($customer->tax_code)) {
-                if (!preg_match('/^[A-Za-z0-9]{16}$/', (string) $customer->tax_code)) {
-                    $errors[] = 'Codice fiscale cliente non valido (atteso 16 caratteri).';
-                }
-            } else {
-                $errors[] = 'Cliente privo di codice fiscale o partita IVA.';
-            }
+    private function buildXmlValidationErrorHtml(array $errors, string $title): string
+    {
+        $items = '';
+        foreach (array_unique($errors) as $error) {
+            $items .= '<li>' . htmlspecialchars((string) $error, ENT_QUOTES, 'UTF-8') . '</li>';
         }
 
-        if ($creditNote->items->isEmpty()) {
-            $errors[] = 'La nota di credito non contiene righe (items).';
-        } else {
-            foreach ($creditNote->items as $i => $item) {
-                $idx = $i + 1;
-                if (!is_numeric($item->quantity)) {
-                    $errors[] = "Riga {$idx}: quantità non numerica.";
-                }
-                if (!is_numeric($item->price)) {
-                    $errors[] = "Riga {$idx}: prezzo non numerico.";
-                }
-                if (!is_numeric($item->subtotal)) {
-                    $errors[] = "Riga {$idx}: subtotale non numerico.";
-                }
-                $aliquota = $item->vat_rate ?? optional($item->product)->vat_rate ?? null;
-                if ($aliquota === null) {
-                    $errors[] = "Riga {$idx}: aliquota IVA mancante.";
-                }
-            }
-        }
-
-        // Codice destinatario (minimo): 7 char o 0000000
-        $codDest = $customer?->sdi_code ?? config('fatturapa.xml.default_codice_destinatario', '0000000');
-        if (empty($codDest)) {
-            $errors[] = 'Codice destinatario mancante.';
-        } else {
-            if (!preg_match('/^[A-Za-z0-9]{7}$/', (string) $codDest) && $codDest !== '0000000') {
-                $errors[] = 'Codice destinatario non valido: normalmente 7 caratteri alfanumerici o 0000000.';
-            }
-        }
-
-        return $errors;
+        return '<div class="fw-bold mb-1">' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</div>'
+            . '<div class="mb-2">Controlla questi campi prima di riprovare:</div>'
+            . '<ul class="mb-0">' . $items . '</ul>';
     }
 
     public function edit(string $id)

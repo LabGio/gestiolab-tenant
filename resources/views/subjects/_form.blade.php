@@ -10,6 +10,8 @@
     $extraOpen =
         filled(old('dichiarazione_intento_protocollo', $subject?->dichiarazione_intento_protocollo)) ||
         filled(old('dichiarazione_intento_data', optional($subject?->dichiarazione_intento_data)->format('Y-m-d'))) ||
+        filled(old('pec', $subject?->pec)) ||
+        filled(old('sdi_code', $subject?->sdi_code)) ||
         (float) old('credit_limit', $subject?->credit_limit ?? 0) > 0 ||
         strtoupper((string) old('currency_code', $subject?->currency_code ?? 'EUR')) !== 'EUR' ||
         (int) old('payment_terms', $subject?->payment_terms ?? 30) !== 30;
@@ -95,6 +97,14 @@
     <div class="col-12 collapse {{ $extraOpen ? 'show' : '' }}" id="subjectsExtraFields">
         <div class="row g-3">
             <div class="col-12 col-md-4">
+                <label class="form-label">PEC</label>
+                <input type="email" class="form-control" name="pec" value="{{ old('pec', $subject?->pec) }}" placeholder="cliente@pec.it">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Codice destinatario</label>
+                <input type="text" class="form-control text-uppercase" name="sdi_code" value="{{ old('sdi_code', $subject?->sdi_code) }}" maxlength="7" placeholder="0000000">
+            </div>
+            <div class="col-12 col-md-4">
                 <label class="form-label">Termini pagamento (gg)</label>
                 <input type="number" min="0" max="365" class="form-control" name="payment_terms" value="{{ old('payment_terms', $subject?->payment_terms ?? 30) }}">
             </div>
@@ -106,7 +116,7 @@
                 <label class="form-label">Valuta</label>
                 <input type="text" class="form-control" name="currency_code" value="{{ old('currency_code', $subject?->currency_code ?? 'EUR') }}">
             </div>
-               <div class="col-12 col-md-4">
+            <div class="col-12 col-md-4">
                 <label class="form-label">Protocollo dichiarazione d'intento</label>
                 <input type="text" class="form-control" name="dichiarazione_intento_protocollo" value="{{ old('dichiarazione_intento_protocollo', $subject?->dichiarazione_intento_protocollo) }}">
             </div>

@@ -55,6 +55,9 @@ class FatturaXmlGenerator
             throw new Exception('Partita IVA aziendale non valida per XML FatturaPA');
         }
 
+        $sellerTaxCode = trim((string) ($this->company->tax_code ?? ''));
+        $sellerTaxRegime = trim((string) ($this->company->tax_regime ?? '')) ?: 'RF01';
+
         $sellerAddress = $this->company->legalAddress() ?? $this->company->defaultAddress();
         if (!$sellerAddress) {
             throw new Exception('Sede legale aziendale mancante per XML FatturaPA');
@@ -68,8 +71,11 @@ class FatturaXmlGenerator
         $customerAddress = $customer->addresses->firstWhere('is_default', true)
             ?? $customer->addresses->first();
 
-        $codiceDestinatario = (string) (optional($customer)->sdi_code
-            ?? config('fatturapa.xml.default_codice_destinatario', '0000000'));
+        $customerPec = trim((string) (optional($customer)->pec ?? ''));
+        $customerSdiCode = trim((string) (optional($customer)->sdi_code ?? ''));
+        $codiceDestinatario = $customerSdiCode !== ''
+            ? $customerSdiCode
+            : ($customerPec !== '' ? '0000000' : (string) config('fatturapa.xml.default_codice_destinatario', '0000000'));
 
         $progressivoInvio = $this->getProgressivoInvio();
 
@@ -83,6 +89,9 @@ class FatturaXmlGenerator
         $datiTrasmissione->addChild('ProgressivoInvio', $progressivoInvio);
         $datiTrasmissione->addChild('FormatoTrasmissione', $xmlVersione);
         $datiTrasmissione->addChild('CodiceDestinatario', $codiceDestinatario);
+        if ($customerPec !== '' && $codiceDestinatario === '0000000') {
+            $datiTrasmissione->addChild('PECDestinatario', $customerPec);
+        }
 
         if (!empty($this->company->email)) {
             $ct = $datiTrasmissione->addChild('ContattiTrasmittente');
@@ -94,9 +103,13 @@ class FatturaXmlGenerator
         $idFisc = $datiAnagrafici->addChild('IdFiscaleIVA');
         $idFisc->addChild('IdPaese', 'IT');
         $idFisc->addChild('IdCodice', $sellerVat);
+        if ($sellerTaxCode !== '') {
+            $datiAnagrafici->addChild('CodiceFiscale', $sellerTaxCode);
+        }
 
         $anagrafica = $datiAnagrafici->addChild('Anagrafica');
         $anagrafica->addChild('Denominazione', (string) ($this->company->company_name ?? ''));
+        $datiAnagrafici->addChild('RegimeFiscale', $sellerTaxRegime);
 
         if (!empty($this->company->email) || !empty($this->company->phone)) {
             $cont = $cedente->addChild('Contatti');
@@ -117,6 +130,16 @@ class FatturaXmlGenerator
         }
         $sede->addChild('Nazione', (string) ($sellerAddress->country ?? 'IT'));
 
+        if (!empty($this->company->rea_office) && !empty($this->company->rea_number)) {
+            $rea = $cedente->addChild('IscrizioneREA');
+            $rea->addChild('Ufficio', (string) $this->company->rea_office);
+            $rea->addChild('NumeroREA', (string) $this->company->rea_number);
+            if ($this->company->share_capital !== null) {
+                $rea->addChild('CapitaleSociale', number_format((float) $this->company->share_capital, 2, '.', ''));
+            }
+            $rea->addChild('StatoLiquidazione', $this->company->in_liquidation ? 'LS' : 'LN');
+        }
+
         $cessionario = $header->addChild('CessionarioCommittente');
         $datiAn = $cessionario->addChild('DatiAnagrafici');
         $customerVat = $sanitizeVat($customer->vat_number ?? null);
@@ -124,7 +147,8 @@ class FatturaXmlGenerator
             $idF = $datiAn->addChild('IdFiscaleIVA');
             $idF->addChild('IdPaese', 'IT');
             $idF->addChild('IdCodice', $customerVat);
-        } elseif (!empty($customer->tax_code)) {
+        }
+        if (!empty($customer->tax_code)) {
             $datiAn->addChild('CodiceFiscale', (string) $customer->tax_code);
         }
 
@@ -170,8 +194,10 @@ class FatturaXmlGenerator
         $sumImponibile = 0.0;
         $sumImposta = 0.0;
         $intentDeclarationData = null;
+        $lineNumber = 1;
         foreach ($this->invoice->items as $item) {
             $line = $datiBeni->addChild('DettaglioLinee');
+            $line->addChild('NumeroLinea', (string) $lineNumber++);
             $line->addChild('Descrizione', (string) ($item->nameproduct ?? optional($item->product)->name ?? ''));
             $qta = is_numeric($item->quantity) ? (float) $item->quantity : 0.0;
             $line->addChild('Quantita', number_format($qta, 3, '.', ''));
@@ -214,6 +240,7 @@ class FatturaXmlGenerator
 
             if ($advanceCompensation > 0) {
                 $line = $datiBeni->addChild('DettaglioLinee');
+                $line->addChild('NumeroLinea', (string) $lineNumber++);
                 $line->addChild('Descrizione', 'Compensazione fatture di acconto');
                 $line->addChild('Quantita', number_format(1, 2, '.', ''));
                 $line->addChild('PrezzoUnitario', number_format(-$advanceCompensation, 2, '.', ''));

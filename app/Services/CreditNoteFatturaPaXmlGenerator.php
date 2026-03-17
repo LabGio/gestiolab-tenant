@@ -34,8 +34,13 @@ class CreditNoteFatturaPaXmlGenerator
             throw new Exception('Configurazione aziendale non trovata');
         }
 
-        $idTrasmittente = $company->sdi_code ? preg_replace('/[^A-Za-z0-9]/', '', (string) $company->sdi_code) : null;
         $sellerVat = $sanitizeVat($company->vat_number);
+        if (empty($sellerVat)) {
+            throw new Exception('Partita IVA aziendale non valida per XML FatturaPA');
+        }
+
+        $sellerTaxCode = trim((string) ($company->tax_code ?? ''));
+        $sellerTaxRegime = trim((string) ($company->tax_regime ?? '')) ?: 'RF01';
         $sellerAddress = $company->legalAddress() ?? $company->defaultAddress();
         $sellerAddressLine = $sellerAddress ? trim((string) ($sellerAddress->address ?? '')) : null;
         $sellerCap = $sellerAddress ? ($sellerAddress->postal_code ?? null) : null;
@@ -43,8 +48,11 @@ class CreditNoteFatturaPaXmlGenerator
         $sellerProvince = $sellerAddress ? ($sellerAddress->province ?? null) : null;
         $sellerCountry = $sellerAddress ? ($sellerAddress->country ?? 'IT') : null;
 
-        $codiceDestinatario = optional($creditNote->customer)->sdi_code
-            ?? config('fatturapa.xml.default_codice_destinatario', '0000000');
+        $customerPec = trim((string) (optional($creditNote->customer)->pec ?? ''));
+        $customerSdiCode = trim((string) (optional($creditNote->customer)->sdi_code ?? ''));
+        $codiceDestinatario = $customerSdiCode !== ''
+            ? $customerSdiCode
+            : ($customerPec !== '' ? '0000000' : (string) config('fatturapa.xml.default_codice_destinatario', '0000000'));
 
         $xmlVersione = config('fatturapa.xml.versione', 'FPR12');
         $sistema = (string) config('fatturapa.xml.sistema_emittente', '');
@@ -63,10 +71,13 @@ class CreditNoteFatturaPaXmlGenerator
         $datiTrasmissione = $header->addChild('DatiTrasmissione');
         $idTrasm = $datiTrasmissione->addChild('IdTrasmittente');
         $idTrasm->addChild('IdPaese', 'IT');
-        $idTrasm->addChild('IdCodice', (string) $idTrasmittente);
+        $idTrasm->addChild('IdCodice', $sellerVat);
         $datiTrasmissione->addChild('ProgressivoInvio', (string) config('fatturapa.xml.progressivo_invio', '00001'));
         $datiTrasmissione->addChild('FormatoTrasmissione', $xmlVersione);
         $datiTrasmissione->addChild('CodiceDestinatario', (string) $codiceDestinatario);
+        if ($customerPec !== '' && $codiceDestinatario === '0000000') {
+            $datiTrasmissione->addChild('PECDestinatario', $customerPec);
+        }
         if ($company && $company->email) {
             $ct = $datiTrasmissione->addChild('ContattiTrasmittente');
             $ct->addChild('Email', (string) $company->email);
@@ -77,11 +88,13 @@ class CreditNoteFatturaPaXmlGenerator
         $datiAnagrafici = $cedente->addChild('DatiAnagrafici');
         $idFisc = $datiAnagrafici->addChild('IdFiscaleIVA');
         $idFisc->addChild('IdPaese', 'IT');
-        if ($sellerVat) {
-            $idFisc->addChild('IdCodice', $sellerVat);
+        $idFisc->addChild('IdCodice', $sellerVat);
+        if ($sellerTaxCode !== '') {
+            $datiAnagrafici->addChild('CodiceFiscale', $sellerTaxCode);
         }
         $anagrafica = $datiAnagrafici->addChild('Anagrafica');
         $anagrafica->addChild('Denominazione', (string) ($company->company_name ?? ''));
+        $datiAnagrafici->addChild('RegimeFiscale', $sellerTaxRegime);
         if ($company && $company->email) {
             $cont = $cedente->addChild('Contatti');
             $cont->addChild('Email', (string) $company->email);
@@ -93,6 +106,15 @@ class CreditNoteFatturaPaXmlGenerator
         if (!empty($sellerCity)) $sede->addChild('Comune', (string) $sellerCity);
         if (!empty($sellerProvince)) $sede->addChild('Provincia', (string) $sellerProvince);
         if (!empty($sellerCountry)) $sede->addChild('Nazione', (string) $sellerCountry);
+        if (!empty($company->rea_office) && !empty($company->rea_number)) {
+            $rea = $cedente->addChild('IscrizioneREA');
+            $rea->addChild('Ufficio', (string) $company->rea_office);
+            $rea->addChild('NumeroREA', (string) $company->rea_number);
+            if ($company->share_capital !== null) {
+                $rea->addChild('CapitaleSociale', number_format((float) $company->share_capital, 2, '.', ''));
+            }
+            $rea->addChild('StatoLiquidazione', $company->in_liquidation ? 'LS' : 'LN');
+        }
 
         // CessionarioCommittente
         $cessionario = $header->addChild('CessionarioCommittente');
@@ -107,7 +129,8 @@ class CreditNoteFatturaPaXmlGenerator
             $idF = $datiAn->addChild('IdFiscaleIVA');
             $idF->addChild('IdPaese', 'IT');
             $idF->addChild('IdCodice', $customerVat);
-        } elseif ($customer && !empty($customer->tax_code)) {
+        }
+        if ($customer && !empty($customer->tax_code)) {
             $datiAn->addChild('CodiceFiscale', (string) $customer->tax_code);
         }
         $an = $datiAn->addChild('Anagrafica');
@@ -149,12 +172,14 @@ class CreditNoteFatturaPaXmlGenerator
         $ivaSummary = [];
         $sumImponibile = 0.0;
         $sumImposta = 0.0;
+        $lineNumber = 1;
 
         // Nota di credito: importi negativi
         $sign = -1.0;
 
         foreach ($creditNote->items as $item) {
             $line = $datiBeni->addChild('DettaglioLinee');
+            $line->addChild('NumeroLinea', (string) $lineNumber++);
             $line->addChild('Descrizione', (string) ($item->product_name ?? optional($item->product)->name ?? ''));
             $qta = is_numeric($item->quantity) ? (float) $item->quantity : 0.0;
             $line->addChild('Quantita', number_format($qta, 3, '.', ''));
@@ -169,7 +194,7 @@ class CreditNoteFatturaPaXmlGenerator
             $aliquotaFmt = number_format((float) $aliquota, 2, '.', '');
             $line->addChild('AliquotaIVA', $aliquotaFmt);
             if ((float) $aliquota == 0.0) {
-                $line->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
+                $line->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2.2'));
             }
 
             $taxKey = $aliquotaFmt;
@@ -189,7 +214,7 @@ class CreditNoteFatturaPaXmlGenerator
             $ri = $datiBeni->addChild('DatiRiepilogo');
             $ri->addChild('AliquotaIVA', (string) $aliquota);
             if ((float) $aliquota == 0.0) {
-                $ri->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2'));
+                $ri->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2.2'));
             }
             $ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
             $ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));
