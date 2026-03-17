@@ -132,32 +132,6 @@
                     @endforeach
                 </select>
             </div>
-            <div class="col-md-6">
-                <label for="driver_signature">Firma Conducente</label>
-                <input type="text" id="driver_signature" name="driver_signature" class="form-control mb-2" value="{{ old('driver_signature') }}" placeholder="Nome firmatario conducente">
-                <div class="border rounded bg-white ddt-signature-pad" data-signature-role="driver" style="touch-action:none;">
-                    <canvas id="driver_signature_canvas" style="width:100%; height:160px; display:block;"></canvas>
-                </div>
-                <input type="hidden" name="driver_signature_data" id="driver_signature_data" value="{{ old('driver_signature_data') }}">
-                <input type="hidden" name="driver_signature_clear" id="driver_signature_clear" value="0">
-                <div class="d-flex gap-2 mt-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="driver_signature_clear_btn">Pulisci firma</button>
-                </div>
-                <div class="form-text">Firma con dito o pennino.</div>
-            </div>
-            <div class="col-md-6">
-                <label for="recipient_signature">Firma destinatario</label>
-                <input type="text" id="recipient_signature" name="recipient_signature" class="form-control mb-2" value="{{ old('recipient_signature') }}" placeholder="Nome firmatario destinatario">
-                <div class="border rounded bg-white ddt-signature-pad" data-signature-role="recipient" style="touch-action:none;">
-                    <canvas id="recipient_signature_canvas" style="width:100%; height:160px; display:block;"></canvas>
-                </div>
-                <input type="hidden" name="recipient_signature_data" id="recipient_signature_data" value="{{ old('recipient_signature_data') }}">
-                <input type="hidden" name="recipient_signature_clear" id="recipient_signature_clear" value="0">
-                <div class="d-flex gap-2 mt-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="recipient_signature_clear_btn">Pulisci firma</button>
-                </div>
-                <div class="form-text">Firma con dito o pennino.</div>
-            </div>
         </div>
 
         <div class="form-group">
@@ -198,6 +172,8 @@
             <label class="form-label" for="notes">Note</label>
             <textarea id="notes" name="notes" class="form-control">{{ old('notes') }}</textarea>
         </div>
+
+        @include('ddts._signature_fields')
     </form>
 </div>
     @include('quotes._product_modal', ['modalId' => 'ddtProductModal', 'modalFormId' => 'ddtProductModalForm', 'modalErrorId' => 'ddtProductModalError', 'modalSaveBtnId' => 'ddtProductModalSaveBtn', 'modalTitle' => 'Nuovo Prodotto'])

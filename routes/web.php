@@ -158,6 +158,8 @@ Route::middleware('auth')->group(function () {
 
     // DDT (Documenti di Trasporto)
     Route::get('ddts/customer-shipping-addresses', [DdtController::class, 'customerShippingAddresses'])->name('ddts.customer_shipping_addresses');
+    Route::get('ddts/{ddt}/signatures', [DdtController::class, 'editSignatures'])->name('ddts.signatures.edit');
+    Route::put('ddts/{ddt}/signatures', [DdtController::class, 'updateSignatures'])->name('ddts.signatures.update');
     Route::resource('ddts', DdtController::class);
     Route::get('ddt-options', [DdtOptionController::class, 'index'])->name('ddt-options.index');
     Route::post('ddt-options/{type}', [DdtOptionController::class, 'store'])->name('ddt-options.store');

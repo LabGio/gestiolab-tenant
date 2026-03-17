@@ -516,6 +516,43 @@ class DdtController extends Controller
         return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions'));
     }
 
+    public function editSignatures(string $id)
+    {
+		$ddt = Ddt::with('customer', 'shippingAddress')->findOrFail($id);
+        if (!empty($ddt->invoice_id)) {
+            abort(403, 'DDT già fatturato: modifica firme non consentita.');
+        }
+
+        return view('ddts.signatures', compact('ddt'));
+    }
+
+    public function updateSignatures(Request $request, string $id)
+    {
+        $ddt = Ddt::findOrFail($id);
+        if (!empty($ddt->invoice_id)) {
+            abort(403, 'DDT già fatturato: modifica firme non consentita.');
+        }
+
+        $request->validate([
+            'driver_signature' => 'nullable|string|max:255',
+            'recipient_signature' => 'nullable|string|max:255',
+            'driver_signature_data' => 'nullable|string',
+            'recipient_signature_data' => 'nullable|string',
+            'driver_signature_clear' => 'nullable|boolean',
+            'recipient_signature_clear' => 'nullable|boolean',
+        ]);
+
+        $ddt->driver_signature = $request->input('driver_signature');
+        $ddt->recipient_signature = $request->input('recipient_signature');
+        $ddt->saveQuietly();
+
+        $this->applySignatureImages($ddt, $request, true);
+
+        return redirect()
+            ->route('ddts.signatures.edit', $ddt)
+            ->with('success', 'Firme DDT aggiornate con successo.');
+    }
+
     public function update(Request $request, string $id)
     {
         $ddt = Ddt::findOrFail($id);

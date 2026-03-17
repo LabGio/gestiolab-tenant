@@ -17,6 +17,7 @@ class FatturaXmlGenerator
             'customer',
             'customer.addresses',
             'items.nature',
+            'items.serials',
             'items.product',
             'items.product.nature',
             'advanceInvoices',
@@ -215,6 +216,15 @@ class FatturaXmlGenerator
                 $this->appendIntentDeclarationData($line, $intentDeclarationData);
             }
 
+            foreach ($item->serials->sortBy('id') as $serial) {
+                $serialNumber = trim((string) ($serial->serial_number ?? ''));
+                if ($serialNumber === '') {
+                    continue;
+                }
+
+                $this->appendSerialData($line, $serialNumber);
+            }
+
             $imponibile = (float) $item->subtotal;
             $imposta = round($imponibile * ($aliquota / 100), 2);
             $sumImponibile += $imponibile;
@@ -361,5 +371,12 @@ class FatturaXmlGenerator
         $altriDati->addChild('TipoDato', 'INTENTO');
         $altriDati->addChild('RiferimentoTesto', (string) $intentDeclarationData['protocollo']);
         $altriDati->addChild('RiferimentoData', (string) $intentDeclarationData['data']);
+    }
+
+    private function appendSerialData(\SimpleXMLElement $line, string $serialNumber): void
+    {
+        $altriDati = $line->addChild('AltriDatiGestionali');
+        $altriDati->addChild('TipoDato', 'SERIALE');
+        $altriDati->addChild('RiferimentoTesto', $serialNumber);
     }
 }

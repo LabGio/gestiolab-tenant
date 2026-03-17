@@ -100,6 +100,7 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         const data = window.DDT_DATA || {};
+        const config = window.DDT_SIGNATURE_CONFIG || {};
 
         const pads = [
             setupPad('driver', data.initialDriverSignaturePath || ''),
@@ -112,7 +113,7 @@
             pads.forEach(function (pad) { pad.resize(); });
         });
 
-        const form = document.getElementById('ddtForm');
+        const form = document.getElementById(config.formId || 'ddtForm');
         if (form) {
             form.addEventListener('submit', function () {
                 pads.forEach(function (pad) { pad.exportData(); });

@@ -10,7 +10,7 @@ class CreditNoteFatturaPaXmlGenerator
 {
     public function __construct(private CreditNote $creditNote)
     {
-        $this->creditNote = $creditNote->loadMissing('customer', 'items.product', 'invoice');
+        $this->creditNote = $creditNote->loadMissing('customer', 'items.product', 'invoice.items.serials');
     }
 
     /**
@@ -197,6 +197,10 @@ class CreditNoteFatturaPaXmlGenerator
                 $line->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2.2'));
             }
 
+            foreach ($this->resolveSerialNumbersForItem($item) as $serialNumber) {
+                $this->appendSerialData($line, $serialNumber);
+            }
+
             $taxKey = $aliquotaFmt;
             $imponibile = $tot;
             $imposta = round($imponibile * ((float) $aliquota / 100), 2);
@@ -232,5 +236,90 @@ class CreditNoteFatturaPaXmlGenerator
         $fileName = sprintf('IT%s_%s.xml', $vat, $cnNumber);
 
         return ['xml' => $xmlString, 'filename' => $fileName];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function resolveSerialNumbersForItem($creditNoteItem): array
+    {
+        $invoice = $this->creditNote->invoice;
+        if (!$invoice || !$invoice->relationLoaded('items')) {
+            return [];
+        }
+
+        $sameProductItems = $invoice->items->filter(function ($invoiceItem) use ($creditNoteItem) {
+            return (int) ($invoiceItem->product_id ?? 0) === (int) ($creditNoteItem->product_id ?? 0);
+        });
+
+        if ($sameProductItems->isEmpty()) {
+            return [];
+        }
+
+        $matchedItems = $sameProductItems->filter(function ($invoiceItem) use ($creditNoteItem) {
+            if (round((float) ($invoiceItem->price ?? 0), 2) !== round((float) ($creditNoteItem->price ?? 0), 2)) {
+                return false;
+            }
+
+            if (!empty($creditNoteItem->sku) && !empty($invoiceItem->sku) && trim((string) $creditNoteItem->sku) !== trim((string) $invoiceItem->sku)) {
+                return false;
+            }
+
+            if (!empty($creditNoteItem->barcode) && !empty($invoiceItem->barcode) && trim((string) $creditNoteItem->barcode) !== trim((string) $invoiceItem->barcode)) {
+                return false;
+            }
+
+            if (!empty($creditNoteItem->nameproduct) && !empty($invoiceItem->nameproduct) && trim((string) $creditNoteItem->nameproduct) !== trim((string) $invoiceItem->nameproduct)) {
+                return false;
+            }
+
+            return true;
+        });
+
+        $sourceItems = $matchedItems->isNotEmpty() ? $matchedItems : $sameProductItems;
+
+        $serialNumbers = $sourceItems
+            ->flatMap(fn ($invoiceItem) => $invoiceItem->serials->pluck('serial_number'))
+            ->filter(fn ($serialNumber) => filled($serialNumber))
+            ->map(fn ($serialNumber) => trim((string) $serialNumber))
+            ->unique()
+            ->values();
+
+        $limit = $this->resolveSerialLimit($creditNoteItem->quantity ?? null);
+        if ($limit !== null) {
+            $serialNumbers = $serialNumbers->take($limit);
+        }
+
+        return $serialNumbers->all();
+    }
+
+    private function resolveSerialLimit($quantity): ?int
+    {
+        if (!is_numeric($quantity)) {
+            return null;
+        }
+
+        $numericQuantity = (float) $quantity;
+        if ($numericQuantity <= 0) {
+            return 0;
+        }
+
+        $roundedQuantity = (int) round($numericQuantity);
+
+        return abs($numericQuantity - $roundedQuantity) < 0.0001
+            ? $roundedQuantity
+            : null;
+    }
+
+    private function appendSerialData(\SimpleXMLElement $line, string $serialNumber): void
+    {
+        $serialNumber = trim($serialNumber);
+        if ($serialNumber === '') {
+            return;
+        }
+
+        $extraData = $line->addChild('AltriDatiGestionali');
+        $extraData->addChild('TipoDato', 'SERIALE');
+        $extraData->addChild('RiferimentoTesto', $serialNumber);
     }
 }
