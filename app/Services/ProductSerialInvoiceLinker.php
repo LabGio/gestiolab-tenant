@@ -22,16 +22,55 @@ class ProductSerialInvoiceLinker
     public function syncForInvoice(Invoice $invoice): array
     {
         $targetStatus = $invoice->status === 'draft' ? 'reserved' : 'sold';
+        $ddtLinkedStatus = $invoice->status === 'draft' ? 'shipped' : 'sold';
 
         $connection = $invoice->getConnectionName();
 
-        return DB::connection($connection)->transaction(function () use ($invoice, $targetStatus, $connection) {
-            $invoice->loadMissing('items');
+        return DB::connection($connection)->transaction(function () use ($invoice, $targetStatus, $ddtLinkedStatus, $connection) {
+            $invoice->loadMissing('items.ddtItems.serials');
+
+            $requiredSerialIdsByItemId = [];
+            $requiredSerialIds = [];
+
+            foreach ($invoice->items as $item) {
+                $ids = $item->ddtItems
+                    ->flatMap(fn ($ddtItem) => $ddtItem->serials)
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $requiredSerialIdsByItemId[(int) $item->id] = $ids;
+                $requiredSerialIds = array_merge($requiredSerialIds, $ids);
+            }
+
+            $requiredSerialIds = array_values(array_unique(array_map('intval', $requiredSerialIds)));
 
             // Se le righe sono state ricreate, potrebbero essere cambiate le PK: stacchiamo solo invoice_item_id.
             ProductSerial::on($connection)
                 ->where('invoice_id', $invoice->id)
                 ->update(['invoice_item_id' => null]);
+
+            foreach ($invoice->items as $item) {
+                $forcedSerialIds = $requiredSerialIdsByItemId[(int) $item->id] ?? [];
+                if (empty($forcedSerialIds)) {
+                    continue;
+                }
+
+                $forcedSerials = ProductSerial::on($connection)
+                    ->whereIn('id', $forcedSerialIds)
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($forcedSerials as $serial) {
+                    $serial->invoice_id = $invoice->id;
+                    $serial->invoice_item_id = $item->id;
+                    $serial->status = $ddtLinkedStatus;
+                    $serial->sold_at = $ddtLinkedStatus === 'sold' ? ($serial->sold_at ?? now()) : null;
+                    $serial->save();
+                }
+            }
 
             $warnings = [];
 
@@ -53,7 +92,10 @@ class ProductSerialInvoiceLinker
                     $toRelease = ProductSerial::on($connection)
                         ->where('invoice_id', $invoice->id)
                         ->where('product_id', $productId)
-                        ->where('status', 'reserved')
+                        ->when(!empty($requiredSerialIds), function ($query) use ($requiredSerialIds) {
+                            $query->whereNotIn('id', $requiredSerialIds);
+                        })
+                        ->whereIn('status', ['reserved', 'shipped'])
                         ->orderBy('id', 'desc')
                         ->limit($extra)
                         ->get();

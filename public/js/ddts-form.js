@@ -134,10 +134,42 @@
         byId: Object.create(null),
     };
 
+    function normalizeSerialEntry(serial) {
+        if (!serial) return null;
+        if (typeof serial === 'string') {
+            return {
+                id: '',
+                serial_number: serial,
+                status: 'available',
+                invoice_id: null,
+                invoice_item_id: null,
+            };
+        }
+
+        const serialNumber = serial.serial_number != null ? String(serial.serial_number) : '';
+        if (!serialNumber) return null;
+
+        return {
+            id: serial.id != null ? String(serial.id) : '',
+            serial_number: serialNumber,
+            status: serial.status != null ? String(serial.status) : 'available',
+            invoice_id: serial.invoice_id != null ? String(serial.invoice_id) : null,
+            invoice_item_id: serial.invoice_item_id != null ? String(serial.invoice_item_id) : null,
+        };
+    }
+
+    function normalizeProductSerials(product) {
+        if (!product) return [];
+        const serials = Array.isArray(product.serials) ? product.serials : [];
+        return serials.map(normalizeSerialEntry).filter(Boolean);
+    }
+
     function rebuildProductIndex() {
         productIndex.byId = Object.create(null);
         productCatalog.forEach(p => {
-            if (p && p.id != null) productIndex.byId[String(p.id)] = p;
+            if (!p || p.id == null) return;
+            p.serials = normalizeProductSerials(p);
+            productIndex.byId[String(p.id)] = p;
         });
     }
 
@@ -405,6 +437,13 @@
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal_with_vat]" value="" readonly>
                     </div>
                 </div>
+                <div class="row g-2 mt-1 serial-row" data-item-index="${index}" style="display:none;">
+                    <div class="col-12" data-serial-wrapper>
+                        <label class="form-label mb-1">Serial number</label>
+                        <select class="form-select ddt-serial-select" name="items[${index}][serial_ids][]" multiple size="4"></select>
+                        <div class="form-text serial-help-text">Per articoli serializzati seleziona un seriale per ogni pezzo spedito.</div>
+                    </div>
+                </div>
             </td>
         `;
         return row;
@@ -493,6 +532,106 @@
         const withVatInput = row.querySelector('input[name*="[subtotal_with_vat]"]');
         if (baseInput) baseInput.value = base.toFixed(2);
         if (withVatInput) withVatInput.value = withVat.toFixed(2);
+    }
+
+    function getSerialSelect(bottomRow) {
+        return bottomRow ? bottomRow.querySelector('select.ddt-serial-select') : null;
+    }
+
+    function getSerialRow(bottomRow) {
+        return bottomRow ? bottomRow.querySelector('.serial-row') : null;
+    }
+
+    function getSerialsForProduct(productId) {
+        if (productId == null || productId === '') return [];
+        const product = productIndex.byId[String(productId)] || null;
+        return product ? normalizeProductSerials(product) : [];
+    }
+
+    function parseStoredSelectedValues(selectEl) {
+        if (!selectEl || !selectEl.dataset.selectedValues) return [];
+        try {
+            const parsed = JSON.parse(selectEl.dataset.selectedValues);
+            delete selectEl.dataset.selectedValues;
+            return Array.isArray(parsed) ? parsed.map((value) => String(value)) : [];
+        } catch (e) {
+            delete selectEl.dataset.selectedValues;
+            return [];
+        }
+    }
+
+    function getSelectedSerialIds(bottomRow) {
+        const selectEl = getSerialSelect(bottomRow);
+        if (!selectEl) return [];
+        return Array.from(selectEl.selectedOptions || []).map((opt) => String(opt.value));
+    }
+
+    function updateSerialDrivenQuantity(bottomRow) {
+        if (!bottomRow) return;
+        const qtyInput = bottomRow.querySelector('input[name*="[quantity]"]');
+        const serialSelect = getSerialSelect(bottomRow);
+        const serialRow = getSerialRow(bottomRow);
+        const hasSerialUi = !!(serialRow && serialRow.style.display !== 'none' && serialSelect && serialSelect.options.length);
+
+        if (!qtyInput) return;
+
+        qtyInput.readOnly = hasSerialUi;
+        qtyInput.classList.toggle('bg-light', hasSerialUi);
+
+        if (!hasSerialUi) {
+            return;
+        }
+
+        const selectedCount = getSelectedSerialIds(bottomRow).length;
+        qtyInput.value = selectedCount > 0 ? String(selectedCount) : '';
+        updateRowSubtotals(bottomRow);
+        updateDdtTotal();
+    }
+
+    function renderSerialOptions(bottomRow, productId, preferredSelectedValues = null) {
+        if (!bottomRow) return;
+
+        const serialRow = getSerialRow(bottomRow);
+        const serialSelect = getSerialSelect(bottomRow);
+        const helpText = bottomRow.querySelector('.serial-help-text');
+        if (!serialRow || !serialSelect) return;
+
+        const serials = getSerialsForProduct(productId);
+        const currentSelection = Array.isArray(preferredSelectedValues)
+            ? preferredSelectedValues.map((value) => String(value))
+            : getSelectedSerialIds(bottomRow);
+
+        if (!serials.length) {
+            serialSelect.innerHTML = '';
+            serialRow.style.display = 'none';
+            if (helpText) helpText.textContent = 'Questo articolo non ha serial number associati.';
+            updateSerialDrivenQuantity(bottomRow);
+            return;
+        }
+
+        serialRow.style.display = '';
+        serialSelect.innerHTML = '';
+        serialSelect.size = Math.min(Math.max(serials.length, 4), 8);
+
+        serials.forEach((serial) => {
+            const option = document.createElement('option');
+            option.value = serial.id;
+            option.textContent = serial.status && serial.status !== 'available'
+                ? `${serial.serial_number} — ${String(serial.status).toUpperCase()}`
+                : serial.serial_number;
+
+            const selected = currentSelection.includes(String(serial.id));
+            const selectable = serial.status === 'available' || selected;
+            option.selected = selected;
+            option.disabled = !selectable;
+            serialSelect.appendChild(option);
+        });
+
+        if (helpText) {
+            helpText.textContent = 'Per articoli serializzati seleziona un seriale per ogni pezzo spedito.';
+        }
+
+        updateSerialDrivenQuantity(bottomRow);
     }
 
     function getProductIdForTopRow(topRow) {
@@ -612,6 +751,16 @@
 
         const subtotalWithVatInput = rowForDetails.querySelector('input[name*="[subtotal_with_vat]"]');
         if (subtotalWithVatInput) subtotalWithVatInput.value = '';
+
+        const serialSelect = getSerialSelect(rowForDetails);
+        if (serialSelect) {
+            serialSelect.innerHTML = '';
+        }
+
+        const serialRow = getSerialRow(rowForDetails);
+        if (serialRow) {
+            serialRow.style.display = 'none';
+        }
 
         updateDdtTotal();
     }
@@ -864,11 +1013,20 @@
             if (existingTopRow) {
                 suppressProductSelectChange = true;
                 try {
-                    incrementQuantityForTopRow(existingTopRow, 1);
+                    const existingBottomRow = getBottomRowForTopRow(existingTopRow);
+                    const existingSerialSelect = getSerialSelect(existingBottomRow);
+                    const hasSerialTracking = !!(existingSerialSelect && existingSerialSelect.options.length);
+
+                    if (!hasSerialTracking) {
+                        incrementQuantityForTopRow(existingTopRow, 1);
+                    }
+
                     focusTopRow(existingTopRow);
 
                     const name = getSelectedProductNameFromTopRow(existingTopRow, selectedId) || 'Prodotto';
-                    showActionToast(`${name} già presente: quantità incrementata (+1).`);
+                    showActionToast(hasSerialTracking
+                        ? `${name} già presente: seleziona un altro serial number sulla riga esistente.`
+                        : `${name} già presente: quantità incrementata (+1).`);
                     highlightMergedRows(existingTopRow);
 
                     clearItemRows(topRow);
@@ -880,7 +1038,12 @@
         }
 
         const resolved = selectedId ? (productIndex.byId[selectedId] || null) : null;
-        if (!resolved) return;
+        if (!resolved) {
+            if (bottomRow) {
+                renderSerialOptions(bottomRow, '', []);
+            }
+            return;
+        }
 
         // Descrizione / SKU / Barcode
         const descInput = topRow.querySelector('input[name*="[description]"]');
@@ -907,6 +1070,11 @@
 
         const qtyInput = (bottomRow || topRow).querySelector('input[name*="[quantity]"]');
         if (qtyInput && (!qtyInput.value || parseFloat(qtyInput.value) === 0)) qtyInput.value = 1;
+
+        if (bottomRow) {
+            const storedSelected = parseStoredSelectedValues(getSerialSelect(bottomRow));
+            renderSerialOptions(bottomRow, selectedId, storedSelected);
+        }
 
         if (bottomRow) updateRowSubtotals(bottomRow);
         updateDdtTotal();
@@ -1204,6 +1372,16 @@
     });
 
     document.addEventListener('change', function (e) {
+        if (e.target.matches('select.ddt-serial-select')) {
+            const row = e.target.closest('tr');
+            const bottomRow = row && row.classList.contains('ddt-item-row-top') ? getBottomRowForTopRow(row) : row;
+            if (!bottomRow) return;
+
+            updateSerialDrivenQuantity(bottomRow);
+            updateAvailabilityHintForRow(bottomRow);
+            return;
+        }
+
         if (e.target.matches('input[name*="[quantity]"]') || e.target.matches('select[name*="[processing_type_id]"]')) {
             const row = e.target.closest('tr');
             const bottomRow = row && row.classList.contains('ddt-item-row-top') ? getBottomRowForTopRow(row) : row;

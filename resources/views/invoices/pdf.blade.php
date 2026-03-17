@@ -238,11 +238,15 @@
                     $productName = $item->nameproduct ?: optional($item->product)->name;
                     $barcode = $item->barcode ?: optional($item->product)->barcode;
                     $description = $item->description ?: optional($item->product)->description;
+                    $serialNumbers = $item->serials->pluck('serial_number')->filter()->values();
                 @endphp
                 <td>
                     <div class="product-name">{{ $productName ?: '-' }}</div>
                     @if(!empty($barcode))
                         <div class="product-meta">Barcode: {{ $barcode }}</div>
+                    @endif
+                    @if($serialNumbers->isNotEmpty())
+                        <div class="product-meta">Seriali: {{ $serialNumbers->implode(', ') }}</div>
                     @endif
                     @if(!empty($description))
                         <div class="product-desc">{!! nl2br(e($description)) !!}</div>

@@ -112,7 +112,12 @@
         <tbody>
             @foreach($ddt->items as $item)
             <tr>
-                <td>{{ optional($item->product)->name }}</td>
+                <td>
+                    <div>{{ optional($item->product)->name }}</div>
+                    @if($item->serials->count())
+                        <div class="small text-muted">Seriali: {{ $item->serials->pluck('serial_number')->implode(', ') }}</div>
+                    @endif
+                </td>
                 <td>{{ $item->quantity }}</td>
                 <td>€ {{ number_format($item->price, 2, ',', '.') }}</td>
                 @if(config('features.third_party'))

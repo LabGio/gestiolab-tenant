@@ -26,7 +26,7 @@ class CreateInvoiceFromDdts
             }
 
             $collection->each(function (Ddt $ddt) {
-                $ddt->loadMissing('items.product', 'order');
+                $ddt->loadMissing('items.product', 'items.serials', 'order');
             });
 
             $customerIds = $collection->pluck('customer_id')->unique()->values();
@@ -84,7 +84,7 @@ class CreateInvoiceFromDdts
                 foreach ($ddt->items as $item) {
                     $subtotal = (float) $item->subtotal;
                     $vatRate = $item->vat_rate ?? ($item->product->vat_rate ?? 22.00);
-                    $invoice->items()->create([
+                    $invoiceItem = $invoice->items()->create([
                         'product_id' => $item->product_id,
                         'nameproduct' => $item->nameproduct ?? ($item->product->name ?? null),
                         'description' => $item->description ?? ($item->product->description ?? null),
@@ -96,6 +96,10 @@ class CreateInvoiceFromDdts
                         'nature_id' => (float) $vatRate === 0.0 ? ($item->nature_id ?? ($item->product->nature_id ?? null)) : null,
                         'subtotal' => $subtotal,
                     ]);
+
+                    $item->invoice_item_id = $invoiceItem->id;
+                    $item->save();
+
                     $total += $subtotal;
                 }
 

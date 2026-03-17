@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class ProductSerial extends Model
 {
@@ -43,5 +44,11 @@ class ProductSerial extends Model
     public function receivedInvoice(): BelongsTo
     {
         return $this->belongsTo(ReceivedInvoice::class);
+    }
+
+    public function ddtItems(): BelongsToMany
+    {
+        return $this->belongsToMany(DdtItem::class, 'ddt_item_serials')
+            ->withTimestamps();
     }
 }

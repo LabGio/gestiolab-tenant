@@ -10,6 +10,7 @@ class ProductSerialController extends Controller
 {
     private const STATUSES = [
         'available',
+        'shipped',
         'sold',
         'reserved',
         'returned',

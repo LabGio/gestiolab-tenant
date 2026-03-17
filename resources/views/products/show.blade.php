@@ -46,7 +46,7 @@
                 <div class="col-12 col-md-3">
                     <label for="status" class="form-label mb-0">Stato</label>
                     <select class="form-select" id="status" name="status">
-                        @php($statuses = ['available' => 'Disponibile', 'sold' => 'Venduto', 'reserved' => 'Riservato', 'returned' => 'Reso', 'defective' => 'Difettoso'])
+                        @php($statuses = ['available' => 'Disponibile', 'shipped' => 'Spedito', 'sold' => 'Venduto', 'reserved' => 'Riservato', 'returned' => 'Reso', 'defective' => 'Difettoso'])
                         @foreach($statuses as $key => $label)
                             <option value="{{ $key }}" {{ old('status', 'available') === $key ? 'selected' : '' }}>{{ $label }}</option>
                         @endforeach

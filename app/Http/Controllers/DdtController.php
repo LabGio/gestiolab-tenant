@@ -17,8 +17,10 @@ use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\ContoTerziService;
 use App\Services\CreateDdtFromOrders;
+use App\Services\ProductSerialDdtLinker;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -29,12 +31,14 @@ class DdtController extends Controller
 {
     private CompanyService $companyService;
     private ContoTerziService $contoTerziService;
+    private ProductSerialDdtLinker $productSerialDdtLinker;
 
-    public function __construct(CompanyService $companyService, ContoTerziService $contoTerziService)
+    public function __construct(CompanyService $companyService, ContoTerziService $contoTerziService, ProductSerialDdtLinker $productSerialDdtLinker)
     {
         $this->middleware('auth');
         $this->companyService = $companyService;
         $this->contoTerziService = $contoTerziService;
+        $this->productSerialDdtLinker = $productSerialDdtLinker;
     }
 
     public function index()
@@ -94,20 +98,9 @@ class DdtController extends Controller
     public function create()
     {
         $customers = Customer::all();
-        $products = Product::with(['serials:id,product_id,serial_number'])->get();
+        $products = Product::with(['serials:id,product_id,serial_number,status,invoice_id,invoice_item_id'])->get();
 
-        $productCatalog = $products->map(function ($p) {
-            return [
-                'id' => $p->id,
-                'sku' => $p->sku,
-                'name' => $p->name,
-                'barcode' => $p->barcode,
-                'description' => $p->description,
-                'selling_price' => $p->selling_price,
-                'vat_rate' => $p->vat_rate,
-                'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
-            ];
-        })->values()->all();
+        $productCatalog = $this->buildProductCatalog($products);
 
         $year = now()->year;
 
@@ -228,7 +221,7 @@ class DdtController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
@@ -251,6 +244,8 @@ class DdtController extends Controller
             'items.*.description' => 'nullable|string|max:1000',
             'items.*.sku' => 'nullable|string|max:255',
             'items.*.barcode' => 'nullable|string|max:255',
+            'items.*.serial_ids' => 'nullable|array',
+            'items.*.serial_ids.*' => 'integer|exists:product_serials,id',
             'items.*.quantity' => 'required|numeric|min:0.001|regex:/^\d+(\.\d{1,3})?$/',
             'items.*.price' => 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
@@ -260,6 +255,8 @@ class DdtController extends Controller
             'items.*.third_party_price_list_id' => 'nullable|integer|exists:third_party_price_lists,id',
             'items.*.price_manually_overridden' => 'nullable|boolean',
         ]);
+
+        $this->validateSerialSelections((array) ($validated['items'] ?? []));
 
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
@@ -337,35 +334,42 @@ class DdtController extends Controller
             return redirect()->route('ddts.index')->with('success', 'DDT scarico conto terzi creato con successo.');
         }
 
-        $ddt = Ddt::create([
-            'customer_id' => $customer->id,
-            'shipping_address_id' => $shippingAddressId,
-            'ddt_date' => $request->ddt_date,
-            'total' => $request->total,
-            'status' => $request->status,
-            'packages_count' => $request->filled('packages_count') ? (int) $request->packages_count : null,
-            'goods_appearance' => $request->goods_appearance ?? null,
-            'transportation_method' => $request->transportation_method ?? null,
-            'freight_type' => $request->freight_type ?? null,
-            'reason' => $request->reason ?? null,
-            'driver_signature' => $request->driver_signature ?? null,
-            'recipient_signature' => $request->recipient_signature ?? null,
-            'ddt_type' => $ddtType,
-            'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
-            'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
-            'notes' => $request->notes ?? null,
-        ]);
+        $ddt = null;
 
-        if ($request->filled('ddt_number')) {
-            $ddt->ddt_number = $request->ddt_number;
-            $ddt->saveQuietly();
-        }
+        DB::transaction(function () use ($request, $customer, $shippingAddressId, $ddtType, &$ddt) {
+            $ddt = Ddt::create([
+                'customer_id' => $customer->id,
+                'shipping_address_id' => $shippingAddressId,
+                'ddt_date' => $request->ddt_date,
+                'total' => $request->total,
+                'status' => $request->status,
+                'packages_count' => $request->filled('packages_count') ? (int) $request->packages_count : null,
+                'goods_appearance' => $request->goods_appearance ?? null,
+                'transportation_method' => $request->transportation_method ?? null,
+                'freight_type' => $request->freight_type ?? null,
+                'reason' => $request->reason ?? null,
+                'driver_signature' => $request->driver_signature ?? null,
+                'recipient_signature' => $request->recipient_signature ?? null,
+                'ddt_type' => $ddtType,
+                'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
+                'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
+                'notes' => $request->notes ?? null,
+            ]);
 
-        $this->applySignatureImages($ddt, $request, false);
+            if ($request->filled('ddt_number')) {
+                $ddt->ddt_number = $request->ddt_number;
+                $ddt->saveQuietly();
+            }
 
-        if ($request->has('items')) {
-            foreach ($request->items as $itemData) {
+            $this->applySignatureImages($ddt, $request, false);
+
+            $serialIdsByDdtItemId = [];
+
+            foreach ((array) $request->items as $itemData) {
                 $product = Product::findOrFail((int) $itemData['product_id']);
+                $serialIds = collect($itemData['serial_ids'] ?? [])->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+                unset($itemData['serial_ids']);
+
                 $resolvedName = (string) ($product->name ?? '');
                 $itemData['nameproduct'] = function_exists('mb_substr')
                     ? mb_substr($resolvedName, 0, 100)
@@ -381,9 +385,13 @@ class DdtController extends Controller
                 $itemData['processing_type_id'] = $itemData['processing_type_id'] ?? null;
                 $itemData['third_party_price_list_id'] = $itemData['third_party_price_list_id'] ?? null;
                 $itemData['price_manually_overridden'] = (bool) ($itemData['price_manually_overridden'] ?? false);
-                $ddt->items()->create($itemData);
+
+                $ddtItem = $ddt->items()->create($itemData);
+                $serialIdsByDdtItemId[$ddtItem->id] = $serialIds;
             }
-        }
+
+            $this->productSerialDdtLinker->syncForDdt($ddt, $serialIdsByDdtItemId);
+        });
 
         return redirect()->route('ddts.index')->with('success', 'DDT creato con successo.');
     }
@@ -409,6 +417,7 @@ class DdtController extends Controller
         'inboundDdt',
             'shippingAddress',
             'items.product',
+        'items.serials',
         'items.thirdPartyPriceList',
             'items.orderItem.order',
             'order',
@@ -423,12 +432,12 @@ class DdtController extends Controller
 
     public function edit(string $id)
     {
-		$ddt = Ddt::with('customer', 'principalCustomer', 'inboundDdt', 'items.product', 'items.processingTypeModel')->findOrFail($id);
+		$ddt = Ddt::with('customer', 'principalCustomer', 'inboundDdt', 'items.product', 'items.processingTypeModel', 'items.serials')->findOrFail($id);
         if (!empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica non consentita.');
         }
         $customers = Customer::all();
-        $products = Product::with(['serials:id,product_id,serial_number'])->get();
+        $products = Product::with(['serials:id,product_id,serial_number,status,invoice_id,invoice_item_id'])->get();
         $principalCustomers = Customer::query()
             ->when((bool) config('features.third_party'), function ($query) {
                 $query->where('is_third_party_principal', true);
@@ -473,18 +482,7 @@ class DdtController extends Controller
             ->pluck('name')
             ->values();
 
-        $productCatalog = $products->map(function ($p) {
-            return [
-                'id' => $p->id,
-                'sku' => $p->sku,
-                'name' => $p->name,
-                'barcode' => $p->barcode,
-                'description' => $p->description,
-                'selling_price' => $p->selling_price,
-                'vat_rate' => $p->vat_rate,
-                'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
-            ];
-        })->values()->all();
+        $productCatalog = $this->buildProductCatalog($products);
 
         $ddtYear = $ddt->ddt_date ? \Carbon\Carbon::parse($ddt->ddt_date)->year : now()->year;
 
@@ -525,7 +523,7 @@ class DdtController extends Controller
             abort(403, 'DDT già fatturato: modifica non consentita.');
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
@@ -550,6 +548,8 @@ class DdtController extends Controller
             'items.*.description' => 'nullable|string|max:1000',
             'items.*.sku' => 'nullable|string|max:255',
             'items.*.barcode' => 'nullable|string|max:255',
+            'items.*.serial_ids' => 'nullable|array',
+            'items.*.serial_ids.*' => 'integer|exists:product_serials,id',
             'items.*.quantity' => 'required|numeric|min:0.001|regex:/^\d+(\.\d{1,3})?$/',
             'items.*.price' => 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
@@ -559,6 +559,8 @@ class DdtController extends Controller
             'items.*.third_party_price_list_id' => 'nullable|integer|exists:third_party_price_lists,id',
             'items.*.price_manually_overridden' => 'nullable|boolean',
         ]);
+
+        $this->validateSerialSelections((array) ($validated['items'] ?? []));
 
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
@@ -593,38 +595,50 @@ class DdtController extends Controller
             ]);
         }
 
-        $ddt->update([
-            'customer_id' => $customer->id,
-            'shipping_address_id' => $shippingAddressId,
-            'ddt_date' => $request->ddt_date,
-            'total' => $request->total,
-            'status' => $request->status,
-            'packages_count' => $request->filled('packages_count') ? (int) $request->packages_count : null,
-            'goods_appearance' => $request->goods_appearance ?? null,
-            'transportation_method' => $request->transportation_method ?? null,
-            'freight_type' => $request->freight_type ?? null,
-            'reason' => $request->reason ?? null,
-            'driver_signature' => $request->driver_signature ?? null,
-            'recipient_signature' => $request->recipient_signature ?? null,
-            'ddt_type' => $ddtType,
-            'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
-            'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
-            'notes' => $request->notes ?? null,
-        ]);
+        DB::transaction(function () use ($request, $customer, $shippingAddressId, $ddtType, $ddt) {
+            $oldSerialIds = $ddt->items()
+                ->with('serials:id')
+                ->get()
+                ->flatMap(fn ($item) => $item->serials->pluck('id'))
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
 
-        if ($request->filled('ddt_number')) {
-            $ddt->ddt_number = $request->ddt_number;
-            $ddt->saveQuietly();
-        }
+            $ddt->update([
+                'customer_id' => $customer->id,
+                'shipping_address_id' => $shippingAddressId,
+                'ddt_date' => $request->ddt_date,
+                'total' => $request->total,
+                'status' => $request->status,
+                'packages_count' => $request->filled('packages_count') ? (int) $request->packages_count : null,
+                'goods_appearance' => $request->goods_appearance ?? null,
+                'transportation_method' => $request->transportation_method ?? null,
+                'freight_type' => $request->freight_type ?? null,
+                'reason' => $request->reason ?? null,
+                'driver_signature' => $request->driver_signature ?? null,
+                'recipient_signature' => $request->recipient_signature ?? null,
+                'ddt_type' => $ddtType,
+                'inbound_ddt_id' => $request->filled('inbound_ddt_id') ? (int) $request->inbound_ddt_id : null,
+                'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
+                'notes' => $request->notes ?? null,
+            ]);
 
-        $this->applySignatureImages($ddt, $request, true);
+            if ($request->filled('ddt_number')) {
+                $ddt->ddt_number = $request->ddt_number;
+                $ddt->saveQuietly();
+            }
 
-        // replace items
-        $ddt->items()->delete();
+            $this->applySignatureImages($ddt, $request, true);
 
-        if ($request->has('items')) {
-            foreach ($request->items as $itemData) {
+            $ddt->items()->delete();
+
+            $serialIdsByDdtItemId = [];
+            foreach ((array) $request->items as $itemData) {
                 $product = Product::findOrFail((int) $itemData['product_id']);
+                $serialIds = collect($itemData['serial_ids'] ?? [])->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+                unset($itemData['serial_ids']);
+
                 $resolvedName = (string) ($product->name ?? '');
                 $itemData['nameproduct'] = function_exists('mb_substr')
                     ? mb_substr($resolvedName, 0, 100)
@@ -640,9 +654,13 @@ class DdtController extends Controller
                 $itemData['processing_type_id'] = $itemData['processing_type_id'] ?? null;
                 $itemData['third_party_price_list_id'] = $itemData['third_party_price_list_id'] ?? null;
                 $itemData['price_manually_overridden'] = (bool) ($itemData['price_manually_overridden'] ?? false);
-                $ddt->items()->create($itemData);
+
+                $ddtItem = $ddt->items()->create($itemData);
+                $serialIdsByDdtItemId[$ddtItem->id] = $serialIds;
             }
-        }
+
+            $this->productSerialDdtLinker->syncForDdt($ddt, $serialIdsByDdtItemId, $oldSerialIds);
+        });
 
         if ($ddtType === 'third_party_outbound' && $ddt->inbound_ddt_id) {
             $this->contoTerziService->aggiornaStatoCaricoSeCompletato((int) $ddt->inbound_ddt_id);
@@ -657,14 +675,25 @@ class DdtController extends Controller
         if (!empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: eliminazione non consentita.');
         }
+
+        $serialIds = $ddt->items()
+            ->with('serials:id')
+            ->get()
+            ->flatMap(fn ($item) => $item->serials->pluck('id'))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
         $ddt->delete();
+        $this->productSerialDdtLinker->refreshSerialStatuses($serialIds, $ddt->getConnectionName());
 
         return redirect()->route('ddts.index')->with('success', 'DDT eliminato con successo.');
     }
 
     public function pdf(string $id)
     {
-		$ddt = Ddt::with('customer', 'shippingAddress', 'items', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
+		$ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
 
         $companyData = $this->companyService->getCompanyDataForPdf();
 
@@ -678,7 +707,7 @@ class DdtController extends Controller
 
     public function sendPdfEmail(string $id)
     {
-		$ddt = Ddt::with('customer', 'shippingAddress', 'items', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
+		$ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
 
         $email = trim((string) ($ddt->customer?->email ?? ''));
         if ($email === '') {
@@ -735,6 +764,84 @@ class DdtController extends Controller
         }
 
         return sprintf('DDT%d-%06d', $year, $seq);
+    }
+
+    private function buildProductCatalog($products): array
+    {
+        return $products->map(function ($p) {
+            return [
+                'id' => $p->id,
+                'sku' => $p->sku,
+                'name' => $p->name,
+                'barcode' => $p->barcode,
+                'description' => $p->description,
+                'selling_price' => $p->selling_price,
+                'vat_rate' => $p->vat_rate,
+                'serials' => $p->serials
+                    ? $p->serials->map(fn ($serial) => [
+                        'id' => $serial->id,
+                        'serial_number' => $serial->serial_number,
+                        'status' => $serial->status,
+                        'invoice_id' => $serial->invoice_id,
+                        'invoice_item_id' => $serial->invoice_item_id,
+                    ])->values()->all()
+                    : [],
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $items
+     */
+    private function validateSerialSelections(array $items): void
+    {
+        $productIds = collect($items)
+            ->pluck('product_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        if ($productIds->isEmpty()) {
+            return;
+        }
+
+        $trackedProducts = Product::query()
+            ->withCount('serials')
+            ->whereIn('id', $productIds->all())
+            ->get(['id'])
+            ->keyBy('id');
+
+        $messages = [];
+
+        foreach ($items as $index => $item) {
+            $productId = (int) ($item['product_id'] ?? 0);
+            if ($productId <= 0) {
+                continue;
+            }
+
+            $product = $trackedProducts->get($productId);
+            $hasSerialTracking = $product && (int) ($product->serials_count ?? 0) > 0;
+
+            if (!$hasSerialTracking) {
+                continue;
+            }
+
+            $quantity = round((float) ($item['quantity'] ?? 0), 3);
+            $selectedCount = collect($item['serial_ids'] ?? [])->filter(fn ($id) => $id !== null && $id !== '')->unique()->count();
+
+            if (abs($quantity - round($quantity)) > 0.0001) {
+                $messages["items.$index.quantity"] = 'I prodotti con serial number devono avere quantità intera.';
+            }
+
+            if ((int) round($quantity) !== $selectedCount) {
+                $messages["items.$index.serial_ids"] = 'Seleziona un serial number per ogni pezzo spedito.';
+            }
+        }
+
+        if (!empty($messages)) {
+            throw ValidationException::withMessages($messages);
+        }
     }
 
     private function applySignatureImages(Ddt $ddt, Request $request, bool $allowClear): void

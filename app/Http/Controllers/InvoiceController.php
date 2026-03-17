@@ -7,6 +7,7 @@ use App\Http\Requests\InvoiceRequest;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Address;
+use App\Models\DdtItem;
 use App\Models\Nature;
 use App\Models\Product;
 use App\Services\CompanyService;
@@ -398,7 +399,7 @@ class InvoiceController extends Controller
 
 	public function show(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments')->findOrFail($id);
 
 		$fatturapaNotifications = $invoice->fatturapaNotifications()
 			->latest('received_at')
@@ -512,7 +513,7 @@ class InvoiceController extends Controller
 
 	public function edit(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product', 'advanceInvoices')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
 		$customers = Customer::all();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
 		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
@@ -655,6 +656,10 @@ class InvoiceController extends Controller
 				$invoice->items()->create($itemData);
 			}
 
+			if ($invoice->ddts()->exists()) {
+				$this->relinkDdtItemsToInvoiceItems($invoice);
+			}
+
 			$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
 		}
 
@@ -666,6 +671,55 @@ class InvoiceController extends Controller
 		}
 
 		return $redirect;
+	}
+
+	private function relinkDdtItemsToInvoiceItems(Invoice $invoice): void
+	{
+		$invoice->loadMissing('items');
+
+		$ddtItems = DdtItem::query()
+			->whereHas('ddt', function ($query) use ($invoice) {
+				$query->where('invoice_id', $invoice->id);
+			})
+			->orderBy('ddt_id')
+			->orderBy('id')
+			->get();
+
+		if ($ddtItems->isEmpty()) {
+			return;
+		}
+
+		$candidates = $invoice->items->values();
+		$usedInvoiceItemIds = [];
+
+		foreach ($ddtItems as $ddtItem) {
+			$match = $candidates->first(function ($invoiceItem) use ($ddtItem, $usedInvoiceItemIds) {
+				if (in_array($invoiceItem->id, $usedInvoiceItemIds, true)) {
+					return false;
+				}
+
+				return (int) $invoiceItem->product_id === (int) $ddtItem->product_id
+					&& round((float) $invoiceItem->quantity, 3) === round((float) $ddtItem->quantity, 3)
+					&& round((float) $invoiceItem->price, 2) === round((float) $ddtItem->price, 2)
+					&& round((float) $invoiceItem->subtotal, 2) === round((float) $ddtItem->subtotal, 2);
+			});
+
+			if (!$match) {
+				$match = $candidates->first(function ($invoiceItem) use ($ddtItem, $usedInvoiceItemIds) {
+					if (in_array($invoiceItem->id, $usedInvoiceItemIds, true)) {
+						return false;
+					}
+
+					return (int) $invoiceItem->product_id === (int) $ddtItem->product_id;
+				});
+			}
+
+			if ($match) {
+				$ddtItem->invoice_item_id = $match->id;
+				$ddtItem->save();
+				$usedInvoiceItemIds[] = (int) $match->id;
+			}
+		}
 	}
 
 	public function destroy(string $id)
@@ -683,7 +737,7 @@ class InvoiceController extends Controller
 
 	public function pdf(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'advanceInvoices')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
 
 		if (!$invoice->isAdvance() && $invoice->advanceInvoices->isNotEmpty()) {
 			$advanceCompensation = (float) $invoice->advanceInvoices->sum(function ($advance) {
@@ -705,7 +759,7 @@ class InvoiceController extends Controller
 
 	public function sendPdfEmail(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'advanceInvoices')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
 
 		$email = trim((string) ($invoice->customer?->email ?? ''));
 		if ($email === '') {

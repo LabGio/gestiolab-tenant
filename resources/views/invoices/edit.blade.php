@@ -216,6 +216,14 @@
                                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal_with_vat]" value="{{ old('items.'.$i.'.subtotal_with_vat', round(($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2)) }}" readonly>
                                     </div>
+                                    @if($item->serials->count())
+                                        <div class="col-md-12">
+                                            <label class="form-label mb-1">Serial number collegati</label>
+                                            <div class="form-control-plaintext border rounded bg-white px-2 py-1">
+                                                {{ $item->serials->pluck('serial_number')->implode(', ') }}
+                                            </div>
+                                        </div>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

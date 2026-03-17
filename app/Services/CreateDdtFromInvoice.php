@@ -11,6 +11,10 @@ use Illuminate\Validation\ValidationException;
 
 class CreateDdtFromInvoice
 {
+    public function __construct(private ProductSerialDdtLinker $productSerialDdtLinker)
+    {
+    }
+
     /**
      * @param array<int,float|int|string>|array<string,mixed> $quantitiesByInvoiceItemId  [invoice_item_id => quantity]
      * @param array<string,mixed> $attributes
@@ -18,7 +22,7 @@ class CreateDdtFromInvoice
     public function execute(Invoice $invoice, array $quantitiesByInvoiceItemId = [], array $attributes = []): Ddt
     {
         return DB::transaction(function () use ($invoice, $quantitiesByInvoiceItemId, $attributes) {
-            $invoice->loadMissing('items.product', 'customer');
+            $invoice->loadMissing('items.product', 'items.serials', 'items.ddtItems.serials', 'customer');
 
             if ($invoice->items->isEmpty()) {
                 throw ValidationException::withMessages([
@@ -101,6 +105,7 @@ class CreateDdtFromInvoice
             ]);
 
             $total = 0;
+            $serialIdsByDdtItemId = [];
             foreach ($requested as $invoiceItemId => $qty) {
                 $invoiceItem = $invoice->items->firstWhere('id', $invoiceItemId);
                 if (!$invoiceItem) {
@@ -120,7 +125,37 @@ class CreateDdtFromInvoice
 
                 $subtotal = $qty * (float) $invoiceItem->price;
 
-                $ddt->items()->create([
+                $selectedSerialIds = [];
+                if ($invoiceItem->serials->isNotEmpty()) {
+                    if (abs($qty - round($qty)) > 0.0001) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Le righe con serial number devono avere quantità intera.',
+                        ]);
+                    }
+
+                    $alreadyShippedSerialIds = $invoiceItem->ddtItems
+                        ->flatMap(fn ($ddtItem) => $ddtItem->serials)
+                        ->pluck('id')
+                        ->map(fn ($id) => (int) $id)
+                        ->unique()
+                        ->values();
+
+                    $selectedSerialIds = $invoiceItem->serials
+                        ->pluck('id')
+                        ->map(fn ($id) => (int) $id)
+                        ->reject(fn ($id) => $alreadyShippedSerialIds->contains($id))
+                        ->take((int) round($qty))
+                        ->values()
+                        ->all();
+
+                    if (count($selectedSerialIds) !== (int) round($qty)) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Serial number insufficienti per creare il DDT dalla fattura.',
+                        ]);
+                    }
+                }
+
+                $ddtItem = $ddt->items()->create([
                     'invoice_item_id' => $invoiceItem->id,
                     'product_id' => $invoiceItem->product_id,
                     'nameproduct' => $invoiceItem->nameproduct ?? null,
@@ -136,10 +171,14 @@ class CreateDdtFromInvoice
                     'subtotal' => $subtotal,
                 ]);
 
+                $serialIdsByDdtItemId[$ddtItem->id] = $selectedSerialIds;
+
                 $total += $subtotal;
             }
 
             $ddt->update(['total' => $total]);
+
+            $this->productSerialDdtLinker->syncForDdt($ddt, $serialIdsByDdtItemId);
 
             return $ddt;
         });

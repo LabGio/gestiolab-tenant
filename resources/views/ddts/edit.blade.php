@@ -247,6 +247,12 @@
                         </tr>
                         <tr class="ddt-item-row-bottom table-light border-top-0" data-item-index="{{ $i }}" style="border-bottom: 4px solid var(--bs-secondary) !important;">
                             <td colspan="2">
+                                @php
+                                    $productSerialOptions = optional($products->firstWhere('id', $item->product_id))->serials ?? collect();
+                                    $selectedSerialIds = collect(old('items.'.$i.'.serial_ids', $item->serials->pluck('id')->all()))
+                                        ->map(fn ($id) => (string) $id)
+                                        ->all();
+                                @endphp
                                 <div class="row g-2">
                                     <div class="col-md-2">
                                         <label class="form-label mb-1">Barcode</label>
@@ -293,6 +299,23 @@
                                     <div class="col-md-{{ config('features.third_party') ? '2' : '3' }}">
                                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal_with_vat]" value="{{ old('items.'.$i.'.subtotal_with_vat', round(($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2)) }}" readonly>
+                                    </div>
+                                </div>
+                                <div class="row g-2 mt-1 serial-row" data-item-index="{{ $i }}" style="display: {{ $productSerialOptions->count() ? '' : 'none' }};">
+                                    <div class="col-12" data-serial-wrapper>
+                                        <label class="form-label mb-1">Serial number</label>
+                                        <select class="form-select ddt-serial-select" name="items[{{ $i }}][serial_ids][]" multiple size="4" data-selected-values='@json($selectedSerialIds)'>
+                                            @foreach($productSerialOptions as $serial)
+                                                @php
+                                                    $isSelected = in_array((string) $serial->id, $selectedSerialIds, true);
+                                                    $isSelectable = $serial->status === 'available' || $isSelected;
+                                                @endphp
+                                                <option value="{{ $serial->id }}" {{ $isSelected ? 'selected' : '' }} {{ $isSelectable ? '' : 'disabled' }}>
+                                                    {{ $serial->serial_number }}@if($serial->status !== 'available') — {{ strtoupper($serial->status) }}@endif
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <div class="form-text serial-help-text">Per articoli serializzati seleziona un seriale per ogni pezzo spedito.</div>
                                     </div>
                                 </div>
                             </td>
