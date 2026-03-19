@@ -193,7 +193,7 @@
                                             <option value="">-- Seleziona un prodotto --</option>
                                             @foreach($products as $product)
                                                 <option value="{{ $product->id }}" data-name="{{ $product->name }}" {{ (string) old('items.'.$i.'.product_id', $item->product_id ?? ($item->product->id ?? '')) === (string) $product->id ? 'selected' : '' }}>
-                                                    {{ $product->name }}@if(!empty($product->sku)) — {{ $product->sku }}@endif @if(!empty($product->barcode)) — {{ $product->barcode }}@endif
+                                                    {{ $product->name }}{{ !empty($product->sku) ? ' — '.$product->sku : '' }}{{ !empty($product->barcode) ? ' — '.$product->barcode : '' }}
                                                 </option>
                                             @endforeach
                                         </select>
@@ -235,10 +235,14 @@
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label mb-1">IVA (%)</label>
-                                        @php($selectedVat = (float) old('items.'.$i.'.vat_rate', $item->vat_rate ?? 22.00))
+                                        @php
+                                            $selectedVat = (float) old('items.'.$i.'.vat_rate', $item->vat_rate ?? 22.00);
+                                        @endphp
                                         <select class="form-select" name="items[{{ $i }}][vat_rate]">
                                             @foreach($vatRates as $rate)
-                                                @php($rateValue = (float) $rate)
+                                                @php
+                                                    $rateValue = (float) $rate;
+                                                @endphp
                                                 <option value="{{ $rateValue }}" {{ $selectedVat === $rateValue ? 'selected' : '' }}>{{ rtrim(rtrim(number_format($rateValue, 2, '.', ''), '0'), '.') }}%</option>
                                             @endforeach
                                         </select>
@@ -278,7 +282,7 @@
                                                     $isSelectable = $serial->status === 'available' || $isSelected;
                                                 @endphp
                                                 <option value="{{ $serial->id }}" {{ $isSelected ? 'selected' : '' }} {{ $isSelectable ? '' : 'disabled' }}>
-                                                    {{ $serial->serial_number }}@if($serial->status !== 'available') — {{ strtoupper($serial->status) }}@endif
+                                                    {{ $serial->serial_number }}{{ $serial->status !== 'available' ? ' — '.strtoupper($serial->status) : '' }}
                                                 </option>
                                             @endforeach
                                         </select>
