@@ -123,8 +123,8 @@
 
 <script>
     window.DDT_DATA = {
-        initialDriverSignaturePath: "{{ $ddt->driver_signature_path ? asset('storage/' . ltrim($ddt->driver_signature_path, '/')) : '' }}",
-        initialRecipientSignaturePath: "{{ $ddt->recipient_signature_path ? asset('storage/' . ltrim($ddt->recipient_signature_path, '/')) : '' }}",
+        initialDriverSignaturePath: "{{ $ddt->driver_signature_path ? route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'driver']) : '' }}",
+        initialRecipientSignaturePath: "{{ $ddt->recipient_signature_path ? route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'recipient']) : '' }}",
     };
     window.DDT_SIGNATURE_CONFIG = {
         formId: 'ddtSignatureForm',

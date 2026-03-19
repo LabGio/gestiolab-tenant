@@ -31,8 +31,8 @@
         initialDdtType: "{{ old('ddt_type', isset($ddt) ? ($ddt->ddt_type ?? 'normal') : 'normal') }}",
         initialPrincipalCustomerId: "{{ old('principal_customer_id', isset($ddt) ? ($ddt->principal_customer_id ?? '') : '') }}",
         initialInboundDdtId: "{{ old('inbound_ddt_id', isset($ddt) ? ($ddt->inbound_ddt_id ?? '') : '') }}",
-        initialDriverSignaturePath: "{{ isset($ddt) ? ($ddt->driver_signature_path ? asset('storage/' . ltrim($ddt->driver_signature_path, '/')) : '') : '' }}",
-        initialRecipientSignaturePath: "{{ isset($ddt) ? ($ddt->recipient_signature_path ? asset('storage/' . ltrim($ddt->recipient_signature_path, '/')) : '') : '' }}",
+        initialDriverSignaturePath: "{{ isset($ddt) ? ($ddt->driver_signature_path ? route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'driver']) : '') : '' }}",
+        initialRecipientSignaturePath: "{{ isset($ddt) ? ($ddt->recipient_signature_path ? route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'recipient']) : '') : '' }}",
     };
 </script>
 

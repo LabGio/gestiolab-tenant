@@ -569,6 +569,28 @@ class DdtController extends Controller
             ->with('success', 'Firme DDT aggiornate con successo.');
     }
 
+        public function showSignatureImage(string $id, string $kind)
+    {
+		$ddt = Ddt::findOrFail($id);
+
+        $path = match ($kind) {
+            'driver' => $ddt->driver_signature_path,
+            'recipient' => $ddt->recipient_signature_path,
+            default => abort(404),
+        };
+
+        abort_if(empty($path), 404);
+
+        $relativePath = ltrim((string) $path, '/');
+        $disk = Storage::disk('public');
+
+        abort_unless($disk->exists($relativePath), 404);
+
+        return response()->file($disk->path($relativePath), [
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
     public function update(Request $request, string $id)
     {
         $ddt = Ddt::findOrFail($id);

@@ -82,7 +82,7 @@
                     <button type="button" class="btn btn-outline-secondary" id="driver_signature_clear_btn">Pulisci firma</button>
                     @php($driverSignaturePath = isset($ddt) ? $ddt->driver_signature_path : null)
                     @if(!empty($driverSignaturePath))
-                        <img src="{{ asset('storage/' . ltrim($driverSignaturePath, '/')) }}" alt="Firma conducente" id="driver_signature_preview" class="ddt-signature-preview ms-sm-auto">
+                        <img src="{{ route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'driver']) }}" alt="Firma conducente" id="driver_signature_preview" class="ddt-signature-preview ms-sm-auto">
                     @else
                         <img src="" alt="Firma conducente" id="driver_signature_preview" class="ddt-signature-preview ms-sm-auto" style="display:none;">
                     @endif
@@ -115,7 +115,7 @@
                     <button type="button" class="btn btn-outline-secondary" id="recipient_signature_clear_btn">Pulisci firma</button>
                     @php($recipientSignaturePath = isset($ddt) ? $ddt->recipient_signature_path : null)
                     @if(!empty($recipientSignaturePath))
-                        <img src="{{ asset('storage/' . ltrim($recipientSignaturePath, '/')) }}" alt="Firma destinatario" id="recipient_signature_preview" class="ddt-signature-preview ms-sm-auto">
+                        <img src="{{ route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'recipient']) }}" alt="Firma destinatario" id="recipient_signature_preview" class="ddt-signature-preview ms-sm-auto">
                     @else
                         <img src="" alt="Firma destinatario" id="recipient_signature_preview" class="ddt-signature-preview ms-sm-auto" style="display:none;">
                     @endif

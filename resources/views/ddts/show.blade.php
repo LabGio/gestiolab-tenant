@@ -40,13 +40,13 @@
             <p class="card-text"><strong>Firma Conducente:</strong> {{ $ddt->driver_signature ?: '-' }}</p>
             @if(!empty($ddt->driver_signature_path))
                 <p class="card-text">
-                    <img src="{{ asset('storage/' . ltrim($ddt->driver_signature_path, '/')) }}" alt="Firma conducente" style="max-height:80px; border:1px solid #ddd; background:#fff;">
+                    <img src="{{ route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'driver']) }}" alt="Firma conducente" style="max-height:80px; border:1px solid #ddd; background:#fff;">
                 </p>
             @endif
             <p class="card-text"><strong>Firma destinatario:</strong> {{ $ddt->recipient_signature ?: '-' }}</p>
             @if(!empty($ddt->recipient_signature_path))
                 <p class="card-text">
-                    <img src="{{ asset('storage/' . ltrim($ddt->recipient_signature_path, '/')) }}" alt="Firma destinatario" style="max-height:80px; border:1px solid #ddd; background:#fff;">
+                    <img src="{{ route('ddts.signature-image', ['ddt' => $ddt, 'kind' => 'recipient']) }}" alt="Firma destinatario" style="max-height:80px; border:1px solid #ddd; background:#fff;">
                 </p>
             @endif
             <p class="card-text"><strong>Tipo DDT:</strong> {{ ($ddt->ddt_type ?? 'normal') === 'third_party_outbound' ? 'Scarico Conto Terzi' : 'Normale' }}</p>

@@ -160,6 +160,7 @@ Route::middleware('auth')->group(function () {
     Route::get('ddts/customer-shipping-addresses', [DdtController::class, 'customerShippingAddresses'])->name('ddts.customer_shipping_addresses');
     Route::get('ddts/{ddt}/signatures', [DdtController::class, 'editSignatures'])->name('ddts.signatures.edit');
     Route::put('ddts/{ddt}/signatures', [DdtController::class, 'updateSignatures'])->name('ddts.signatures.update');
+    Route::get('ddts/{ddt}/signature-image/{kind}', [DdtController::class, 'showSignatureImage'])->name('ddts.signature-image');
     Route::resource('ddts', DdtController::class);
     Route::get('ddt-options', [DdtOptionController::class, 'index'])->name('ddt-options.index');
     Route::post('ddt-options/{type}', [DdtOptionController::class, 'store'])->name('ddt-options.store');

@@ -251,17 +251,26 @@
         $woSig = optional($ddt->workOrder)->signature;
         $sigSrc = null;
         if ($woSig && !empty($woSig->signature_path)) {
-            $sigSrc = public_path('storage/' . ltrim((string) $woSig->signature_path, '/'));
+            $sigRelativePath = ltrim((string) $woSig->signature_path, '/');
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($sigRelativePath)) {
+                $sigSrc = \Illuminate\Support\Facades\Storage::disk('public')->path($sigRelativePath);
+            }
         }
 
         $driverSigSrc = null;
         if (!empty($ddt->driver_signature_path)) {
-            $driverSigSrc = public_path('storage/' . ltrim((string) $ddt->driver_signature_path, '/'));
+            $driverSigRelativePath = ltrim((string) $ddt->driver_signature_path, '/');
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($driverSigRelativePath)) {
+                $driverSigSrc = \Illuminate\Support\Facades\Storage::disk('public')->path($driverSigRelativePath);
+            }
         }
 
         $recipientSigSrc = null;
         if (!empty($ddt->recipient_signature_path)) {
-            $recipientSigSrc = public_path('storage/' . ltrim((string) $ddt->recipient_signature_path, '/'));
+            $recipientSigRelativePath = ltrim((string) $ddt->recipient_signature_path, '/');
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($recipientSigRelativePath)) {
+                $recipientSigSrc = \Illuminate\Support\Facades\Storage::disk('public')->path($recipientSigRelativePath);
+            }
         }
     @endphp
     <div class="signatures-footer">
