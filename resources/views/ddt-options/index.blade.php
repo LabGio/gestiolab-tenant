@@ -12,7 +12,7 @@
             <div class="card-body">
                 <form method="POST" action="{{ route('ddt-options.store', ['type' => $section['type']]) }}" class="row g-2 mb-3">
                     @csrf
-                    <div class="col-md-5">
+                    <div class="col-md-4">
                         <input type="text" name="name" class="form-control" placeholder="Nuova voce" required>
                     </div>
                     <div class="col-md-2">
@@ -22,6 +22,12 @@
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="is_active" value="1" id="is_active_{{ $section['type'] }}" checked>
                             <label class="form-check-label" for="is_active_{{ $section['type'] }}">Attiva</label>
+                        </div>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-center">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_default" value="1" id="is_default_{{ $section['type'] }}">
+                            <label class="form-check-label" for="is_default_{{ $section['type'] }}">Predefinita</label>
                         </div>
                     </div>
                     <div class="col-md-3">
@@ -37,6 +43,7 @@
                                 <th>Nome</th>
                                 <th style="width: 110px;">Ordine</th>
                                 <th style="width: 110px;">Stato</th>
+                                <th style="width: 120px;">Default</th>
                                 <th style="width: 210px;" class="text-end">Azioni</th>
                             </tr>
                         </thead>
@@ -48,7 +55,7 @@
                                         <form method="POST" action="{{ route('ddt-options.update', ['type' => $section['type'], 'id' => $item->id]) }}" class="row g-2">
                                             @csrf
                                             @method('PUT')
-                                            <div class="col-md-6">
+                                            <div class="col-md-5">
                                                 <input type="text" name="name" class="form-control form-control-sm" value="{{ $item->name }}" required>
                                             </div>
                                             <div class="col-md-2">
@@ -60,6 +67,12 @@
                                                     <label class="form-check-label" for="active_{{ $section['type'] }}_{{ $item->id }}">Attiva</label>
                                                 </div>
                                             </div>
+                                            <div class="col-md-2 d-flex align-items-center">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="is_default" value="1" id="default_{{ $section['type'] }}_{{ $item->id }}" {{ $item->is_default ? 'checked' : '' }}>
+                                                    <label class="form-check-label" for="default_{{ $section['type'] }}_{{ $item->id }}">Default</label>
+                                                </div>
+                                            </div>
                                             <div class="col-md-2 text-end">
                                                 <button class="btn btn-sm btn-outline-primary">Salva</button>
                                             </div>
@@ -67,6 +80,7 @@
                                     </td>
                                     <td>{{ $item->sort_order ?? 0 }}</td>
                                     <td>{{ $item->is_active ? 'Attiva' : 'Non attiva' }}</td>
+                                    <td>{{ $item->is_default ? 'Sì' : 'No' }}</td>
                                     <td class="text-end">
                                         <form method="POST" action="{{ route('ddt-options.destroy', ['type' => $section['type'], 'id' => $item->id]) }}" class="d-inline" onsubmit="return confirm('Eliminare questa voce?')">
                                             @csrf
@@ -77,7 +91,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="text-center text-muted">Nessuna voce configurata.</td>
+                                    <td colspan="6" class="text-center text-muted">Nessuna voce configurata.</td>
                                 </tr>
                             @endforelse
                         </tbody>

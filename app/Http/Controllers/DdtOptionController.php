@@ -49,13 +49,20 @@ class DdtOptionController extends Controller
             'name' => ['required', 'string', 'max:255', Rule::unique($table, 'name')],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
+            'is_default' => ['nullable', 'boolean'],
         ]);
 
-        $modelClass::create([
+        $isDefault = $request->boolean('is_default');
+        $isActive = $isDefault ? true : $request->boolean('is_active', true);
+
+        $item = $modelClass::create([
             'name' => trim((string) $data['name']),
             'sort_order' => (int) ($data['sort_order'] ?? 0),
-            'is_active' => $request->boolean('is_active', true),
+            'is_active' => $isActive,
+            'is_default' => $isDefault,
         ]);
+
+        $this->syncDefaultOption($item, $isDefault);
 
         return redirect()->route('ddt-options.index')->with('success', 'Opzione DDT creata con successo.');
     }
@@ -70,13 +77,20 @@ class DdtOptionController extends Controller
             'name' => ['required', 'string', 'max:255', Rule::unique($table, 'name')->ignore($item->id)],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
+            'is_default' => ['nullable', 'boolean'],
         ]);
+
+        $isDefault = $request->boolean('is_default');
+        $isActive = $isDefault ? true : $request->boolean('is_active');
 
         $item->update([
             'name' => trim((string) $data['name']),
             'sort_order' => (int) ($data['sort_order'] ?? 0),
-            'is_active' => $request->boolean('is_active'),
+            'is_active' => $isActive,
+            'is_default' => $isDefault,
         ]);
+
+        $this->syncDefaultOption($item, $isDefault);
 
         return redirect()->route('ddt-options.index')->with('success', 'Opzione DDT aggiornata con successo.');
     }
@@ -100,5 +114,17 @@ class DdtOptionController extends Controller
             'reasons' => [DdtReason::class, 'ddt_reasons'],
             default => abort(404),
         };
+    }
+
+    private function syncDefaultOption(object $item, bool $isDefault): void
+    {
+        if (! $isDefault) {
+            return;
+        }
+
+        $item::query()
+            ->whereKeyNot($item->id)
+            ->where('is_default', true)
+            ->update(['is_default' => false]);
     }
 }

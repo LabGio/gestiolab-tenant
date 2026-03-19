@@ -154,26 +154,42 @@ class DdtController extends Controller
             ->orderBy('name')
             ->pluck('name')
             ->values();
+        $defaultGoodsAppearance = DdtGoodsAppearance::query()
+            ->where('is_active', true)
+            ->where('is_default', true)
+            ->value('name');
         $transportationMethodOptions = DdtTransportationMethod::query()
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
             ->pluck('name')
             ->values();
+        $defaultTransportationMethod = DdtTransportationMethod::query()
+            ->where('is_active', true)
+            ->where('is_default', true)
+            ->value('name');
         $freightTypeOptions = DdtFreightType::query()
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
             ->pluck('name')
             ->values();
+        $defaultFreightType = DdtFreightType::query()
+            ->where('is_active', true)
+            ->where('is_default', true)
+            ->value('name');
         $reasonOptions = DdtReason::query()
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
             ->pluck('name')
             ->values();
+        $defaultReason = DdtReason::query()
+            ->where('is_active', true)
+            ->where('is_default', true)
+            ->value('name');
 
-        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions'));
+        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions', 'defaultGoodsAppearance', 'defaultTransportationMethod', 'defaultFreightType', 'defaultReason'));
     }
 
     public function customerShippingAddresses(Request $request)

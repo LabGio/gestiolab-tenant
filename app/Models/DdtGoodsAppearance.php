@@ -13,10 +13,12 @@ class DdtGoodsAppearance extends Model
         'name',
         'sort_order',
         'is_active',
+        'is_default',
     ];
 
     protected $casts = [
         'sort_order' => 'integer',
         'is_active' => 'boolean',
+        'is_default' => 'boolean',
     ];
 }

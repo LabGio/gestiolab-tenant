@@ -101,7 +101,7 @@
                 <select id="goods_appearance" name="goods_appearance" class="form-control">
                     <option value="">-- Seleziona aspetto beni --</option>
                     @foreach(($goodsAppearanceOptions ?? collect()) as $option)
-                        <option value="{{ $option }}" {{ old('goods_appearance') === $option ? 'selected' : '' }}>{{ $option }}</option>
+                        <option value="{{ $option }}" {{ old('goods_appearance', $defaultGoodsAppearance ?? '') === $option ? 'selected' : '' }}>{{ $option }}</option>
                     @endforeach
                 </select>
             </div>
@@ -110,7 +110,7 @@
                 <select id="transportation_method" name="transportation_method" class="form-control">
                     <option value="">-- Seleziona mezzo --</option>
                     @foreach(($transportationMethodOptions ?? collect()) as $option)
-                        <option value="{{ $option }}" {{ old('transportation_method') === $option ? 'selected' : '' }}>{{ $option }}</option>
+                        <option value="{{ $option }}" {{ old('transportation_method', $defaultTransportationMethod ?? '') === $option ? 'selected' : '' }}>{{ $option }}</option>
                     @endforeach
                 </select>
             </div>
@@ -119,7 +119,7 @@
                 <select id="freight_type" name="freight_type" class="form-control">
                     <option value="">-- Seleziona porto --</option>
                     @foreach(($freightTypeOptions ?? collect()) as $option)
-                        <option value="{{ $option }}" {{ old('freight_type') === $option ? 'selected' : '' }}>{{ $option }}</option>
+                        <option value="{{ $option }}" {{ old('freight_type', $defaultFreightType ?? '') === $option ? 'selected' : '' }}>{{ $option }}</option>
                     @endforeach
                 </select>
             </div>
@@ -128,7 +128,7 @@
                 <select id="reason" name="reason" class="form-control">
                     <option value="">-- Seleziona causale --</option>
                     @foreach(($reasonOptions ?? collect()) as $option)
-                        <option value="{{ $option }}" {{ old('reason') === $option ? 'selected' : '' }}>{{ $option }}</option>
+                        <option value="{{ $option }}" {{ old('reason', $defaultReason ?? '') === $option ? 'selected' : '' }}>{{ $option }}</option>
                     @endforeach
                 </select>
             </div>
