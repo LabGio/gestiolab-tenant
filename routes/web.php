@@ -36,6 +36,7 @@ use App\Http\Controllers\WorkTeamController;
 use App\Http\Controllers\AdvanceInvoiceController;
 use App\Http\Controllers\InboundDdtController;
 use App\Http\Controllers\ProcessingTypeController;
+use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\ThirdPartyController;
 use App\Http\Controllers\ThirdPartyPriceListController;
 use Illuminate\Support\Facades\Auth;
@@ -122,6 +123,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('products/{product}/serials/{serial}', [ProductSerialController::class, 'destroy'])->name('products.serials.destroy');
 
     Route::resource('product-categories', \App\Http\Controllers\ProductCategoryController::class);
+    Route::resource('payment-methods', PaymentMethodController::class)->except(['show']);
 
     // Abbonamenti e Ticket (monte ore)
     if (config('features.assistance')) {

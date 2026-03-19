@@ -55,6 +55,7 @@ class InvoiceRequest extends FormRequest
         return [
             'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
+            'payment_method_id' => 'nullable|integer|exists:payment_methods,id',
             'invoice_date' => 'required|date',
             'total' => 'nullable|numeric|min:0',
             'status' => 'required|string|max:255',

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Invoice;
 use App\Models\Pagamento;
+use App\Services\InvoiceScadenzaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -48,6 +49,8 @@ class AdvanceInvoiceController extends Controller
             'note' => $data['payment_note'] ?? null,
             'meta' => ['source' => 'advance_invoice'],
         ]);
+
+        (new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
         $invoice->refresh();
         $residualAfter = $invoice->getResidualAmount();

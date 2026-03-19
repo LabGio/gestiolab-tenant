@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Ddt;
+use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Address;
 use Illuminate\Support\Collection;
@@ -46,6 +47,7 @@ class CreateInvoiceFromDdts
             $orderId = $orderIds->count() === 1 ? (int) $orderIds->first() : null;
 
             $customerId = (int) $customerIds->first();
+            $customer = Customer::findOrFail($customerId);
 
             $shippingIds = $collection->pluck('shipping_address_id')->filter()->unique()->values();
             $shippingAddressId = null;
@@ -73,6 +75,7 @@ class CreateInvoiceFromDdts
             $invoice = Invoice::create([
                 'customer_id' => $customerId,
                 'shipping_address_id' => $shippingAddressId,
+                'payment_method_id' => $customer->payment_method_id,
                 'order_id' => $orderId,
                 'invoice_date' => now(),
                 'status' => 'draft',
@@ -107,6 +110,8 @@ class CreateInvoiceFromDdts
             }
 
             $invoice->update(['total' => $total]);
+
+            (new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
             return $invoice;
         });

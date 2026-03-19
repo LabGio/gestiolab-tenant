@@ -16,6 +16,7 @@ class PrimaNota extends Model
     protected $fillable = [
         'company_setting_id',
         'received_invoice_id',
+        'invoice_id',
         'data_registrazione',
         'tipo',
         'stato',
@@ -44,6 +45,11 @@ class PrimaNota extends Model
     public function receivedInvoice(): BelongsTo
     {
         return $this->belongsTo(ReceivedInvoice::class);
+    }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
     }
 
     public function movimenti(): HasMany

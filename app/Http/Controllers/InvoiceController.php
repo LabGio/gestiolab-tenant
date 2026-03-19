@@ -9,12 +9,14 @@ use App\Models\Customer;
 use App\Models\Address;
 use App\Models\DdtItem;
 use App\Models\Nature;
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\CreateDdtFromInvoice;
 use App\Services\CreateInvoiceFromDdts;
 use App\Services\FatturaXmlGenerator;
 use App\Services\FatturaXmlPreflightService;
+use App\Services\InvoiceScadenzaService;
 use App\Services\ProductSerialInvoiceLinker;
 use App\Models\Ddt;
 use Illuminate\Http\Request;
@@ -114,6 +116,7 @@ class InvoiceController extends Controller
 	public function create()
 	{
 		$customers = Customer::all();
+		$paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
 		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
 		$availableAdvanceInvoices = Invoice::query()
@@ -162,12 +165,13 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create', compact('customers', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.create', compact('customers', 'paymentMethods', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function create2()
 	{
 		$customers = Customer::all();
+		$paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
 		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
 
@@ -210,7 +214,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create2', compact('customers', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
+		return view('invoices.create2', compact('customers', 'paymentMethods', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
 	}
 
 	public function customerShippingAddresses(Request $request)
@@ -288,6 +292,10 @@ class InvoiceController extends Controller
 		$warnings = [];
 		$invoice = null;
 		DB::transaction(function () use ($request, $data, $customer, $shippingAddressId, $isAdvance, $advanceInvoiceIds, &$invoice, &$warnings) {
+			$paymentMethodId = $request->filled('payment_method_id')
+				? (int) $request->input('payment_method_id')
+				: $customer->payment_method_id;
+
 			$total = $isAdvance
 				? (float) $request->input('advance_amount', 0)
 				: (float) $request->input('total', 0);
@@ -295,6 +303,7 @@ class InvoiceController extends Controller
 			$invoice = Invoice::create([
 				'customer_id' => $customer->id,
 				'shipping_address_id' => $shippingAddressId,
+				'payment_method_id' => $paymentMethodId,
 				'invoice_date' => $data['invoice_date'],
 				'total' => $total,
 				'status' => $data['status'],
@@ -377,6 +386,8 @@ class InvoiceController extends Controller
 					$advanceInvoice->save();
 				}
 			}
+
+			(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 		});
 
 		if (!$invoice instanceof Invoice) {
@@ -399,7 +410,7 @@ class InvoiceController extends Controller
 
 	public function show(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments')->findOrFail($id);
+		$invoice = Invoice::with('customer.paymentMethod', 'shippingAddress', 'paymentMethod', 'items.product', 'items.serials', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments.primaNota', 'payments.scadenze', 'scadenze')->findOrFail($id);
 
 		$fatturapaNotifications = $invoice->fatturapaNotifications()
 			->latest('received_at')
@@ -513,8 +524,9 @@ class InvoiceController extends Controller
 
 	public function edit(string $id)
 	{
-		$invoice = Invoice::with('customer', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
+		$invoice = Invoice::with('customer', 'paymentMethod', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
 		$customers = Customer::all();
+		$paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
 		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
 		$availableAdvanceInvoices = Invoice::query()
@@ -570,7 +582,7 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return view('invoices.edit', compact('invoice', 'customers', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.edit', compact('invoice', 'customers', 'paymentMethods', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function update(InvoiceRequest $request, string $id)
@@ -607,6 +619,7 @@ class InvoiceController extends Controller
 		$invoice->update([
 			'customer_id' => $customer->id,
 			'shipping_address_id' => $shippingAddressId,
+			'payment_method_id' => $request->filled('payment_method_id') ? (int) $request->input('payment_method_id') : $customer->payment_method_id,
 			'invoice_date' => $data['invoice_date'],
 			'total' => $isAdvance ? (float) $request->input('advance_amount', 0) : (float) $request->input('total', 0),
 			'status' => $data['status'],
@@ -662,6 +675,8 @@ class InvoiceController extends Controller
 
 			$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
 		}
+
+		(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
 		$redirect = redirect()->route('invoices.index')
 			->with('success', 'Fattura aggiornata con successo.');

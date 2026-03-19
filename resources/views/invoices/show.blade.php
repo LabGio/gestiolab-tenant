@@ -7,6 +7,7 @@
         $status_it = [
             'draft' => 'Bozza',
             'sent' => 'Inviata',
+            'partially_paid' => 'Parzialmente pagata',
             'paid' => 'Pagata',
         ];
     @endphp
@@ -29,6 +30,7 @@
                 ], fn($v) => $v !== null && trim((string)$v) !== ''))) : null;
             @endphp
             <p class="card-text"><strong>Indirizzo spedizione:</strong> {{ $shipLine ?: '-' }}</p>
+            <p class="card-text"><strong>Modalità pagamento:</strong> {{ $invoice->paymentMethod?->name ?? $invoice->customer?->paymentMethod?->name ?? '-' }}</p>
             <p class="card-text"><strong>Data:</strong> {{ $invoice->invoice_date ? $invoice->invoice_date->format('d/m/Y') : '' }}</p>
             <p class="card-text"><strong>Totale:</strong>
                 <span class="order-total" style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($invoice->total, 2, ',', '.') }}</span>
@@ -79,6 +81,117 @@
         </div>
     </div>
 
+    <div class="card mt-4">
+        <div class="card-body">
+            <h5 class="card-title">Scadenze</h5>
+            @if($invoice->scadenze->isEmpty())
+                <p class="text-muted mb-0">Nessuna scadenza generata per questa fattura.</p>
+            @else
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Scadenza</th>
+                                <th>Descrizione</th>
+                                <th class="text-end">Importo</th>
+                                <th class="text-end">Pagato</th>
+                                <th class="text-end">Residuo</th>
+                                <th>Stato</th>
+                                @if(!$invoice->isAdvance())
+                                    <th class="text-end">Azioni</th>
+                                @endif
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($invoice->scadenze as $scadenza)
+                                @php
+                                    $scadenzaBadge = match($scadenza->stato) {
+                                        'paid' => 'bg-success',
+                                        'partial' => 'bg-warning text-dark',
+                                        'open' => 'bg-secondary',
+                                        default => 'bg-light text-dark'
+                                    };
+                                    $scadenzaResiduo = (float) $scadenza->residuo;
+                                @endphp
+                                <tr>
+                                    <td>{{ $scadenza->data_scadenza?->format('d/m/Y') ?? '-' }}</td>
+                                    <td>{{ $scadenza->descrizione ?: '-' }}</td>
+                                    <td class="text-end">€ {{ number_format((float) $scadenza->importo, 2, ',', '.') }}</td>
+                                    <td class="text-end">€ {{ number_format((float) $scadenza->importo_pagato, 2, ',', '.') }}</td>
+                                    <td class="text-end fw-semibold">€ {{ number_format($scadenzaResiduo, 2, ',', '.') }}</td>
+                                    <td><span class="badge {{ $scadenzaBadge }}">{{ strtoupper((string) $scadenza->stato) }}</span></td>
+                                    @if(!$invoice->isAdvance())
+                                        <td class="text-end">
+                                            @if($scadenza->stato !== 'paid' && $scadenzaResiduo > 0)
+                                                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#invoicePayModal{{ $scadenza->id }}">
+                                                    <i class="bi bi-cash-coin"></i> Incassa
+                                                </button>
+
+                                                <div class="modal fade" id="invoicePayModal{{ $scadenza->id }}" tabindex="-1" aria-hidden="true">
+                                                    <div class="modal-dialog modal-dialog-centered">
+                                                        <div class="modal-content">
+                                                            <div class="modal-header">
+                                                                <h5 class="modal-title">Registra incasso</h5>
+                                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                            </div>
+                                                            <form method="POST" action="{{ route('accounting.scadenze.pay', $scadenza) }}">
+                                                                @csrf
+                                                                <div class="modal-body">
+                                                                    <div class="mb-3">
+                                                                        <div class="text-muted small">Fattura</div>
+                                                                        <div class="fw-semibold">{{ $invoice->invoice_number ?: ('#'.$invoice->id) }} · {{ $invoice->customer?->company_name ?? '—' }}</div>
+                                                                        <div class="text-muted small">Scadenza {{ $scadenza->data_scadenza?->format('d/m/Y') ?? '-' }} · Residuo € {{ number_format($scadenzaResiduo, 2, ',', '.') }}</div>
+                                                                    </div>
+
+                                                                    <div class="row g-2">
+                                                                        <div class="col-12 col-md-6">
+                                                                            <label class="form-label">Data incasso</label>
+                                                                            <input type="date" name="data_pagamento" class="form-control" value="{{ now()->toDateString() }}">
+                                                                        </div>
+                                                                        <div class="col-12 col-md-6">
+                                                                            <label class="form-label">Importo</label>
+                                                                            <input type="number" step="0.01" min="0.01" max="{{ number_format($scadenzaResiduo, 2, '.', '') }}" name="amount" class="form-control" value="{{ number_format($scadenzaResiduo, 2, '.', '') }}" required>
+                                                                        </div>
+                                                                        <div class="col-12 col-md-6">
+                                                                            <label class="form-label">Metodo</label>
+                                                                            <input type="text" name="metodo" class="form-control" placeholder="bonifico, contanti...">
+                                                                        </div>
+                                                                        <div class="col-12 col-md-6">
+                                                                            <label class="form-label">Strumento</label>
+                                                                            <input type="text" name="strumento" class="form-control" placeholder="banca, cassa...">
+                                                                        </div>
+                                                                        <div class="col-12">
+                                                                            <label class="form-label">Riferimento</label>
+                                                                            <input type="text" name="riferimento" class="form-control" placeholder="CRO / TRN / nota...">
+                                                                        </div>
+                                                                        <div class="col-12">
+                                                                            <label class="form-label">Note</label>
+                                                                            <textarea name="note" class="form-control" rows="2"></textarea>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <div class="modal-footer">
+                                                                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annulla</button>
+                                                                    <button type="submit" class="btn btn-primary" onclick="return confirm('Registrare l\'incasso?')">
+                                                                        <i class="bi bi-check2"></i> Conferma
+                                                                    </button>
+                                                                </div>
+                                                            </form>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            @endif
+                                        </td>
+                                    @endif
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    </div>
+
     @if($invoice->isAdvance())
         <div class="card mt-4 mb-3">
             <div class="card-body">
@@ -112,6 +225,70 @@
             </div>
         </div>
     @endif
+
+    <div class="card mt-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="card-title mb-0">Storico incassi</h5>
+                <span class="text-muted small">{{ $invoice->payments->count() }} movimenti</span>
+            </div>
+
+            @if($invoice->payments->isEmpty())
+                <p class="text-muted mb-0">Nessun incasso registrato per questa fattura.</p>
+            @else
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Data</th>
+                                <th>Metodo</th>
+                                <th>Riferimento</th>
+                                <th>Scadenza</th>
+                                <th class="text-end">Importo</th>
+                                <th class="text-end">Azioni</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($invoice->payments->sortByDesc(fn ($payment) => optional($payment->data_pagamento)->timestamp ?? 0)->values() as $payment)
+                                @php
+                                    $linkedScadenza = $payment->scadenze->sortBy('data_scadenza')->first();
+                                @endphp
+                                <tr>
+                                    <td>{{ $payment->data_pagamento?->format('d/m/Y') ?? '-' }}</td>
+                                    <td>
+                                        <div class="fw-semibold">{{ $payment->metodo ?: '—' }}</div>
+                                        <div class="text-muted small">{{ $payment->strumento ?: '—' }}</div>
+                                    </td>
+                                    <td>
+                                        <div>{{ $payment->riferimento ?: '—' }}</div>
+                                        @if($payment->note)
+                                            <div class="text-muted small">{{ $payment->note }}</div>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if($linkedScadenza)
+                                            <div class="fw-semibold">{{ $linkedScadenza->data_scadenza?->format('d/m/Y') ?? '-' }}</div>
+                                            <div class="text-muted small">{{ $linkedScadenza->descrizione ?: 'Scadenza collegata' }}</div>
+                                        @else
+                                            <span class="text-muted">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-end fw-semibold">€ {{ number_format((float) $payment->importo, 2, ',', '.') }}</td>
+                                    <td class="text-end">
+                                        @if($payment->primaNota)
+                                            <a href="{{ route('accounting.prima-nota.show', $payment->primaNota) }}" class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-journal-text"></i> Prima nota
+                                            </a>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    </div>
 
     <h3 class="mt-4">Elementi Fattura</h3>
     <table class="table table-striped">

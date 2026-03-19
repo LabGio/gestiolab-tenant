@@ -57,6 +57,11 @@ return [
             'name' => 'IVA a credito',
             'type' => 'asset',
         ],
+        'customer_receivable' => [
+            'code' => '1300',
+            'name' => 'Crediti v/clienti',
+            'type' => 'asset',
+        ],
         'purchases_expense' => [
             'code' => '6000',
             'name' => 'Acquisti / Costi merci',

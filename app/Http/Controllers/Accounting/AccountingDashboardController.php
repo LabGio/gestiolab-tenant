@@ -31,14 +31,14 @@ class AccountingDashboardController extends Controller
         $latestPrimaNote = PrimaNota::query()
             ->latest('data_registrazione')
             ->limit(10)
-            ->with('receivedInvoice')
+            ->with(['receivedInvoice', 'invoice.customer'])
             ->get();
 
         $latestScadenze = Scadenza::query()
             ->whereIn('stato', ['open', 'partial'])
             ->orderBy('data_scadenza')
             ->limit(10)
-            ->with('receivedInvoice')
+            ->with(['receivedInvoice', 'invoice.customer'])
             ->get();
 
         return view('accounting.dashboard', compact('company', 'stats', 'latestPrimaNote', 'latestScadenze'));

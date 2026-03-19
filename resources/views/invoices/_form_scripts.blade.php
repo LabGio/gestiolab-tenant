@@ -14,6 +14,7 @@
         customerShippingAddressesUrl: "{{ route('invoices.customer_shipping_addresses') }}",
         initialCustomerName: "{{ old('customer_name', isset($invoice) ? optional($invoice->customer)->company_name : '') }}",
         selectedShippingAddressId: "{{ old('shipping_address_id', isset($invoice) ? ($invoice->shipping_address_id ?? '') : '') }}",
+        selectedPaymentMethodId: "{{ old('payment_method_id', isset($invoice) ? ($invoice->payment_method_id ?? '') : '') }}",
         invoiceSeqs: @json($invoiceSeqs ?? []),
         currentInvoiceNumber: "{{ old('invoice_number', isset($invoice) ? $invoice->invoice_number : '') }}",
         nextInvoiceNumber: "{{ $nextInvoiceNumber ?? '' }}",

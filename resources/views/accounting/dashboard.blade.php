@@ -81,6 +81,8 @@
                                             <div class="fw-semibold">{{ $pn->descrizione ?? '—' }}</div>
                                             @if($pn->receivedInvoice)
                                                 <div class="text-muted small">Fattura: {{ $pn->receivedInvoice->invoice_number ?? ('#'.$pn->receivedInvoice->id) }}</div>
+                                            @elseif($pn->invoice)
+                                                <div class="text-muted small">Fattura: {{ $pn->invoice->invoice_number ?? ('#'.$pn->invoice->id) }}</div>
                                             @endif
                                         </td>
                                         <td class="text-end">€ {{ number_format((float)($pn->totale ?? 0), 2, ',', '.') }}</td>
@@ -112,7 +114,7 @@
                             <thead>
                                 <tr>
                                     <th style="width: 120px;">Scadenza</th>
-                                    <th>Fattura / Fornitore</th>
+                                    <th>Documento / Controparte</th>
                                     <th style="width: 140px;" class="text-end">Residuo</th>
                                 </tr>
                             </thead>
@@ -122,8 +124,13 @@
                                         <td>{{ $s->data_scadenza?->format('d/m/Y') ?? 'N/D' }}</td>
                                         <td>
                                             @if($s->receivedInvoice)
+                                                <div class="mb-1"><span class="badge bg-secondary">Fornitore</span></div>
                                                 <div class="fw-semibold">{{ $s->receivedInvoice->invoice_number ?? ('#'.$s->receivedInvoice->id) }}</div>
                                                 <div class="text-muted small">{{ $s->receivedInvoice->supplier_name ?? '—' }}</div>
+                                            @elseif($s->invoice)
+                                                <div class="mb-1"><span class="badge bg-primary">Cliente</span></div>
+                                                <div class="fw-semibold">{{ $s->invoice->invoice_number ?? ('#'.$s->invoice->id) }}</div>
+                                                <div class="text-muted small">{{ $s->invoice->customer?->company_name ?? '—' }}</div>
                                             @else
                                                 <div class="text-muted">Non collegata</div>
                                             @endif

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Customer;
+use App\Models\PaymentMethod;
 use App\Models\Supplier;
 use Faker\Factory;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -20,6 +21,7 @@ class CustomerSeeder extends Seeder
     {
         $faker = Factory::create('it_IT');
         $faker->seed(20260130);
+        $paymentMethodIds = PaymentMethod::query()->pluck('id')->all();
 
         for ($i = 1; $i <= 40; $i++) {
             $firstName = $faker->firstName();
@@ -36,6 +38,7 @@ class CustomerSeeder extends Seeder
                 'customer_type' => 'PRIVATE',
                 'status' => 'ACTIVE',
                 'payment_terms' => $faker->randomElement([30, 60]),
+                'payment_method_id' => !empty($paymentMethodIds) ? $faker->randomElement($paymentMethodIds) : null,
                 'credit_limit' => 0,
                 'currency_code' => 'EUR',
                 'notes' => $faker->boolean(20) ? $faker->sentence() : null,

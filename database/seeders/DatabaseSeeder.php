@@ -36,6 +36,7 @@ class DatabaseSeeder extends Seeder
             RolesAndPermissionsSeeder::class,
             VatRateSeeder::class,
             NatureSeeder::class,
+            PaymentMethodSeeder::class,
             CustomerSeeder::class,
             AddressSeeder::class,
             ContactSeeder::class,
@@ -75,6 +76,7 @@ class DatabaseSeeder extends Seeder
             'contacts',
             'addresses',
             'subjects',
+            'payment_methods',
         ];
 
         Schema::disableForeignKeyConstraints();

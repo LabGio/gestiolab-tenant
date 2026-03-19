@@ -60,6 +60,7 @@
     // Shipping address select (loaded dynamically when customer changes)
     const customerSelectEl = document.getElementById('customer_name');
     const shippingSelectEl = document.getElementById('shipping_address_id');
+    const paymentMethodSelectEl = document.getElementById('payment_method_id');
     let lastShippingFetchToken = 0;
 
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
@@ -155,6 +156,30 @@
         }
         if (disabled !== undefined) {
             shippingSelectEl.disabled = !!disabled;
+        }
+    }
+
+    function getSelectedCustomerPaymentMethodId() {
+        if (!customerSelectEl || !customerSelectEl.selectedOptions || !customerSelectEl.selectedOptions.length) {
+            return '';
+        }
+
+        return (customerSelectEl.selectedOptions[0].dataset.paymentMethodId || '').toString();
+    }
+
+    function applyCustomerPaymentMethod(paymentMethodId, { force = false } = {}) {
+        if (!paymentMethodSelectEl) return;
+
+        const nextValue = (paymentMethodId || '').toString();
+        if (!nextValue) {
+            if (force) {
+                paymentMethodSelectEl.value = '';
+            }
+            return;
+        }
+
+        if (force || !paymentMethodSelectEl.value) {
+            paymentMethodSelectEl.value = nextValue;
         }
     }
 
@@ -1060,10 +1085,14 @@
         if (customerSelectEl && shippingSelectEl) {
             const initialName = (customerSelectEl.value || DATA.initialCustomerName || '').trim();
             refreshShippingAddressSelect(initialName, DATA.selectedShippingAddressId || null);
+            applyCustomerPaymentMethod(DATA.selectedPaymentMethodId || getSelectedCustomerPaymentMethodId(), {
+                force: !!DATA.selectedPaymentMethodId,
+            });
 
             customerSelectEl.addEventListener('change', function() {
                 DATA.selectedShippingAddressId = '';
                 const selectedName = (customerSelectEl.value || '').trim();
+                applyCustomerPaymentMethod(getSelectedCustomerPaymentMethodId(), { force: true });
                 refreshShippingAddressSelect(selectedName, null);
             });
         }

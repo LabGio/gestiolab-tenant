@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\PaymentMethod;
 use App\Support\ItalianTaxId;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -52,7 +53,9 @@ class CustomerController extends Controller
      */
     public function create()
     {
-        return view('customers.create');
+        $paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
+
+        return view('customers.create', compact('paymentMethods'));
     }
 
     /**
@@ -74,6 +77,7 @@ class CustomerController extends Controller
             'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
             'is_third_party_principal' => 'nullable|boolean',
             'payment_terms' => 'nullable|integer',
+            'payment_method_id' => 'nullable|exists:payment_methods,id',
             'credit_limit' => 'nullable|numeric',
             'currency_code' => 'nullable|string|max:3',
             'notes' => 'nullable|string',
@@ -82,7 +86,7 @@ class CustomerController extends Controller
         ]);
 
         $data = $request->only([
-            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
+            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','payment_method_id','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
         ]);
         $data['is_third_party_principal'] = $request->boolean('is_third_party_principal');
 
@@ -97,7 +101,7 @@ class CustomerController extends Controller
     public function show(string $id)
     {
         $customer = Customer::query()
-            ->with(['addresses', 'contacts'])
+            ->with(['addresses', 'contacts', 'paymentMethod'])
             ->findOrFail($id);
 
         $customerSubscriptions = $customer->customerSubscriptions()
@@ -120,7 +124,9 @@ class CustomerController extends Controller
     public function edit(string $id)
     {
         $customer = Customer::findOrFail($id);
-        return view('customers.edit', compact('customer'));
+        $paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
+
+        return view('customers.edit', compact('customer', 'paymentMethods'));
     }
 
     /**
@@ -144,6 +150,7 @@ class CustomerController extends Controller
             'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
             'is_third_party_principal' => 'nullable|boolean',
             'payment_terms' => 'nullable|integer',
+            'payment_method_id' => 'nullable|exists:payment_methods,id',
             'credit_limit' => 'nullable|numeric',
             'currency_code' => 'nullable|string|max:3',
             'notes' => 'nullable|string',
@@ -152,7 +159,7 @@ class CustomerController extends Controller
         ]);
 
         $data = $request->only([
-            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
+            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','payment_method_id','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
         ]);
         $data['is_third_party_principal'] = $request->boolean('is_third_party_principal');
 

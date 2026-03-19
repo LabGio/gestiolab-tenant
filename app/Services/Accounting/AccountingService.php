@@ -4,12 +4,14 @@ namespace App\Services\Accounting;
 
 use App\Models\CompanySetting;
 use App\Models\Conto;
+use App\Models\Invoice;
 use App\Models\MovimentoContabile;
 use App\Models\PianoDeiConti;
 use App\Models\PrimaNota;
 use App\Models\ReceivedInvoice;
 use App\Models\Scadenza;
 use App\Models\Pagamento;
+use App\Services\InvoiceScadenzaService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -234,17 +236,16 @@ class AccountingService
         ReceivedInvoice $invoice,
         float $amount,
         array $paymentData = [],
-        ?CompanySetting $company = null
+        ?CompanySetting $company = null,
+        ?Scadenza $selectedScadenza = null
     ): Pagamento {
         $company = $company ?: CompanySetting::active();
         $regime = $this->resolveRegime($company);
 
-        return DB::transaction(function () use ($invoice, $amount, $paymentData, $company, $regime) {
-            $scadenza = Scadenza::query()
-                ->where('received_invoice_id', $invoice->id)
-                ->whereIn('stato', ['open', 'partial'])
-                ->orderBy('data_scadenza')
-                ->first();
+        return DB::transaction(function () use ($invoice, $amount, $paymentData, $company, $regime, $selectedScadenza) {
+            $scadenza = $selectedScadenza
+                ? $this->resolveReceivedInvoiceScadenza($invoice, $selectedScadenza)
+                : $this->findOpenReceivedInvoiceScadenza($invoice);
 
             if (!$scadenza) {
                 // Se non esiste una scadenza (dati storici), la creiamo al volo.
@@ -260,6 +261,10 @@ class AccountingService
                     'totale' => $invoice->total ?? 0,
                 ]);
                 $scadenza = $this->syncScadenzeForReceivedInvoice($invoice, $primaNotaTmp, $company);
+            }
+
+            if ($amount > (float) $scadenza->residuo) {
+                throw new \InvalidArgumentException('L\'importo supera il residuo della scadenza selezionata.');
             }
 
             // 1) Prima nota pagamento (input comune)
@@ -311,6 +316,85 @@ class AccountingService
         });
     }
 
+    public function registerReceiptForInvoice(
+        Invoice $invoice,
+        float $amount,
+        array $paymentData = [],
+        ?CompanySetting $company = null,
+        ?Scadenza $selectedScadenza = null
+    ): Pagamento {
+        $company = $company ?: CompanySetting::active();
+        $regime = $this->resolveRegime($company);
+
+        return DB::transaction(function () use ($invoice, $amount, $paymentData, $company, $regime, $selectedScadenza) {
+            $invoice->loadMissing('customer');
+
+            $scadenza = $selectedScadenza
+                ? $this->resolveInvoiceScadenza($invoice, $selectedScadenza)
+                : $this->findOpenInvoiceScadenza($invoice);
+
+            if (!$scadenza) {
+                (new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
+                $scadenza = $selectedScadenza
+                    ? $this->resolveInvoiceScadenza($invoice->fresh(), $selectedScadenza->fresh())
+                    : $this->findOpenInvoiceScadenza($invoice->fresh());
+            }
+
+            if (!$scadenza) {
+                throw new \RuntimeException('Nessuna scadenza aperta disponibile per questa fattura.');
+            }
+
+            if ($amount > (float) $scadenza->residuo) {
+                throw new \InvalidArgumentException('L\'importo supera il residuo della scadenza selezionata.');
+            }
+
+            $primaNotaIncasso = PrimaNota::create([
+                'company_setting_id' => $company?->id,
+                'invoice_id' => $invoice->id,
+                'data_registrazione' => $paymentData['data_pagamento'] ?? now()->toDateString(),
+                'tipo' => 'incasso_cliente',
+                'stato' => 'posted',
+                'descrizione' => 'Incasso cliente per fattura ' . ($invoice->invoice_number ?: ('#' . $invoice->id)),
+                'totale' => $amount,
+                'controparte_nome' => $invoice->customer?->company_name,
+                'controparte_piva' => $invoice->customer?->vat_number,
+                'meta' => [
+                    'metodo' => $paymentData['metodo'] ?? null,
+                    'strumento' => $paymentData['strumento'] ?? null,
+                    'riferimento' => $paymentData['riferimento'] ?? null,
+                ],
+            ]);
+
+            $pagamento = Pagamento::create([
+                'company_setting_id' => $company?->id,
+                'invoice_id' => $invoice->id,
+                'prima_nota_id' => $primaNotaIncasso->id,
+                'data_pagamento' => $paymentData['data_pagamento'] ?? now()->toDateString(),
+                'importo' => $amount,
+                'metodo' => $paymentData['metodo'] ?? null,
+                'strumento' => $paymentData['strumento'] ?? null,
+                'riferimento' => $paymentData['riferimento'] ?? null,
+                'note' => $paymentData['note'] ?? null,
+            ]);
+
+            $pagamento->scadenze()->attach($scadenza->id, ['importo_allocato' => $amount]);
+
+            $scadenza->importo_pagato = (float) $scadenza->importo_pagato + $amount;
+            $residuo = (float) $scadenza->importo - (float) $scadenza->importo_pagato;
+            $scadenza->stato = $residuo <= 0.00001 ? 'paid' : 'partial';
+            $scadenza->save();
+
+            if ($regime === CompanySetting::REGIME_ORDINARIA) {
+                $this->generateDoubleEntryForCustomerReceipt($primaNotaIncasso, $invoice, $amount, $paymentData, $company);
+                $this->assertBalanced($primaNotaIncasso);
+            }
+
+            $this->syncInvoiceStatusFromCollections($invoice);
+
+            return $pagamento;
+        });
+    }
+
     /**
      * Partita doppia (ordinaria) per pagamento fornitore:
      * - DARE: Debiti v/fornitori
@@ -355,6 +439,105 @@ class AccountingService
             'importo' => $amount,
             'descrizione' => 'Uscita ' . ($bankOrCashKey === 'cash' ? 'cassa' : 'banca'),
         ]);
+    }
+
+    public function generateDoubleEntryForCustomerReceipt(
+        PrimaNota $primaNotaIncasso,
+        Invoice $invoice,
+        float $amount,
+        array $paymentData = [],
+        ?CompanySetting $company = null
+    ): void {
+        $company = $company ?: CompanySetting::active();
+        $piano = PianoDeiConti::defaultFor($company);
+
+        $primaNotaIncasso->movimenti()->delete();
+
+        $contoClienti = $this->getOrCreateSystemAccount($piano, 'customer_receivable');
+
+        $strumento = strtolower((string) ($paymentData['strumento'] ?? 'banca'));
+        $bankOrCashKey = str_contains($strumento, 'cassa') || str_contains($strumento, 'contant')
+            ? 'cash'
+            : 'bank';
+        $contoBancaOCassa = $this->getOrCreateSystemAccount($piano, $bankOrCashKey);
+
+        MovimentoContabile::create([
+            'prima_nota_id' => $primaNotaIncasso->id,
+            'conto_id' => $contoBancaOCassa->id,
+            'sezione' => MovimentoContabile::SEZIONE_DARE,
+            'importo' => $amount,
+            'descrizione' => 'Entrata ' . ($bankOrCashKey === 'cash' ? 'cassa' : 'banca'),
+        ]);
+
+        MovimentoContabile::create([
+            'prima_nota_id' => $primaNotaIncasso->id,
+            'conto_id' => $contoClienti->id,
+            'sezione' => MovimentoContabile::SEZIONE_AVERE,
+            'importo' => $amount,
+            'descrizione' => 'Chiusura credito cliente',
+            'meta' => [
+                'customer_name' => $invoice->customer?->company_name,
+                'customer_vat' => $invoice->customer?->vat_number,
+            ],
+        ]);
+    }
+
+    private function findOpenReceivedInvoiceScadenza(ReceivedInvoice $invoice): ?Scadenza
+    {
+        return Scadenza::query()
+            ->where('received_invoice_id', $invoice->id)
+            ->whereIn('stato', ['open', 'partial'])
+            ->orderBy('data_scadenza')
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function resolveReceivedInvoiceScadenza(ReceivedInvoice $invoice, Scadenza $scadenza): ?Scadenza
+    {
+        return Scadenza::query()
+            ->whereKey($scadenza->id)
+            ->where('received_invoice_id', $invoice->id)
+            ->whereIn('stato', ['open', 'partial'])
+            ->first();
+    }
+
+    private function findOpenInvoiceScadenza(Invoice $invoice): ?Scadenza
+    {
+        return Scadenza::query()
+            ->where('invoice_id', $invoice->id)
+            ->whereIn('stato', ['open', 'partial'])
+            ->orderBy('data_scadenza')
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function resolveInvoiceScadenza(Invoice $invoice, ?Scadenza $scadenza): ?Scadenza
+    {
+        if (!$scadenza) {
+            return null;
+        }
+
+        return Scadenza::query()
+            ->whereKey($scadenza->id)
+            ->where('invoice_id', $invoice->id)
+            ->whereIn('stato', ['open', 'partial'])
+            ->first();
+    }
+
+    private function syncInvoiceStatusFromCollections(Invoice $invoice): void
+    {
+        $invoice->loadMissing('payments', 'scadenze');
+
+        $openScadenze = $invoice->scadenze->whereIn('stato', ['open', 'partial'])->count();
+        $paymentsTotal = (float) $invoice->payments->sum('importo');
+
+        if ($invoice->scadenze->isNotEmpty() && $openScadenze === 0) {
+            $invoice->status = 'paid';
+        } elseif ($paymentsTotal > 0) {
+            $invoice->status = 'partially_paid';
+        }
+
+        $invoice->save();
     }
 
     /**

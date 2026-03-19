@@ -3,7 +3,7 @@
 @section('content')
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h1><i class="bi bi-calendar-check me-2"></i>Scadenze Fornitori</h1>
+        <h1><i class="bi bi-calendar-check me-2"></i>Scadenze</h1>
         <div class="d-flex" style="gap: .5rem;">
             <a href="{{ route('accounting.dashboard') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-speedometer2"></i> Dashboard
@@ -17,9 +17,17 @@
     <div class="card shadow-sm mb-3">
         <div class="card-body">
             <form method="GET" action="{{ route('accounting.scadenze.index') }}" class="row g-2 align-items-end">
-                <div class="col-12 col-md-5">
+                <div class="col-12 col-md-4">
                     <label class="form-label">Ricerca</label>
-                    <input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Fornitore, P.IVA, numero fattura...">
+                    <input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Cliente, fornitore, P.IVA, numero fattura...">
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label">Tipo</label>
+                    <select name="type" class="form-select">
+                        <option value="all" {{ $type === 'all' ? 'selected' : '' }}>Tutte</option>
+                        <option value="customer" {{ $type === 'customer' ? 'selected' : '' }}>Clienti</option>
+                        <option value="supplier" {{ $type === 'supplier' ? 'selected' : '' }}>Fornitori</option>
+                    </select>
                 </div>
                 <div class="col-12 col-md-3">
                     <label class="form-label">Stato</label>
@@ -29,7 +37,7 @@
                         <option value="partial" {{ $status === 'partial' ? 'selected' : '' }}>Parziali</option>
                     </select>
                 </div>
-                <div class="col-12 col-md-2">
+                <div class="col-12 col-md-1">
                     <label class="form-label">Per pagina</label>
                     <select name="per_page" class="form-select" onchange="this.form.submit()">
                         @foreach([25, 50, 100] as $n)
@@ -53,7 +61,7 @@
                         <tr>
                             <th style="width: 90px;">ID</th>
                             <th style="width: 120px;">Scadenza</th>
-                            <th>Fattura / Fornitore</th>
+                            <th>Documento / Controparte</th>
                             <th style="width: 140px;" class="text-end">Importo</th>
                             <th style="width: 140px;" class="text-end">Pagato</th>
                             <th style="width: 140px;" class="text-end">Residuo</th>
@@ -77,8 +85,16 @@
                                 <td>{{ $s->data_scadenza?->format('d/m/Y') ?? 'N/D' }}</td>
                                 <td>
                                     @if($s->receivedInvoice)
+                                        <div class="mb-1"><span class="badge bg-secondary">Fornitore</span></div>
                                         <div class="fw-semibold">{{ $s->receivedInvoice->invoice_number ?? ('#'.$s->receivedInvoice->id) }}</div>
                                         <div class="text-muted small">{{ $s->receivedInvoice->supplier_name ?? '—' }} · P.IVA {{ $s->receivedInvoice->supplier_vat ?? '—' }}</div>
+                                    @elseif($s->invoice)
+                                        <div class="mb-1"><span class="badge bg-primary">Cliente</span></div>
+                                        <div class="fw-semibold">{{ $s->invoice->invoice_number ?? ('#'.$s->invoice->id) }}</div>
+                                        <div class="text-muted small">{{ $s->invoice->customer?->company_name ?? '—' }} @if($s->invoice->customer?->vat_number) · P.IVA {{ $s->invoice->customer->vat_number }} @endif</div>
+                                        @if($s->descrizione)
+                                            <div class="text-muted small">{{ $s->descrizione }}</div>
+                                        @endif
                                     @else
                                         <span class="text-muted">Non collegata</span>
                                     @endif
@@ -92,18 +108,22 @@
                                         <a href="{{ route('passive-invoices.show', $s->receivedInvoice) }}" class="btn btn-sm btn-outline-secondary">
                                             <i class="bi bi-box-arrow-in-down"></i> Fattura
                                         </a>
+                                    @elseif($s->invoice)
+                                        <a href="{{ route('invoices.show', $s->invoice) }}" class="btn btn-sm btn-outline-secondary">
+                                            <i class="bi bi-box-arrow-up-right"></i> Fattura
+                                        </a>
                                     @endif
 
-                                    @if($s->stato !== 'paid' && $residuo > 0)
+                                    @if($s->stato !== 'paid' && $residuo > 0 && ($s->receivedInvoice || $s->invoice))
                                         <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#payModal{{ $s->id }}">
-                                            <i class="bi bi-cash-coin"></i> Paga
+                                            <i class="bi bi-cash-coin"></i> {{ $s->receivedInvoice ? 'Paga' : 'Incassa' }}
                                         </button>
 
                                         <div class="modal fade" id="payModal{{ $s->id }}" tabindex="-1" aria-hidden="true">
                                             <div class="modal-dialog modal-dialog-centered">
                                                 <div class="modal-content">
                                                     <div class="modal-header">
-                                                        <h5 class="modal-title">Registra pagamento</h5>
+                                                        <h5 class="modal-title">{{ $s->receivedInvoice ? 'Registra pagamento' : 'Registra incasso' }}</h5>
                                                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                                     </div>
                                                     <form method="POST" action="{{ route('accounting.scadenze.pay', $s) }}">
@@ -111,7 +131,13 @@
                                                         <div class="modal-body">
                                                             <div class="mb-2">
                                                                 <div class="text-muted small">Fattura</div>
-                                                                <div class="fw-semibold">{{ $s->receivedInvoice?->invoice_number ?? '—' }} · {{ $s->receivedInvoice?->supplier_name ?? '—' }}</div>
+                                                                <div class="fw-semibold">
+                                                                    @if($s->receivedInvoice)
+                                                                        {{ $s->receivedInvoice?->invoice_number ?? '—' }} · {{ $s->receivedInvoice?->supplier_name ?? '—' }}
+                                                                    @else
+                                                                        {{ $s->invoice?->invoice_number ?? '—' }} · {{ $s->invoice?->customer?->company_name ?? '—' }}
+                                                                    @endif
+                                                                </div>
                                                             </div>
 
                                                             <div class="row g-2">

@@ -45,7 +45,7 @@
                         <tr>
                             <th style="width: 90px;">ID</th>
                             <th style="width: 120px;">Data</th>
-                            <th>Fattura / Fornitore</th>
+                            <th>Fattura / Controparte</th>
                             <th style="width: 140px;" class="text-end">Importo</th>
                             <th style="width: 160px;">Metodo</th>
                             <th style="width: 200px;">Riferimento</th>
@@ -59,8 +59,13 @@
                                 <td>{{ $p->data_pagamento?->format('d/m/Y') ?? 'N/D' }}</td>
                                 <td>
                                     @if($p->receivedInvoice)
+                                        <div class="mb-1"><span class="badge bg-secondary">Fornitore</span></div>
                                         <div class="fw-semibold">{{ $p->receivedInvoice->invoice_number ?? ('#'.$p->receivedInvoice->id) }}</div>
                                         <div class="text-muted small">{{ $p->receivedInvoice->supplier_name ?? '—' }}</div>
+                                    @elseif($p->invoice)
+                                        <div class="mb-1"><span class="badge bg-primary">Cliente</span></div>
+                                        <div class="fw-semibold">{{ $p->invoice->invoice_number ?? ('#'.$p->invoice->id) }}</div>
+                                        <div class="text-muted small">{{ $p->invoice->customer?->company_name ?? '—' }}</div>
                                     @else
                                         <span class="text-muted">—</span>
                                     @endif

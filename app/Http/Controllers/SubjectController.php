@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PaymentMethod;
 use App\Models\ReceivedInvoice;
 use App\Models\Subject;
 use App\Support\ItalianTaxId;
@@ -71,7 +72,9 @@ class SubjectController extends Controller
     public function create(Request $request): View
     {
         $role = (string) $request->query('role', 'all');
-        return view('subjects.create', compact('role'));
+        $paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
+
+        return view('subjects.create', compact('role', 'paymentMethods'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -94,6 +97,7 @@ class SubjectController extends Controller
             'status' => ['required', 'in:ACTIVE,INACTIVE,SUSPENDED'],
             'is_third_party_principal' => ['nullable', 'boolean'],
             'payment_terms' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'payment_method_id' => ['nullable', 'exists:payment_methods,id'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'currency_code' => ['nullable', 'string', 'max:3'],
             'address' => ['nullable', 'string'],
@@ -128,7 +132,7 @@ class SubjectController extends Controller
 
     public function show(Subject $subject): View
     {
-        $subject->load(['addresses', 'contacts']);
+        $subject->load(['addresses', 'contacts', 'paymentMethod']);
 
         $lastReceivedInvoices = collect();
         if ((bool) $subject->is_supplier) {
@@ -144,7 +148,9 @@ class SubjectController extends Controller
 
     public function edit(Subject $subject): View
     {
-        return view('subjects.edit', compact('subject'));
+        $paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
+
+        return view('subjects.edit', compact('subject', 'paymentMethods'));
     }
 
     public function update(Request $request, Subject $subject): RedirectResponse
@@ -177,6 +183,7 @@ class SubjectController extends Controller
             'status' => ['required', 'in:ACTIVE,INACTIVE,SUSPENDED'],
             'is_third_party_principal' => ['nullable', 'boolean'],
             'payment_terms' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'payment_method_id' => ['nullable', 'exists:payment_methods,id'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'currency_code' => ['nullable', 'string', 'max:3'],
             'address' => ['nullable', 'string'],

@@ -21,7 +21,7 @@ class PrimaNotaController extends Controller
         $tipo = $request->get('tipo');
         $search = $request->get('search');
 
-        $query = PrimaNota::query()->with(['receivedInvoice', 'movimenti.conto']);
+        $query = PrimaNota::query()->with(['receivedInvoice', 'invoice.customer', 'movimenti.conto']);
 
         if (is_string($tipo) && $tipo !== '') {
             $query->where('tipo', $tipo);
@@ -37,6 +37,14 @@ class PrimaNotaController extends Controller
                         $qq->where('invoice_number', 'like', "%{$s}%")
                             ->orWhere('supplier_name', 'like', "%{$s}%")
                             ->orWhere('supplier_vat', 'like', "%{$s}%");
+                    })
+                    ->orWhereHas('invoice', function ($qq) use ($s) {
+                        $qq->where('invoice_number', 'like', "%{$s}%")
+                            ->orWhereHas('customer', function ($customerQuery) use ($s) {
+                                $customerQuery->where('company_name', 'like', "%{$s}%")
+                                    ->orWhere('vat_number', 'like', "%{$s}%")
+                                    ->orWhere('tax_code', 'like', "%{$s}%");
+                            });
                     });
             });
         }
@@ -50,7 +58,7 @@ class PrimaNotaController extends Controller
 
     public function show(PrimaNota $primaNota): View
     {
-        $primaNota->loadMissing(['receivedInvoice', 'movimenti.conto']);
+        $primaNota->loadMissing(['receivedInvoice', 'invoice.customer', 'movimenti.conto']);
 
         return view('accounting.prima-nota.show', compact('primaNota'));
     }

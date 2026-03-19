@@ -293,6 +293,7 @@
                         <li class="nav-item dropdown">
                             @php
                                 $opzioniActive = request()->routeIs('company.*')
+                                    || request()->routeIs('payment-methods.*')
                                     || request()->routeIs('ddt-options.*')
                                     || request()->routeIs('audit.*')
                                     || request()->routeIs('users.*');
@@ -309,6 +310,11 @@
                                 <li>
                                     <a class="dropdown-item {{ request()->routeIs('audit.*') ? 'active' : '' }}" href="{{ route('audit.index') }}">
                                         <i class="bi bi-journal-text me-2"></i> Audit
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('payment-methods.*') ? 'active' : '' }}" href="{{ route('payment-methods.index') }}">
+                                        <i class="bi bi-cash-stack me-2"></i> Modalità pagamento
                                     </a>
                                 </li>
                                 <li>

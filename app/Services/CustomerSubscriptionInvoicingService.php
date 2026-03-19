@@ -51,6 +51,7 @@ class CustomerSubscriptionInvoicingService
             $invoice->setConnection($connectionName);
             $invoice->fill([
                 'customer_id' => $customerSubscription->customer_id,
+                'payment_method_id' => $customerSubscription->customer?->payment_method_id,
                 'customer_subscription_id' => $customerSubscription->id,
                 'invoice_date' => ($customerSubscription->start_date?->toDateString()) ?: now()->toDateString(),
                 'status' => 'draft',
@@ -87,6 +88,8 @@ class CustomerSubscriptionInvoicingService
 
             $invoice->total = (float) InvoiceItem::on($connectionName)->where('invoice_id', $invoice->id)->sum('subtotal');
             $invoice->save();
+
+            (new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
             return $invoice;
         });

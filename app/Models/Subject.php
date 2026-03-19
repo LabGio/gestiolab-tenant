@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -24,6 +25,7 @@ class Subject extends Model
         'status',
         'is_third_party_principal',
         'payment_terms',
+        'payment_method_id',
         'credit_limit',
         'currency_code',
         'address',
@@ -52,5 +54,10 @@ class Subject extends Model
     public function contacts(): HasMany
     {
         return $this->hasMany(Contact::class, 'customer_id', 'id');
+    }
+
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 }

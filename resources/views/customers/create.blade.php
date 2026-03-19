@@ -54,8 +54,13 @@
             </label>
         </div>
         <div class="form-group">
-            <label for="payment_terms">Termini di pagamento (giorni)</label>
-            <input type="number" class="form-control" id="payment_terms" name="payment_terms" value="30">
+            <label for="payment_method_id">Modalità di pagamento predefinita</label>
+            <select class="form-select" id="payment_method_id" name="payment_method_id">
+                <option value="">-- Nessuna modalità selezionata --</option>
+                @foreach(($paymentMethods ?? collect()) as $paymentMethod)
+                    <option value="{{ $paymentMethod->id }}" {{ (string) old('payment_method_id') === (string) $paymentMethod->id ? 'selected' : '' }}>{{ $paymentMethod->name }}</option>
+                @endforeach
+            </select>
         </div>
         <div class="form-group">
             <label for="credit_limit">Fido</label>

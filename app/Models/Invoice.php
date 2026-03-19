@@ -17,6 +17,7 @@ class Invoice extends Model
     protected $fillable = [
         'customer_id',
         'shipping_address_id',
+        'payment_method_id',
         'customer_subscription_id',
         'order_id',
         'invoice_date',
@@ -63,6 +64,11 @@ class Invoice extends Model
     public function shippingAddress(): BelongsTo
     {
         return $this->belongsTo(Address::class, 'shipping_address_id', 'address_id');
+    }
+
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 
     public function customerSubscription(): BelongsTo
@@ -128,6 +134,16 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Pagamento::class);
+    }
+
+    public function primaNote(): HasMany
+    {
+        return $this->hasMany(PrimaNota::class)->orderByDesc('data_registrazione')->orderByDesc('id');
+    }
+
+    public function scadenze(): HasMany
+    {
+        return $this->hasMany(Scadenza::class)->orderBy('data_scadenza')->orderBy('id');
     }
 
     public function isAdvance(): bool

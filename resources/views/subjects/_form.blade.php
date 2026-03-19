@@ -14,7 +14,7 @@
         filled(old('sdi_code', $subject?->sdi_code)) ||
         (float) old('credit_limit', $subject?->credit_limit ?? 0) > 0 ||
         strtoupper((string) old('currency_code', $subject?->currency_code ?? 'EUR')) !== 'EUR' ||
-        (int) old('payment_terms', $subject?->payment_terms ?? 30) !== 30;
+        filled(old('payment_method_id', $subject?->payment_method_id));
 @endphp
 
 <div class="row g-3">
@@ -105,8 +105,13 @@
                 <input type="text" class="form-control text-uppercase" name="sdi_code" value="{{ old('sdi_code', $subject?->sdi_code) }}" maxlength="7" placeholder="0000000">
             </div>
             <div class="col-12 col-md-4">
-                <label class="form-label">Termini pagamento (gg)</label>
-                <input type="number" min="0" max="365" class="form-control" name="payment_terms" value="{{ old('payment_terms', $subject?->payment_terms ?? 30) }}">
+                <label class="form-label">Modalità pagamento</label>
+                <select class="form-select" name="payment_method_id">
+                    <option value="">-- Nessuna modalità selezionata --</option>
+                    @foreach(($paymentMethods ?? collect()) as $paymentMethod)
+                        <option value="{{ $paymentMethod->id }}" {{ (string) old('payment_method_id', $subject?->payment_method_id) === (string) $paymentMethod->id ? 'selected' : '' }}>{{ $paymentMethod->name }}</option>
+                    @endforeach
+                </select>
             </div>
             <div class="col-12 col-md-4">
                 <label class="form-label">Fido</label>

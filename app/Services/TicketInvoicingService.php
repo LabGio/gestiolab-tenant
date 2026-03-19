@@ -34,6 +34,7 @@ class TicketInvoicingService
             $invoice->setConnection($connectionName);
             $invoice->fill([
                 'customer_id' => $ticket->customer_id,
+                'payment_method_id' => $ticket->customer?->payment_method_id,
                 'customer_subscription_id' => $customerSubscription?->id,
                 'invoice_date' => now()->toDateString(),
                 'status' => 'draft',
@@ -153,6 +154,8 @@ class TicketInvoicingService
             $total = (float) InvoiceItem::on($connectionName)->where('invoice_id', $invoice->id)->sum('subtotal');
             $invoice->total = round($total, 2);
             $invoice->save();
+
+            (new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
             $ticket->invoice_id = $invoice->id;
             $ticket->save();

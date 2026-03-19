@@ -22,8 +22,15 @@ class ScadenzaController extends Controller
         $perPage = (int) $request->get('per_page', 25);
         $status = $request->get('status', 'open');
         $search = $request->get('search');
+        $type = $request->get('type', 'all');
 
-        $query = Scadenza::query()->with('receivedInvoice');
+        $query = Scadenza::query()->with(['receivedInvoice', 'invoice.customer']);
+
+        if ($type === 'customer') {
+            $query->whereNotNull('invoice_id');
+        } elseif ($type === 'supplier') {
+            $query->whereNotNull('received_invoice_id');
+        }
 
         if (is_string($status) && $status !== '') {
             if ($status === 'open') {
@@ -41,13 +48,21 @@ class ScadenzaController extends Controller
                         $qq->where('invoice_number', 'like', "%{$s}%")
                             ->orWhere('supplier_name', 'like', "%{$s}%")
                             ->orWhere('supplier_vat', 'like', "%{$s}%");
+                    })
+                    ->orWhereHas('invoice', function ($qq) use ($s) {
+                        $qq->where('invoice_number', 'like', "%{$s}%")
+                            ->orWhereHas('customer', function ($customerQuery) use ($s) {
+                                $customerQuery->where('company_name', 'like', "%{$s}%")
+                                    ->orWhere('vat_number', 'like', "%{$s}%")
+                                    ->orWhere('tax_code', 'like', "%{$s}%");
+                            });
                     });
             });
         }
 
         $scadenze = $query->orderBy('data_scadenza')->paginate($perPage)->withQueryString();
 
-        return view('accounting.scadenze.index', compact('scadenze', 'status', 'search', 'perPage'));
+        return view('accounting.scadenze.index', compact('scadenze', 'status', 'search', 'perPage', 'type'));
     }
 
     public function pay(Request $request, Scadenza $scadenza): RedirectResponse
@@ -61,21 +76,32 @@ class ScadenzaController extends Controller
             'note' => 'nullable|string|max:500',
         ]);
 
-        $invoice = $scadenza->receivedInvoice;
-        if (!$invoice) {
-            return back()->with('error', 'Scadenza non collegata a una fattura passiva.');
+        if ((float) $request->amount > (float) $scadenza->residuo) {
+            return back()->with('error', 'L\'importo supera il residuo della scadenza selezionata.');
         }
 
         $service = new AccountingService();
 
-        $service->registerPaymentForReceivedInvoice($invoice, (float) $request->amount, [
+        $payload = [
             'data_pagamento' => $request->get('data_pagamento') ?: now()->toDateString(),
             'metodo' => $request->get('metodo'),
             'strumento' => $request->get('strumento'),
             'riferimento' => $request->get('riferimento'),
             'note' => $request->get('note'),
-        ]);
+        ];
 
-        return back()->with('success', 'Pagamento registrato e scadenza aggiornata.');
+        if ($scadenza->receivedInvoice) {
+            $service->registerPaymentForReceivedInvoice($scadenza->receivedInvoice, (float) $request->amount, $payload, null, $scadenza);
+
+            return back()->with('success', 'Pagamento registrato e scadenza aggiornata.');
+        }
+
+        if ($scadenza->invoice) {
+            $service->registerReceiptForInvoice($scadenza->invoice, (float) $request->amount, $payload, null, $scadenza);
+
+            return back()->with('success', 'Incasso registrato e scadenza aggiornata.');
+        }
+
+        return back()->with('error', 'Scadenza non collegata a un documento gestibile.');
     }
 }

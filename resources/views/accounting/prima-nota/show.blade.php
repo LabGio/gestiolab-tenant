@@ -15,6 +15,10 @@
                 <a href="{{ route('passive-invoices.show', $primaNota->receivedInvoice) }}" class="btn btn-outline-primary">
                     <i class="bi bi-box-arrow-in-down"></i> Fattura passiva
                 </a>
+            @elseif($primaNota->invoice)
+                <a href="{{ route('invoices.show', $primaNota->invoice) }}" class="btn btn-outline-primary">
+                    <i class="bi bi-box-arrow-up-right"></i> Fattura cliente
+                </a>
             @endif
         </div>
     </div>

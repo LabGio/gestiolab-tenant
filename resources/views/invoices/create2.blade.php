@@ -19,7 +19,7 @@
                 <select id="customer_name" name="customer_name" class="form-control" required>
                     <option value="">-- Seleziona un cliente --</option>
                     @foreach($customers as $customer)
-                        <option value="{{ $customer->company_name }}" {{ old('customer_name') == $customer->company_name ? 'selected' : '' }}>{{ $customer->company_name }}</option>
+                        <option value="{{ $customer->company_name }}" data-payment-method-id="{{ $customer->payment_method_id }}" {{ old('customer_name') == $customer->company_name ? 'selected' : '' }}>{{ $customer->company_name }}</option>
                     @endforeach
                 </select>
             </div>
@@ -50,10 +50,19 @@
         </div>
 
         <div class="row g-3 mt-1">
-            <div class="col-md-12">
+            <div class="col-md-6">
                 <label for="shipping_address_id" class="form-label">Indirizzo spedizione</label>
                 <select id="shipping_address_id" name="shipping_address_id" class="form-control" disabled>
                     <option value="">-- Seleziona prima un cliente --</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="payment_method_id" class="form-label">Modalità pagamento</label>
+                <select id="payment_method_id" name="payment_method_id" class="form-control">
+                    <option value="">-- Seleziona modalità pagamento --</option>
+                    @foreach(($paymentMethods ?? collect()) as $paymentMethod)
+                        <option value="{{ $paymentMethod->id }}" {{ (string) old('payment_method_id') === (string) $paymentMethod->id ? 'selected' : '' }}>{{ $paymentMethod->name }}</option>
+                    @endforeach
                 </select>
             </div>
         </div>

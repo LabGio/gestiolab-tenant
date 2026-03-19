@@ -19,7 +19,7 @@
             <form method="GET" action="{{ route('accounting.prima-nota.index') }}" class="row g-2 align-items-end">
                 <div class="col-12 col-md-5">
                     <label class="form-label">Ricerca</label>
-                    <input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Descrizione, fornitore, P.IVA, numero fattura...">
+                    <input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Descrizione, cliente/fornitore, P.IVA, numero fattura...">
                 </div>
                 <div class="col-12 col-md-3">
                     <label class="form-label">Tipo</label>
@@ -72,6 +72,8 @@
                                         {{ $pn->controparte_nome ?? '—' }}
                                         @if($pn->receivedInvoice)
                                             · Fattura: {{ $pn->receivedInvoice->invoice_number ?? ('#'.$pn->receivedInvoice->id) }}
+                                        @elseif($pn->invoice)
+                                            · Fattura: {{ $pn->invoice->invoice_number ?? ('#'.$pn->invoice->id) }}
                                         @endif
                                     </div>
                                 </td>

@@ -54,7 +54,7 @@
                 <p class="card-text"><strong>Telefono:</strong> {{ $customer->phone }}</p>
                 <p class="card-text"><strong>Tipo:</strong> {{ $customer->customer_type ? ($customerTypeLabels[$customer->customer_type] ?? $customer->customer_type) : '' }}</p>
                 <p class="card-text"><strong>Stato:</strong> {{ $customer->status ? ($customerStatusLabels[$customer->status] ?? $customer->status) : '' }}</p>
-                <p class="card-text"><strong>Termini pagamento:</strong> {{ $customer->payment_terms }}</p>
+                <p class="card-text"><strong>Modalità pagamento:</strong> {{ $customer->paymentMethod?->name ?? '-' }}</p>
                 <p class="card-text"><strong>Fido:</strong> {{ $customer->credit_limit }}</p>
                 <p class="card-text"><strong>Valuta:</strong> {{ $customer->currency_code }}</p>
                 <p class="card-text"><strong>Note:</strong> {{ $customer->notes }}</p>
