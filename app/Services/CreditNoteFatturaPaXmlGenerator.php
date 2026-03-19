@@ -95,10 +95,16 @@ class CreditNoteFatturaPaXmlGenerator
         $anagrafica = $datiAnagrafici->addChild('Anagrafica');
         $anagrafica->addChild('Denominazione', (string) ($company->company_name ?? ''));
         $datiAnagrafici->addChild('RegimeFiscale', $sellerTaxRegime);
-        if ($company && $company->email) {
+        $companyPhone = $this->normalizePhoneForXml($company->phone ?? null);
+
+        if ($company && ($company->email || $companyPhone !== null)) {
             $cont = $cedente->addChild('Contatti');
-            $cont->addChild('Email', (string) $company->email);
-            if ($company->phone) $cont->addChild('Telefono', (string) $company->phone);
+            if ($company->email) {
+                $cont->addChild('Email', (string) $company->email);
+            }
+            if ($companyPhone !== null) {
+                $cont->addChild('Telefono', $companyPhone);
+            }
         }
         $sede = $cedente->addChild('Sede');
         if (!empty($sellerAddressLine)) $sede->addChild('Indirizzo', $sellerAddressLine);
@@ -227,7 +233,7 @@ class CreditNoteFatturaPaXmlGenerator
         $calculatedTotal = round($sumImponibile + $sumImposta, 2);
         $datiDoc->addChild('ImportoTotaleDocumento', number_format($calculatedTotal, 2, '.', ''));
 
-        $xmlString = $xml->asXML();
+        $xmlString = $this->normalizeCurrencyReferencesInXml((string) $xml->asXML());
 
         $vat = (string) ($company->vat_number ?? 'IT00000000000');
         $vat = preg_replace('/^IT/i', '', $vat);
@@ -321,5 +327,31 @@ class CreditNoteFatturaPaXmlGenerator
         $extraData = $line->addChild('AltriDatiGestionali');
         $extraData->addChild('TipoDato', 'SERIALE');
         $extraData->addChild('RiferimentoTesto', $serialNumber);
+    }
+
+    private function normalizeCurrencyReferencesInXml(string $xml): string
+    {
+        $xml = str_replace('€', 'EUR', $xml);
+
+        return (string) preg_replace('/\beuro\b/iu', 'EUR', $xml);
+    }
+
+    private function normalizePhoneForXml(?string $phone): ?string
+    {
+        $phone = trim((string) $phone);
+        if ($phone === '') {
+            return null;
+        }
+
+        $normalized = preg_replace('/\D+/', '', $phone) ?? '';
+        if ($normalized === '') {
+            return null;
+        }
+
+        if (strlen($normalized) < 5) {
+            return null;
+        }
+
+        return substr($normalized, 0, 12);
     }
 }

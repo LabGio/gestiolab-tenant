@@ -112,10 +112,12 @@ class FatturaXmlGenerator
         $anagrafica->addChild('Denominazione', (string) ($this->company->company_name ?? ''));
         $datiAnagrafici->addChild('RegimeFiscale', $sellerTaxRegime);
 
-        if (!empty($this->company->email) || !empty($this->company->phone)) {
+        $companyPhone = $this->normalizePhoneForXml($this->company->phone ?? null);
+
+        if (!empty($this->company->email) || $companyPhone !== null) {
             $cont = $cedente->addChild('Contatti');
-            if (!empty($this->company->phone)) {
-                $cont->addChild('Telefono', (string) $this->company->phone);
+            if ($companyPhone !== null) {
+                $cont->addChild('Telefono', $companyPhone);
             }
             if (!empty($this->company->email)) {
                 $cont->addChild('Email', (string) $this->company->email);
@@ -288,7 +290,7 @@ class FatturaXmlGenerator
         }
         $datiDoc->addChild('ImportoTotaleDocumento', number_format($calculatedTotal, 2, '.', ''));
 
-        return (string) $xml->asXML();
+        return $this->normalizeCurrencyReferencesInXml((string) $xml->asXML());
     }
 
     public function getFileName(): string
@@ -378,5 +380,31 @@ class FatturaXmlGenerator
         $altriDati = $line->addChild('AltriDatiGestionali');
         $altriDati->addChild('TipoDato', 'SERIALE');
         $altriDati->addChild('RiferimentoTesto', $serialNumber);
+    }
+
+    private function normalizeCurrencyReferencesInXml(string $xml): string
+    {
+        $xml = str_replace('€', 'EUR', $xml);
+
+        return (string) preg_replace('/\beuro\b/iu', 'EUR', $xml);
+    }
+
+    private function normalizePhoneForXml(?string $phone): ?string
+    {
+        $phone = trim((string) $phone);
+        if ($phone === '') {
+            return null;
+        }
+
+        $normalized = preg_replace('/\D+/', '', $phone) ?? '';
+        if ($normalized === '') {
+            return null;
+        }
+
+        if (strlen($normalized) < 5) {
+            return null;
+        }
+
+        return substr($normalized, 0, 12);
     }
 }
