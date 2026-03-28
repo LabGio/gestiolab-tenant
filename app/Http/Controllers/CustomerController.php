@@ -110,8 +110,7 @@ class CustomerController extends Controller
             ->get();
 
         $tickets = $customer->tickets()
-            ->with('subscription.subscription')
-            ->withSum('workLogs as deferred_minutes_sum', 'deferred_minutes')
+            ->with(['subscription.subscription', 'workOrder.timeEntries'])
             ->orderByDesc('id')
             ->get();
 

@@ -85,8 +85,11 @@
                             @if((int)($t->extra_minutes ?? 0) > 0)
                                 <span class="badge bg-danger">Extra</span>
                             @endif
-                            @if((int)($t->deferred_minutes_sum ?? 0) > 0)
+                            @if((int)($t->deferred_minutes_total ?? 0) > 0)
                                 <span class="badge bg-warning text-dark">Differiti</span>
+                            @endif
+                            @if($t->workOrder)
+                                <span class="badge bg-info text-dark">WorkOrder</span>
                             @endif
                         </div>
                     </td>
@@ -136,6 +139,13 @@
                                         <i class="bi bi-pencil"></i> Modifica
                                     </a>
                                 </li>
+                                @if(config('features.workorder'))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('tickets.work-order.edit', $t) }}">
+                                            <i class="bi bi-tools"></i> Gestisci WorkOrder
+                                        </a>
+                                    </li>
+                                @endif
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
                                     <form action="{{ route('tickets.destroy', $t) }}" method="POST" onsubmit="return confirm('Eliminare questo ticket?')">

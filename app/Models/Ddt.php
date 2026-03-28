@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Ddt extends Model
 {
@@ -79,9 +79,9 @@ class Ddt extends Model
         return $this->hasMany(DdtItem::class);
     }
 
-    public function workOrder(): HasOne
+    public function workOrder(): MorphOne
     {
-        return $this->hasOne(WorkOrder::class);
+        return $this->morphOne(WorkOrder::class, 'workOrderable', 'work_orderable_type', 'work_orderable_id');
     }
 
     public function scopeType($query, string $type)

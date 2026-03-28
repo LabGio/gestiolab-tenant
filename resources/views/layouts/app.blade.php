@@ -108,32 +108,52 @@
                         </ul>
                     </li>
 
-                    @if(config('features.assistance'))
+                    @if(config('features.assistance') || config('features.workorder'))
                         <li class="nav-item dropdown">
                             @php
                                 $supportActive = request()->routeIs('subscriptions.*')
                                     || request()->routeIs('customer-subscriptions.*')
-                                    || request()->routeIs('tickets.*');
+                                    || request()->routeIs('tickets.*')
+                                    || request()->routeIs('workers.*')
+                                    || request()->routeIs('work-teams.*');
                             @endphp
                             <a class="nav-link dropdown-toggle {{ $supportActive ? 'active' : '' }}" href="#" id="supportDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="bi bi-headset"></i> Assistenza
                             </a>
                             <ul class="dropdown-menu" aria-labelledby="supportDropdown">
-                                <li>
-                                    <a class="dropdown-item {{ request()->routeIs('subscriptions.*') ? 'active' : '' }}" href="{{ route('subscriptions.index') }}">
-                                        <i class="bi bi-clock-history me-2"></i> Abbonamenti
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item {{ request()->routeIs('customer-subscriptions.*') ? 'active' : '' }}" href="{{ route('customer-subscriptions.index') }}">
-                                        <i class="bi bi-people me-2"></i> Abbonamenti Clienti
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item {{ request()->routeIs('tickets.*') ? 'active' : '' }}" href="{{ route('tickets.index') }}">
-                                        <i class="bi bi-ticket-perforated me-2"></i> Ticket
-                                    </a>
-                                </li>
+                                @if(config('features.assistance'))
+                                    <li>
+                                        <a class="dropdown-item {{ request()->routeIs('subscriptions.*') ? 'active' : '' }}" href="{{ route('subscriptions.index') }}">
+                                            <i class="bi bi-clock-history me-2"></i> Abbonamenti
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item {{ request()->routeIs('customer-subscriptions.*') ? 'active' : '' }}" href="{{ route('customer-subscriptions.index') }}">
+                                            <i class="bi bi-people me-2"></i> Abbonamenti Clienti
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item {{ request()->routeIs('tickets.*') ? 'active' : '' }}" href="{{ route('tickets.index') }}">
+                                            <i class="bi bi-ticket-perforated me-2"></i> Ticket
+                                        </a>
+                                    </li>
+                                @endif
+
+                                @if(config('features.workorder'))
+                                    @if(config('features.assistance'))
+                                        <li><hr class="dropdown-divider"></li>
+                                    @endif
+                                    <li>
+                                        <a class="dropdown-item {{ request()->routeIs('workers.*') ? 'active' : '' }}" href="{{ route('workers.index') }}">
+                                            <i class="bi bi-person-badge me-2"></i> Operai
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item {{ request()->routeIs('work-teams.*') ? 'active' : '' }}" href="{{ route('work-teams.index') }}">
+                                            <i class="bi bi-diagram-3 me-2"></i> Team
+                                        </a>
+                                    </li>
+                                @endif
                             </ul>
                         </li>
                     @endif
@@ -266,30 +286,6 @@
                                 </ul>
                             </li>
                         @endif
-
-                        @if(config('features.workorder'))
-                            <li class="nav-item dropdown">
-                                @php
-                                    $workforceActive = request()->routeIs('workers.*') || request()->routeIs('work-teams.*');
-                                @endphp
-                                <a class="nav-link dropdown-toggle {{ $workforceActive ? 'active' : '' }}" href="#" id="workforceDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <i class="bi bi-person-badge"></i> WorkOrder
-                                </a>
-                                <ul class="dropdown-menu" aria-labelledby="workforceDropdown">
-                                    <li>
-                                        <a class="dropdown-item {{ request()->routeIs('workers.*') ? 'active' : '' }}" href="{{ route('workers.index') }}">
-                                            <i class="bi bi-people me-2"></i> Operai
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item {{ request()->routeIs('work-teams.*') ? 'active' : '' }}" href="{{ route('work-teams.index') }}">
-                                            <i class="bi bi-diagram-3 me-2"></i> Team
-                                        </a>
-                                    </li>
-                                </ul>
-                            </li>
-                        @endif
-
                         <li class="nav-item dropdown">
                             @php
                                 $opzioniActive = request()->routeIs('company.*')

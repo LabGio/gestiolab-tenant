@@ -6,8 +6,10 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderSignature;
 use App\Models\WorkOrderTimeEntry;
 use App\Models\Worker;
+use App\Services\SubscriptionHourService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -24,7 +26,7 @@ class WorkerPortalWorkOrderController extends Controller
         $worker = Auth::guard('worker')->user();
 
         $workOrders = WorkOrder::query()
-            ->with(['ddt.customer', 'team'])
+            ->with(['workOrderable', 'team'])
             ->where(function ($q) use ($worker) {
                 $q->whereHas('workers', fn ($qw) => $qw->where('workers.id', $worker->id))
                   ->orWhere(function ($qt) use ($worker) {
@@ -35,6 +37,11 @@ class WorkerPortalWorkOrderController extends Controller
             ->orderByDesc('id')
             ->paginate(20);
 
+        $workOrders->getCollection()->loadMorph('workOrderable', [
+            \App\Models\Ddt::class => ['customer'],
+            \App\Models\Ticket::class => ['customer'],
+        ]);
+
         return view('wo.work_orders.index', compact('workOrders', 'worker'));
     }
 
@@ -43,9 +50,13 @@ class WorkerPortalWorkOrderController extends Controller
         /** @var Worker $worker */
         $worker = Auth::guard('worker')->user();
 
-        $workOrder->load(['ddt.customer', 'team', 'workers', 'timeEntries' => function ($q) use ($worker) {
+        $workOrder->load(['workOrderable', 'team', 'workers', 'timeEntries' => function ($q) use ($worker) {
             $q->where('worker_id', $worker->id)->orderByDesc('started_at');
         }, 'signature']);
+        $workOrder->loadMorph('workOrderable', [
+            \App\Models\Ddt::class => ['customer'],
+            \App\Models\Ticket::class => ['customer'],
+        ]);
 
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
 
@@ -96,7 +107,7 @@ class WorkerPortalWorkOrderController extends Controller
         return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Timer avviato.');
     }
 
-    public function stopTime(WorkOrder $workOrder)
+    public function stopTime(WorkOrder $workOrder, SubscriptionHourService $subscriptionHourService)
     {
         /** @var Worker $worker */
         $worker = Auth::guard('worker')->user();
@@ -113,13 +124,23 @@ class WorkerPortalWorkOrderController extends Controller
             return back()->with('warning', 'Nessun timer aperto.');
         }
 
-        $endedAt = now();
-        $minutes = max(0, (int) $entry->started_at->diffInMinutes($endedAt));
+        try {
+            DB::transaction(function () use ($workOrder, $entry, $subscriptionHourService) {
+                $endedAt = now();
+                $minutes = max(0, (int) $entry->started_at->diffInMinutes($endedAt));
 
-        $entry->update([
-            'ended_at' => $endedAt,
-            'minutes' => $minutes,
-        ]);
+                $entry->update([
+                    'ended_at' => $endedAt,
+                    'minutes' => $minutes,
+                ]);
+
+                if ($workOrder->workOrderable instanceof \App\Models\Ticket) {
+                    $subscriptionHourService->allocateWorkOrderTimeEntry($workOrder->workOrderable, $entry);
+                }
+            });
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Timer fermato.');
     }
@@ -129,7 +150,11 @@ class WorkerPortalWorkOrderController extends Controller
         /** @var Worker $worker */
         $worker = Auth::guard('worker')->user();
 
-        $workOrder->load(['ddt.customer', 'signature']);
+        $workOrder->load(['workOrderable', 'signature']);
+        $workOrder->loadMorph('workOrderable', [
+            \App\Models\Ddt::class => ['customer'],
+            \App\Models\Ticket::class => ['customer'],
+        ]);
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
 
         return view('wo.work_orders.signature', compact('workOrder', 'worker'));

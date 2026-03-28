@@ -21,7 +21,7 @@ class AssistanceNotificationService
      */
     public function sendTicketClosedSummary(Ticket $ticket, ?Invoice $invoice = null): void
     {
-        $ticket->loadMissing(['customer', 'subscription.subscription', 'workLogs']);
+        $ticket->loadMissing(['customer', 'subscription.subscription', 'workOrder.timeEntries']);
 
         $email = (string) ($ticket->customer?->email ?? '');
         if (trim($email) === '') {
@@ -46,10 +46,12 @@ class AssistanceNotificationService
      */
     private function buildTicketSummary(Ticket $ticket, ?Invoice $invoice = null): array
     {
-        $totalMinutes = (int) $ticket->workLogs->sum('minutes');
-        $includedMinutes = (int) $ticket->workLogs->sum('included_minutes');
-        $extraMinutes = (int) $ticket->workLogs->sum('extra_minutes');
-        $deferredMinutes = (int) $ticket->workLogs->sum('deferred_minutes');
+        $timeEntries = $ticket->workOrder?->timeEntries ?? collect();
+
+        $totalMinutes = (int) $timeEntries->sum('minutes');
+        $includedMinutes = (int) $timeEntries->sum('included_minutes');
+        $extraMinutes = (int) $timeEntries->sum('extra_minutes');
+        $deferredMinutes = (int) $timeEntries->sum('deferred_minutes');
 
         $hasSubscription = (bool) $ticket->subscription;
 

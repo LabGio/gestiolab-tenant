@@ -237,8 +237,11 @@
                                     @if((int)($t->extra_minutes ?? 0) > 0)
                                         <span class="badge bg-danger">Extra</span>
                                     @endif
-                                    @if((int)($t->deferred_minutes_sum ?? 0) > 0)
+                                    @if((int)($t->deferred_minutes_total ?? 0) > 0)
                                         <span class="badge bg-warning text-dark">Differiti</span>
+                                    @endif
+                                    @if($t->workOrder)
+                                        <span class="badge bg-info text-dark">WorkOrder</span>
                                     @endif
                                 </div>
                             </td>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Ticket extends Model
 {
@@ -37,11 +38,43 @@ class Ticket extends Model
         return $this->hasMany(TicketWorkLog::class);
     }
 
+    public function workOrder(): MorphOne
+    {
+        return $this->morphOne(WorkOrder::class, 'workOrderable', 'work_orderable_type', 'work_orderable_id');
+    }
+
     public function recalculateWorkedMinutes(): void
     {
-        $this->worked_minutes = $this->workLogs()->sum('minutes');
-        $this->extra_minutes = $this->workLogs()->sum('extra_minutes');
+        $workOrder = $this->relationLoaded('workOrder')
+            ? $this->workOrder
+            : $this->workOrder()->first();
+
+        $this->worked_minutes = $workOrder
+            ? (int) $workOrder->timeEntries()->sum('minutes')
+            : 0;
+
+        $this->extra_minutes = $workOrder
+            ? (int) $workOrder->timeEntries()->sum('extra_minutes')
+            : 0;
+
         $this->save();
+    }
+
+    public function getDeferredMinutesTotalAttribute(): int
+    {
+        $workOrder = $this->relationLoaded('workOrder')
+            ? $this->workOrder
+            : $this->workOrder()->first();
+
+        if (!$workOrder) {
+            return 0;
+        }
+
+        if ($workOrder->relationLoaded('timeEntries')) {
+            return (int) $workOrder->timeEntries->sum('deferred_minutes');
+        }
+
+        return (int) $workOrder->timeEntries()->sum('deferred_minutes');
     }
 }
 

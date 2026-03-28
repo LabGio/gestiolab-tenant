@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class WorkOrder extends Model
 {
@@ -19,7 +20,8 @@ class WorkOrder extends Model
     public const STATUS_SIGNED = 'signed';
 
     protected $fillable = [
-        'ddt_id',
+        'work_orderable_type',
+        'work_orderable_id',
         'team_id',
         'status',
         'job_description',
@@ -36,9 +38,9 @@ class WorkOrder extends Model
         'completed_at' => 'datetime',
     ];
 
-    public function ddt(): BelongsTo
+    public function workOrderable(): MorphTo
     {
-        return $this->belongsTo(Ddt::class);
+        return $this->morphTo(__FUNCTION__, 'work_orderable_type', 'work_orderable_id');
     }
 
     public function team(): BelongsTo
@@ -73,5 +75,40 @@ class WorkOrder extends Model
         }
 
         return false;
+    }
+
+    public function getContextTypeLabelAttribute(): string
+    {
+        return match (true) {
+            $this->workOrderable instanceof Ticket => 'Ticket',
+            $this->workOrderable instanceof Ddt => 'DDT',
+            default => 'WorkOrder',
+        };
+    }
+
+    public function getContextReferenceAttribute(): string
+    {
+        return match (true) {
+            $this->workOrderable instanceof Ticket => '#' . $this->workOrderable->id,
+            $this->workOrderable instanceof Ddt => ($this->workOrderable->ddt_number ?: ('#' . $this->workOrderable->id)),
+            default => '#' . $this->id,
+        };
+    }
+
+    public function getContextCustomerNameAttribute(): ?string
+    {
+        return match (true) {
+            $this->workOrderable instanceof Ticket => $this->workOrderable->customer?->company_name,
+            $this->workOrderable instanceof Ddt => $this->workOrderable->customer?->company_name,
+            default => null,
+        };
+    }
+
+    public function getContextTitleAttribute(): ?string
+    {
+        return match (true) {
+            $this->workOrderable instanceof Ticket => $this->workOrderable->title,
+            default => null,
+        };
     }
 }

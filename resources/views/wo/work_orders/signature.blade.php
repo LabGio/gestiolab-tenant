@@ -4,7 +4,10 @@
 <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
         <h1 class="h4 mb-1">Firma cliente</h1>
-        <div class="text-muted">WorkOrder #{{ $workOrder->id }} — DDT {{ $workOrder->ddt->ddt_number ?: ('#'.$workOrder->ddt->id) }}</div>
+        <div class="text-muted">WorkOrder #{{ $workOrder->id }} — {{ $workOrder->context_type_label }} {{ $workOrder->context_reference }}</div>
+        @if($workOrder->context_title)
+            <div class="text-muted small">{{ $workOrder->context_title }}</div>
+        @endif
     </div>
     <a href="{{ route('wo.work-orders.show', $workOrder) }}" class="btn btn-outline-secondary btn-sm">Indietro</a>
 </div>

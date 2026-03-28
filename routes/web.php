@@ -26,9 +26,9 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\SupplierController;
-use App\Http\Controllers\DdtWorkOrderController;
 use App\Http\Controllers\CreditNoteController;
 use App\Http\Controllers\FatturapaCreditNoteController;
+use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkerAuthController;
 use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
@@ -133,7 +133,6 @@ Route::middleware('auth')->group(function () {
         // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by tickets.show
         Route::get('tickets/active-subscriptions', [TicketController::class, 'activeSubscriptions'])->name('tickets.active_subscriptions');
         Route::resource('tickets', TicketController::class);
-        Route::post('tickets/{ticket}/work-logs', [TicketController::class, 'storeWorkLog'])->name('tickets.work-logs.store');
         Route::post('tickets/{ticket}/invoice', [TicketController::class, 'createInvoice'])->name('tickets.invoice.store');
         Route::post('tickets/{ticket}/close-and-invoice', [TicketController::class, 'closeAndCreateInvoice'])->name('tickets.close_and_invoice');
     }
@@ -191,10 +190,15 @@ Route::middleware('auth')->group(function () {
         });
     }
 
-    // WorkOrder: unico aggancio dal DDT
+    // WorkOrder generalizzato: disponibile su DDT e ticket
     if (config('features.workorder')) {
-        Route::get('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'edit'])->name('ddts.work-order.edit');
-        Route::put('ddts/{ddt}/work-order', [DdtWorkOrderController::class, 'update'])->name('ddts.work-order.update');
+        Route::get('ddts/{ddt}/work-order', [WorkOrderController::class, 'editDdt'])->name('ddts.work-order.edit');
+        Route::put('ddts/{ddt}/work-order', [WorkOrderController::class, 'updateDdt'])->name('ddts.work-order.update');
+    }
+
+    if (config('features.workorder') && config('features.assistance')) {
+        Route::get('tickets/{ticket}/work-order', [WorkOrderController::class, 'editTicket'])->name('tickets.work-order.edit');
+        Route::put('tickets/{ticket}/work-order', [WorkOrderController::class, 'updateTicket'])->name('tickets.work-order.update');
     }
 
     // Fatture (Invoices)
@@ -339,16 +343,18 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:admin');
 
     // Gestione operai e team (solo admin)
-    Route::resource('workers', WorkerController::class)
-        ->except(['show'])
-        ->middleware('role:admin');
-    Route::post('workers/{worker}/send-password-reset', [WorkerController::class, 'sendPasswordReset'])
-        ->name('workers.send_password_reset')
-        ->middleware('role:admin');
-    Route::resource('work-teams', WorkTeamController::class)
-        ->except(['show'])
-        ->parameters(['work-teams' => 'workTeam'])
-        ->middleware('role:admin');
+    if (config('features.workorder')) {
+        Route::resource('workers', WorkerController::class)
+            ->except(['show'])
+            ->middleware('role:admin');
+        Route::post('workers/{worker}/send-password-reset', [WorkerController::class, 'sendPasswordReset'])
+            ->name('workers.send_password_reset')
+            ->middleware('role:admin');
+        Route::resource('work-teams', WorkTeamController::class)
+            ->except(['show'])
+            ->parameters(['work-teams' => 'workTeam'])
+            ->middleware('role:admin');
+    }
 
     Route::post('users/{user}/send-password-reset', [UserController::class, 'sendPasswordReset'])
         ->name('users.send_password_reset')

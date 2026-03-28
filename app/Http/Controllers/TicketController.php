@@ -28,8 +28,7 @@ class TicketController extends Controller
         $status = request('status');
 
         $query = Ticket::query()
-            ->with(['customer', 'subscription.subscription', 'invoice'])
-            ->withSum('workLogs as deferred_minutes_sum', 'deferred_minutes');
+            ->with(['customer', 'subscription.subscription', 'invoice', 'workOrder.timeEntries']);
 
         if ($customerId) {
             $query->where('customer_id', $customerId);
@@ -151,7 +150,7 @@ class TicketController extends Controller
 
     public function show(Ticket $ticket)
     {
-        $ticket->load(['customer', 'subscription.subscription', 'workLogs.user', 'invoice']);
+        $ticket->load(['customer', 'subscription.subscription', 'invoice', 'workOrder.team', 'workOrder.workers', 'workOrder.timeEntries.worker', 'workOrder.signature']);
 
         return view('tickets.show', compact('ticket'));
     }

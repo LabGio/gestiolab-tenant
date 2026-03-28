@@ -13,6 +13,9 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1>Ticket #{{ $ticket->id }}</h1>
         <div class="d-flex" style="gap: .5rem;">
+            @if(config('features.workorder'))
+                <a href="{{ route('tickets.work-order.edit', $ticket) }}" class="btn btn-outline-dark">Gestisci WorkOrder</a>
+            @endif
             @if($ticket->invoice)
                 <a href="{{ route('invoices.show', $ticket->invoice) }}" class="btn btn-success">Apri Fattura</a>
             @elseif($ticket->status === 'closed')
@@ -35,6 +38,7 @@
                     <p class="mb-1"><strong>Stato:</strong> {{ $ticketStatusLabels[$ticket->status] ?? $ticket->status }}</p>
                     <p class="mb-1"><strong>Minuti lavorati:</strong> {{ $ticket->worked_minutes }}</p>
                     <p class="mb-1"><strong>Minuti extra:</strong> {{ $ticket->extra_minutes }}</p>
+                    <p class="mb-1"><strong>Minuti differiti:</strong> {{ $ticket->deferred_minutes_total }}</p>
                     <p class="mb-1"><strong>Fattura:</strong>
                         @if($ticket->invoice)
                             <a href="{{ route('invoices.show', $ticket->invoice) }}">
@@ -53,51 +57,66 @@
 
             <div class="card mb-3">
                 <div class="card-body">
-                    <h5 class="card-title">Work log</h5>
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="card-title mb-0">WorkOrder</h5>
+                        @if(config('features.workorder'))
+                            <a href="{{ route('tickets.work-order.edit', $ticket) }}" class="btn btn-outline-dark btn-sm">
+                                Gestisci WorkOrder
+                            </a>
+                        @endif
+                    </div>
 
-                    <form class="row g-2 align-items-end" method="POST" action="{{ route('tickets.work-logs.store', $ticket) }}">
-                        @csrf
-                        <div class="col-md-3">
-                            <label class="form-label">Minuti</label>
-                            <input type="number" name="minutes" class="form-control" min="1" max="1440" value="{{ old('minutes', 30) }}" required>
-                        </div>
-                        <div class="col-md-7">
-                            <label class="form-label">Descrizione</label>
-                            <input name="description" class="form-control" value="{{ old('description') }}" placeholder="Es: Assistenza, call, bugfix...">
-                        </div>
-                        <div class="col-md-2">
-                            <button class="btn btn-primary w-100" type="submit">
-                                <i class="bi bi-plus-circle"></i> Registra
-                            </button>
-                        </div>
-                    </form>
+                    @php
+                        $workOrder = $ticket->workOrder;
+                        $minutes = $workOrder ? (int) $workOrder->timeEntries->sum('minutes') : 0;
+                        $hours = floor($minutes / 60);
+                        $mins = $minutes % 60;
+                    @endphp
 
-                    <hr>
-
-                    @if($ticket->workLogs->isEmpty())
-                        <p class="mb-0">Nessun work log registrato.</p>
+                    @if(!$workOrder)
+                        <p class="mb-0 text-muted">Nessuna WorkOrder collegata. Verrà creata aprendo “Gestisci WorkOrder”.</p>
                     @else
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6"><strong>Stato:</strong> {{ $workOrder->status }}</div>
+                            <div class="col-md-6"><strong>Team:</strong> {{ optional($workOrder->team)->name ?: '-' }}</div>
+                            <div class="col-md-6"><strong>Operai:</strong>
+                                @if($workOrder->workers->count())
+                                    {{ $workOrder->workers->pluck('name')->implode(', ') }}
+                                @else
+                                    -
+                                @endif
+                            </div>
+                            <div class="col-md-6"><strong>Ore totali:</strong> {{ sprintf('%d:%02d', $hours, $mins) }}</div>
+                            <div class="col-md-6"><strong>Firma cliente:</strong> {{ $workOrder->signature ? 'Presente' : 'Non presente' }}</div>
+                            <div class="col-md-6"><strong>Differiti:</strong> {{ $ticket->deferred_minutes_total }} min</div>
+                            <div class="col-12"><strong>Descrizione lavoro:</strong> {{ $workOrder->job_description ?: '-' }}</div>
+                        </div>
+
                         <div class="table-responsive">
-                            <table class="table table-striped mb-0">
+                            <table class="table table-striped mb-0 align-middle">
                                 <thead>
                                     <tr>
-                                        <th>Data</th>
-                                        <th>Utente</th>
+                                        <th>Operatore</th>
+                                        <th>Inizio</th>
+                                        <th>Fine</th>
                                         <th class="text-end">Minuti</th>
                                         <th class="text-end">Inclusi</th>
                                         <th class="text-end">Extra</th>
+                                        <th class="text-end">Differiti</th>
                                         <th>Note</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach($ticket->workLogs->sortByDesc('id') as $wl)
+                                    @foreach($workOrder->timeEntries->sortByDesc('id') as $entry)
                                         <tr>
-                                            <td>{{ $wl->created_at?->format('d/m/Y H:i') }}</td>
-                                            <td>{{ $wl->user?->name }}</td>
-                                            <td class="text-end">{{ $wl->minutes }}</td>
-                                            <td class="text-end">{{ $wl->included_minutes }}</td>
-                                            <td class="text-end">{{ $wl->extra_minutes }}</td>
-                                            <td>{{ $wl->description }}</td>
+                                            <td>{{ $entry->worker?->name ?: 'Backoffice / import' }}</td>
+                                            <td>{{ $entry->started_at?->format('d/m/Y H:i') ?: '-' }}</td>
+                                            <td>{{ $entry->ended_at?->format('d/m/Y H:i') ?: '-' }}</td>
+                                            <td class="text-end">{{ $entry->minutes ?? 0 }}</td>
+                                            <td class="text-end">{{ $entry->included_minutes ?? 0 }}</td>
+                                            <td class="text-end">{{ $entry->extra_minutes ?? 0 }}</td>
+                                            <td class="text-end">{{ $entry->deferred_minutes ?? 0 }}</td>
+                                            <td>{{ $entry->note ?: '—' }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

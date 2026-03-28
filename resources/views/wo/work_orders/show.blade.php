@@ -4,7 +4,10 @@
 <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
         <h1 class="h4 mb-1">WorkOrder #{{ $workOrder->id }}</h1>
-        <div class="text-muted">DDT {{ $workOrder->ddt->ddt_number ?: ('#'.$workOrder->ddt->id) }} — {{ optional($workOrder->ddt->customer)->company_name }}</div>
+        <div class="text-muted">{{ $workOrder->context_type_label }} {{ $workOrder->context_reference }} — {{ $workOrder->context_customer_name ?: '—' }}</div>
+        @if($workOrder->context_title)
+            <div class="text-muted small">{{ $workOrder->context_title }}</div>
+        @endif
     </div>
     <a href="{{ route('wo.work-orders.index') }}" class="btn btn-outline-secondary btn-sm">Indietro</a>
 </div>
@@ -24,6 +27,10 @@
                 {{ sprintf('%d:%02d', $h, $m) }}
             </div>
             <div class="col-12"><strong>Firma:</strong> {{ $workOrder->signature ? 'Presente' : 'Non presente' }}</div>
+            @if($workOrder->workOrderable instanceof \App\Models\Ticket)
+                <div class="col-6"><strong>Extra:</strong> {{ (int) $workOrder->timeEntries()->sum('extra_minutes') }} min</div>
+                <div class="col-6"><strong>Differiti:</strong> {{ (int) $workOrder->timeEntries()->sum('deferred_minutes') }} min</div>
+            @endif
         </div>
     </div>
 </div>
@@ -65,17 +72,27 @@
                 <table class="table table-sm">
                     <thead>
                         <tr>
+                            <th>Operatore</th>
                             <th>Inizio</th>
                             <th>Fine</th>
                             <th class="text-end">Min</th>
+                            @if($workOrder->workOrderable instanceof \App\Models\Ticket)
+                                <th class="text-end">Extra</th>
+                                <th class="text-end">Differiti</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody>
                         @foreach($workOrder->timeEntries as $e)
                             <tr>
+                                <td>{{ $e->worker?->name ?: 'Backoffice / import' }}</td>
                                 <td>{{ $e->started_at ? $e->started_at->format('d/m H:i') : '-' }}</td>
                                 <td>{{ $e->ended_at ? $e->ended_at->format('d/m H:i') : '-' }}</td>
                                 <td class="text-end">{{ $e->minutes ?? '-' }}</td>
+                                @if($workOrder->workOrderable instanceof \App\Models\Ticket)
+                                    <td class="text-end">{{ $e->extra_minutes ?? 0 }}</td>
+                                    <td class="text-end">{{ $e->deferred_minutes ?? 0 }}</td>
+                                @endif
                             </tr>
                         @endforeach
                     </tbody>

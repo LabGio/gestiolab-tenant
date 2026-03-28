@@ -16,6 +16,9 @@ class WorkOrderTimeEntry extends Model
         'started_at',
         'ended_at',
         'minutes',
+        'included_minutes',
+        'extra_minutes',
+        'deferred_minutes',
         'note',
     ];
 
@@ -23,6 +26,9 @@ class WorkOrderTimeEntry extends Model
         'started_at' => 'datetime',
         'ended_at' => 'datetime',
         'minutes' => 'integer',
+        'included_minutes' => 'integer',
+        'extra_minutes' => 'integer',
+        'deferred_minutes' => 'integer',
     ];
 
     public function workOrder(): BelongsTo
