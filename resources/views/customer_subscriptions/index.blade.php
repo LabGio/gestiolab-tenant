@@ -89,7 +89,7 @@
                 <th>Tipo</th>
                 <th>Periodo</th>
                 <th class="text-end">Ore</th>
-                <th class="text-end">Residuo (min)</th>
+                <th class="text-end">Residuo (ore)</th>
                 <th class="text-end">Differiti (min)</th>
                 <th>Stato</th>
                 <th class="text-end">Azioni</th>
@@ -97,6 +97,11 @@
         </thead>
         <tbody>
             @foreach($customerSubscriptions as $cs)
+                @php
+                    $remainingHours = $cs->remaining_minutes !== null
+                        ? rtrim(rtrim(number_format($cs->remaining_minutes / 60, 2, ',', '.'), '0'), ',')
+                        : null;
+                @endphp
                 <tr>
                     <td>{{ $cs->id }}</td>
                     <td>{{ $cs->customer?->company_name }}</td>
@@ -104,7 +109,7 @@
                     <td><span class="badge bg-info text-dark">{{ $cs->subscription?->type_label ?? 'A scalare' }}</span></td>
                     <td>{{ $cs->start_date?->format('d/m/Y') }} - {{ $cs->end_date?->format('d/m/Y') }}</td>
                     <td class="text-end">{{ $cs->tracksHours() ? $cs->monthly_hours : '—' }}</td>
-                    <td class="text-end">{{ $cs->tracksHours() ? $cs->remaining_minutes : '—' }}</td>
+                    <td class="text-end">{{ $cs->tracksHours() ? ($remainingHours . ' h') : '—' }}</td>
                     <td class="text-end">{{ $cs->tracksHours() ? ($cs->deferred_minutes ?? 0) : '—' }}</td>
                     @php
                         $statusLabel = ['active' => 'Attivo', 'suspended' => 'Sospeso', 'expired' => 'Scaduto'][$cs->status] ?? $cs->status;

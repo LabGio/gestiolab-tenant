@@ -70,8 +70,9 @@
                         <input type="number" id="monthly_hours" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours', $customerSubscription->monthly_hours) }}">
                     </div>
                     <div class="col-md-4 mb-3 hour-config-field">
-                        <label class="form-label">Residuo minuti</label>
-                        <input type="number" id="remaining_minutes" name="remaining_minutes" class="form-control" value="{{ old('remaining_minutes', $customerSubscription->remaining_minutes) }}">
+                        <label class="form-label">Residuo ore</label>
+                        <input type="number" id="remaining_hours" name="remaining_hours" step="0.5" class="form-control" value="{{ old('remaining_hours', $customerSubscription->remaining_minutes !== null ? number_format($customerSubscription->remaining_minutes / 60, 1, '.', '') : null) }}">
+                        <div class="form-text">Accetta anche le mezze ore, es. 1.5.</div>
                     </div>
                     <div class="col-md-4 mb-3 hour-config-field">
                         <label class="form-label">Limite negativo (min)</label>
@@ -134,7 +135,7 @@
             const flatRateNotice = document.getElementById('flat_rate_notice');
             const managedFields = [
                 document.getElementById('monthly_hours'),
-                document.getElementById('remaining_minutes'),
+                document.getElementById('remaining_hours'),
                 document.getElementById('negative_minutes_limit'),
                 document.getElementById('extra_billing_mode'),
                 document.getElementById('expiration_policy'),

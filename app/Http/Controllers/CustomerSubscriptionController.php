@@ -58,7 +58,7 @@ class CustomerSubscriptionController extends Controller
             'subscription_id' => ['required', 'integer', 'exists:subscriptions,id'],
             'start_date' => ['required', 'date'],
             'monthly_hours' => ['nullable', 'integer', 'min:0'],
-            'remaining_minutes' => ['nullable', 'integer'],
+            'remaining_hours' => ['nullable', 'numeric', 'multiple_of:0.5'],
             'negative_minutes_limit' => ['nullable', 'integer'],
             'extra_billing_mode' => ['nullable', Rule::in(['invoice_immediate', 'defer_to_next_subscription'])],
             'expiration_policy' => ['nullable', Rule::in(['expire', 'rollover'])],
@@ -159,7 +159,7 @@ class CustomerSubscriptionController extends Controller
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'monthly_hours' => ['nullable', 'integer', 'min:0'],
-            'remaining_minutes' => ['nullable', 'integer'],
+            'remaining_hours' => ['nullable', 'numeric', 'multiple_of:0.5'],
             'negative_minutes_limit' => ['nullable', 'integer'],
             'extra_billing_mode' => ['nullable', Rule::in(['invoice_immediate', 'defer_to_next_subscription'])],
             'expiration_policy' => ['nullable', Rule::in(['expire', 'rollover'])],
@@ -196,9 +196,11 @@ class CustomerSubscriptionController extends Controller
             'start_date' => $validated['start_date'],
             'monthly_hours' => $tracksHours ? (int) ($validated['monthly_hours'] ?? $plan->monthly_hours) : 0,
             'remaining_minutes' => $tracksHours
-                ? ((array_key_exists('remaining_minutes', $validated) && $validated['remaining_minutes'] !== null && $validated['remaining_minutes'] !== '')
-                    ? (int) $validated['remaining_minutes']
-                    : null)
+                ? ((array_key_exists('remaining_hours', $validated) && $validated['remaining_hours'] !== null && $validated['remaining_hours'] !== '')
+                    ? (int) round(((float) $validated['remaining_hours']) * 60)
+                    : ((array_key_exists('remaining_minutes', $validated) && $validated['remaining_minutes'] !== null && $validated['remaining_minutes'] !== '')
+                        ? (int) $validated['remaining_minutes']
+                        : null))
                 : 0,
             'negative_minutes_limit' => $tracksHours ? (int) ($validated['negative_minutes_limit'] ?? -120) : 0,
             'extra_billing_mode' => $tracksHours
@@ -219,13 +221,13 @@ class CustomerSubscriptionController extends Controller
 
             if ($isUpdate && $data['remaining_minutes'] === null) {
                 return back()->withErrors([
-                    'remaining_minutes' => 'Per un piano a scalare il residuo minuti è obbligatorio.',
+                    'remaining_hours' => 'Per un piano a scalare il residuo ore è obbligatorio.',
                 ])->withInput()->throwResponse();
             }
 
             if ($data['remaining_minutes'] !== null && $data['remaining_minutes'] < $data['negative_minutes_limit']) {
                 return back()->withErrors([
-                    'remaining_minutes' => 'Il residuo minuti non può essere inferiore al limite negativo impostato.',
+                    'remaining_hours' => 'Il residuo ore non può essere inferiore al limite negativo impostato.',
                 ])->withInput()->throwResponse();
             }
         }

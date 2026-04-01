@@ -8,6 +8,9 @@
         $expiringUntil = $today->copy()->addDays($expiringDays);
         $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
         $tracksHours = $customerSubscription->tracksHours();
+        $formatHours = fn (?int $minutes) => $minutes === null
+            ? '—'
+            : rtrim(rtrim(number_format($minutes / 60, 2, ',', '.'), '0'), ',') . ' h';
 
         $remaining = (int) ($customerSubscription->remaining_minutes ?? 0);
         $isExpiredByDate = $customerSubscription->end_date ? $customerSubscription->end_date->lt($today) : false;
@@ -32,7 +35,7 @@
                     <p class="mb-1"><strong>Tipo:</strong> {{ $customerSubscription->subscription?->type_label ?? 'A scalare' }}</p>
                     <p class="mb-1"><strong>Periodo:</strong> {{ $customerSubscription->start_date?->format('d/m/Y') }} - {{ $customerSubscription->end_date?->format('d/m/Y') }}</p>
                     <p class="mb-1"><strong>Ore (totali):</strong> {{ $tracksHours ? $customerSubscription->monthly_hours : 'Non applicabile' }}</p>
-                    <p class="mb-1"><strong>Residuo:</strong> {{ $tracksHours ? ($customerSubscription->remaining_minutes . ' min') : 'Non applicabile' }}</p>
+                    <p class="mb-1"><strong>Residuo:</strong> {{ $tracksHours ? $formatHours($customerSubscription->remaining_minutes) : 'Non applicabile' }}</p>
                     <p class="mb-1"><strong>Differiti:</strong> {{ $tracksHours ? (($customerSubscription->deferred_minutes ?? 0) . ' min') : 'Non applicabile' }}</p>
                     <p class="mb-1"><strong>Limite negativo:</strong> {{ $tracksHours ? ($customerSubscription->negative_minutes_limit . ' min') : 'Non applicabile' }}</p>
                     @php

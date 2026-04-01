@@ -55,13 +55,14 @@
                         <div class="form-text">La data fine viene calcolata dalla durata del piano.</div>
                     </div>
                     <div class="col-md-4 mb-3 hour-config-field">
-                        <label class="form-label">Ore (override)</label>
+                        <label class="form-label">Ore Effettive</label>
                         <input type="number" id="monthly_hours" name="monthly_hours" class="form-control" min="0" value="{{ old('monthly_hours') }}">
                         <div class="form-text">Ore totali del pacchetto per questo cliente.</div>
                     </div>
                     <div class="col-md-4 mb-3 hour-config-field">
-                        <label class="form-label">Residuo minuti (override)</label>
-                        <input type="number" id="remaining_minutes" name="remaining_minutes" class="form-control" value="{{ old('remaining_minutes') }}">
+                        <label class="form-label">Residuo ore (override)</label>
+                        <input type="number" id="remaining_hours" step="0.5" name="remaining_hours" class="form-control" value="{{ old('remaining_hours') }}">
+                        <div class="form-text">Accetta anche le mezze ore, es. 1.5.</div>
                     </div>
                 </div>
 
@@ -135,7 +136,7 @@
             const flatRateNotice = document.getElementById('flat_rate_notice');
             const managedFields = [
                 document.getElementById('monthly_hours'),
-                document.getElementById('remaining_minutes'),
+                document.getElementById('remaining_hours'),
                 document.getElementById('negative_minutes_limit'),
                 document.getElementById('extra_billing_mode'),
                 document.getElementById('expiration_policy'),
