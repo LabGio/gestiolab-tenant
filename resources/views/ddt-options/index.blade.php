@@ -10,9 +10,9 @@
         <div class="card shadow-sm mb-4">
             <div class="card-header"><strong>{{ $section['title'] }}</strong></div>
             <div class="card-body">
-                <form method="POST" action="{{ route('ddt-options.store', ['type' => $section['type']]) }}" class="row g-2 mb-3">
+                <form method="POST" action="{{ route('ddt-options.store', ['type' => $section['type']]) }}" class="row g-2 align-items-end mb-3">
                     @csrf
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <input type="text" name="name" class="form-control" placeholder="Nuova voce" required>
                     </div>
                     <div class="col-md-2">
@@ -52,10 +52,10 @@
                                 <tr>
                                     <td>{{ $item->id }}</td>
                                     <td>
-                                        <form method="POST" action="{{ route('ddt-options.update', ['type' => $section['type'], 'id' => $item->id]) }}" class="row g-2">
+                                        <form method="POST" action="{{ route('ddt-options.update', ['type' => $section['type'], 'id' => $item->id]) }}" class="row g-2 align-items-center">
                                             @csrf
                                             @method('PUT')
-                                            <div class="col-md-5">
+                                            <div class="col-md-4">
                                                 <input type="text" name="name" class="form-control form-control-sm" value="{{ $item->name }}" required>
                                             </div>
                                             <div class="col-md-2">
