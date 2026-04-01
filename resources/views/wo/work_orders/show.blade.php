@@ -37,26 +37,29 @@
 
 <div class="card mb-3">
     <div class="card-body">
-        <h2 class="h6">Timer</h2>
+        <h2 class="h6">Registra tempo</h2>
 
-        @if($openEntry)
-            <div class="alert alert-success">
-                Timer attivo dalle {{ $openEntry->started_at->format('H:i') }}
+        @php
+            $defaultStartedTime = old('started_time', now()->startOfMinute()->format('H:i'));
+        @endphp
+
+        <form method="POST" action="{{ route('wo.work-orders.time.store', $workOrder) }}">
+            @csrf
+            <div class="mb-2">
+                <label class="form-label">Ora inizio</label>
+                <input type="time" name="started_time" class="form-control" value="{{ $defaultStartedTime }}" step="300" required>
             </div>
-            <form method="POST" action="{{ route('wo.work-orders.time.stop', $workOrder) }}">
-                @csrf
-                <button class="btn btn-danger w-100" type="submit">Ferma timer</button>
-            </form>
-        @else
-            <form method="POST" action="{{ route('wo.work-orders.time.start', $workOrder) }}">
-                @csrf
-                <div class="mb-2">
-                    <label class="form-label">Nota (opzionale)</label>
-                    <input type="text" name="note" class="form-control" placeholder="es. installazione, sopralluogo...">
-                </div>
-                <button class="btn btn-primary w-100" type="submit">Avvia timer</button>
-            </form>
-        @endif
+            <div class="mb-2">
+                <label class="form-label">Durata (ore)</label>
+                <input type="number" name="duration_hours" class="form-control" value="{{ old('duration_hours') }}" min="0.5" step="0.5" inputmode="decimal" required>
+                <div class="form-text">Inserisci le ore in formato numerico, anche mezze ore, ad esempio 0.5, 1, 1.5, 2.</div>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Nota (opzionale)</label>
+                <input type="text" name="note" class="form-control" value="{{ old('note') }}" placeholder="es. installazione, sopralluogo...">
+            </div>
+            <button class="btn btn-primary w-100" type="submit">Salva registrazione</button>
+        </form>
 
         <div class="mt-3">
             <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-outline-dark w-100">Firma cliente</a>

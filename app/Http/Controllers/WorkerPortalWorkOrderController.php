@@ -60,79 +60,46 @@ class WorkerPortalWorkOrderController extends Controller
 
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
 
-        $openEntry = $workOrder->timeEntries()
-            ->where('worker_id', $worker->id)
-            ->whereNull('ended_at')
-            ->orderByDesc('started_at')
-            ->first();
-
         $totalMinutes = (int) $workOrder->timeEntries()->sum('minutes');
 
-        return view('wo.work_orders.show', compact('workOrder', 'worker', 'openEntry', 'totalMinutes'));
+        return view('wo.work_orders.show', compact('workOrder', 'worker', 'totalMinutes'));
     }
 
-    public function startTime(Request $request, WorkOrder $workOrder)
+    public function storeTime(Request $request, WorkOrder $workOrder, SubscriptionHourService $subscriptionHourService)
     {
         /** @var Worker $worker */
         $worker = Auth::guard('worker')->user();
 
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
 
-        $alreadyOpen = $workOrder->timeEntries()
-            ->where('worker_id', $worker->id)
-            ->whereNull('ended_at')
-            ->exists();
-
-        if ($alreadyOpen) {
-            return back()->with('warning', 'Hai già un timer aperto.');
-        }
-
-        WorkOrderTimeEntry::create([
-            'work_order_id' => $workOrder->id,
-            'worker_id' => $worker->id,
-            'started_at' => now(),
-            'ended_at' => null,
-            'minutes' => null,
-            'note' => $request->input('note'),
+        $data = $request->validate([
+            'started_time' => 'required|date_format:H:i',
+            'duration_hours' => 'required|numeric|min:0.5|multiple_of:0.5',
+            'note' => 'nullable|string|max:255',
         ]);
 
-        if (empty($workOrder->started_at)) {
-            $workOrder->forceFill(['started_at' => now()])->saveQuietly();
-        }
-
-        if ($workOrder->status === WorkOrder::STATUS_OPEN) {
-            $workOrder->forceFill(['status' => WorkOrder::STATUS_IN_PROGRESS])->saveQuietly();
-        }
-
-        return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Timer avviato.');
-    }
-
-    public function stopTime(WorkOrder $workOrder, SubscriptionHourService $subscriptionHourService)
-    {
-        /** @var Worker $worker */
-        $worker = Auth::guard('worker')->user();
-
-        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
-
-        $entry = $workOrder->timeEntries()
-            ->where('worker_id', $worker->id)
-            ->whereNull('ended_at')
-            ->orderByDesc('started_at')
-            ->first();
-
-        if (!$entry) {
-            return back()->with('warning', 'Nessun timer aperto.');
-        }
-
         try {
-            DB::transaction(function () use ($workOrder, $entry, $subscriptionHourService) {
-                $endedAt = now();
-                $minutes = max(0, (int) $entry->started_at->diffInMinutes($endedAt));
+            DB::transaction(function () use ($data, $workOrder, $worker, $subscriptionHourService) {
+                $minutes = (int) round(((float) $data['duration_hours']) * 60);
+                $startedAt = now()->setTimeFromTimeString($data['started_time']);
+                $endedAt = (clone $startedAt)->addMinutes($minutes);
 
-                $entry->update([
+                $entry = WorkOrderTimeEntry::create([
+                    'work_order_id' => $workOrder->id,
+                    'worker_id' => $worker->id,
+                    'started_at' => $startedAt,
                     'ended_at' => $endedAt,
                     'minutes' => $minutes,
+                    'note' => $data['note'] ?? null,
                 ]);
+
+                if (empty($workOrder->started_at)) {
+                    $workOrder->forceFill(['started_at' => $startedAt])->saveQuietly();
+                }
+
+                if ($workOrder->status === WorkOrder::STATUS_OPEN) {
+                    $workOrder->forceFill(['status' => WorkOrder::STATUS_IN_PROGRESS])->saveQuietly();
+                }
 
                 if ($workOrder->workOrderable instanceof \App\Models\Ticket) {
                     $subscriptionHourService->allocateWorkOrderTimeEntry($workOrder->workOrderable, $entry);
@@ -142,7 +109,7 @@ class WorkerPortalWorkOrderController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Timer fermato.');
+        return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Tempo registrato correttamente.');
     }
 
     public function signatureForm(WorkOrder $workOrder)
