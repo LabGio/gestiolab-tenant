@@ -123,7 +123,7 @@
                     @if($workOrder->signature)
                         <p class="mb-0"><strong>Firmato da:</strong> {{ $workOrder->signature->signed_by_name }} ({{ $workOrder->signature->signed_at ? $workOrder->signature->signed_at->format('d/m/Y H:i') : '' }})</p>
                         @php
-                            $sigUrl = $workOrder->signature->signature_path ? asset('storage/'.ltrim($workOrder->signature->signature_path,'/')) : null;
+                            $sigUrl = $workOrder->signature->signature_path ? route('work-orders.signature-image', $workOrder) : null;
                         @endphp
                         @if($sigUrl)
                             <div class="mt-2">

@@ -39,7 +39,7 @@
 
         @if($workOrder->signature)
             @php
-                $sigUrl = $workOrder->signature->signature_path ? asset('storage/'.ltrim($workOrder->signature->signature_path,'/')) : null;
+                $sigUrl = $workOrder->signature->signature_path ? route('wo.work-orders.signature-image', $workOrder) : null;
             @endphp
             @if($sigUrl)
                 <div class="mt-3">

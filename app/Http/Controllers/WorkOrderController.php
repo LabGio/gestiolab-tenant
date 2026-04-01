@@ -9,7 +9,10 @@ use App\Models\WorkTeam;
 use App\Models\Worker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class WorkOrderController extends Controller
 {
@@ -70,6 +73,24 @@ class WorkOrderController extends Controller
         ]));
 
         return redirect()->route('tickets.work-order.edit', $ticket)->with('success', 'WorkOrder aggiornata.');
+    }
+
+    public function showSignatureImage(WorkOrder $workOrder): BinaryFileResponse
+    {
+        $workOrder->loadMissing('signature');
+
+        $path = $workOrder->signature?->signature_path;
+
+        abort_if(empty($path), 404);
+
+        $relativePath = $this->normalizePublicDiskPath($path);
+        $disk = Storage::disk('public');
+
+        abort_unless($disk->exists($relativePath), 404);
+
+        return response()->file($disk->path($relativePath), [
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
     }
 
     private function resolveWorkOrder(Ddt|Ticket $owner, array $defaults = []): WorkOrder
@@ -149,5 +170,18 @@ class WorkOrderController extends Controller
             'backLabel',
             'showBillingColumns',
         ));
+    }
+
+    private function normalizePublicDiskPath(?string $path): string
+    {
+        $relativePath = ltrim((string) $path, '/');
+
+        foreach (['storage/app/public/', 'app/public/', 'public/', 'storage/'] as $prefix) {
+            if (Str::startsWith($relativePath, $prefix)) {
+                $relativePath = Str::after($relativePath, $prefix);
+            }
+        }
+
+        return ltrim($relativePath, '/');
     }
 }

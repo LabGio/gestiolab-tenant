@@ -181,4 +181,40 @@ class WorkerPortalWorkOrderController extends Controller
 
         return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Firma salvata.');
     }
+
+    public function showSignatureImage(WorkOrder $workOrder)
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+
+        $workOrder->loadMissing('signature');
+
+        $path = $workOrder->signature?->signature_path;
+
+        abort_if(empty($path), 404);
+
+        $relativePath = $this->normalizePublicDiskPath($path);
+        $disk = Storage::disk('public');
+
+        abort_unless($disk->exists($relativePath), 404);
+
+        return response()->file($disk->path($relativePath), [
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
+    private function normalizePublicDiskPath(?string $path): string
+    {
+        $relativePath = ltrim((string) $path, '/');
+
+        foreach (['storage/app/public/', 'app/public/', 'public/', 'storage/'] as $prefix) {
+            if (Str::startsWith($relativePath, $prefix)) {
+                $relativePath = Str::after($relativePath, $prefix);
+            }
+        }
+
+        return ltrim($relativePath, '/');
+    }
 }

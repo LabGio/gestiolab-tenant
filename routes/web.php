@@ -91,6 +91,7 @@ if (config('features.workorder')) {
             Route::post('work-orders/{workOrder}/time', [WorkerPortalWorkOrderController::class, 'storeTime'])->name('work-orders.time.store');
             Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
             Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
+            Route::get('work-orders/{workOrder}/signature-image', [WorkerPortalWorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');
         });
     });
 }
@@ -191,6 +192,7 @@ Route::middleware('auth')->group(function () {
 
     // WorkOrder generalizzato: disponibile su DDT e ticket
     if (config('features.workorder')) {
+        Route::get('work-orders/{workOrder}/signature-image', [WorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');
         Route::get('ddts/{ddt}/work-order', [WorkOrderController::class, 'editDdt'])->name('ddts.work-order.edit');
         Route::put('ddts/{ddt}/work-order', [WorkOrderController::class, 'updateDdt'])->name('ddts.work-order.update');
     }
