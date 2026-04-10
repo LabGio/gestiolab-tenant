@@ -3,10 +3,10 @@
 @section('content')
 @php
     $workerStatuses = array_intersect_key(
-        \\App\\Models\\WorkOrder::STATUS_LABELS,
-        array_flip(\\App\\Models\\WorkOrder::WORKER_MANAGEABLE_STATUSES)
+        \App\Models\WorkOrder::STATUS_LABELS,
+        array_flip(\App\Models\WorkOrder::WORKER_MANAGEABLE_STATUSES)
     );
-    $statusClass = \\App\\Models\\WorkOrder::STATUS_BADGE_CLASSES[$workOrder->status] ?? 'bg-secondary';
+    $statusClass = \App\Models\WorkOrder::STATUS_BADGE_CLASSES[$workOrder->status] ?? 'bg-secondary';
     $signatureUrl = $workOrder->signature?->signature_path ? route('wo.work-orders.signature-image', $workOrder) : null;
     $draftKey = 'wo-time-draft-' . $workOrder->id;
 @endphp
@@ -89,7 +89,7 @@
                         <div class="wo-kicker mb-1">Note cliente</div>
                         <div>{{ $workOrder->customer_notes ?: 'Nessuna nota cliente.' }}</div>
                     </div>
-                    @if($workOrder->workOrderable instanceof \\App\\Models\\Ticket)
+                    @if($workOrder->workOrderable instanceof \App\Models\Ticket)
                         <div class="col-6">
                             <div class="wo-kicker mb-1">Extra</div>
                             <div>{{ (int) $workOrder->timeEntries()->sum('extra_minutes') }} min</div>
@@ -160,7 +160,7 @@
                                     <th>Inizio</th>
                                     <th>Fine</th>
                                     <th class="text-end">Min</th>
-                                    @if($workOrder->workOrderable instanceof \\App\\Models\\Ticket)
+                                    @if($workOrder->workOrderable instanceof \App\Models\Ticket)
                                         <th class="text-end">Extra</th>
                                         <th class="text-end">Differiti</th>
                                     @endif
@@ -173,7 +173,7 @@
                                         <td>{{ $e->started_at ? $e->started_at->format('d/m H:i') : '-' }}</td>
                                         <td>{{ $e->ended_at ? $e->ended_at->format('d/m H:i') : '-' }}</td>
                                         <td class="text-end">{{ $e->minutes ?? '-' }}</td>
-                                        @if($workOrder->workOrderable instanceof \\App\\Models\\Ticket)
+                                        @if($workOrder->workOrderable instanceof \App\Models\Ticket)
                                             <td class="text-end">{{ $e->extra_minutes ?? 0 }}</td>
                                             <td class="text-end">{{ $e->deferred_minutes ?? 0 }}</td>
                                         @endif
