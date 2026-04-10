@@ -109,7 +109,40 @@ class WorkerPortalWorkOrderController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Tempo registrato correttamente.');
+        return redirect()
+            ->route('wo.work-orders.show', $workOrder)
+            ->with('success', 'Tempo registrato correttamente.')
+            ->with('clear_time_draft', true);
+    }
+
+    public function updateStatus(Request $request, WorkOrder $workOrder)
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+
+        $data = $request->validate([
+            'status' => 'required|string|in:' . implode(',', WorkOrder::WORKER_MANAGEABLE_STATUSES),
+        ]);
+
+        $updates = [
+            'status' => $data['status'],
+        ];
+
+        if ($data['status'] === WorkOrder::STATUS_COMPLETED) {
+            $updates['completed_at'] = $workOrder->completed_at ?: now();
+        } elseif ($workOrder->status === WorkOrder::STATUS_COMPLETED) {
+            $updates['completed_at'] = null;
+        }
+
+        if ($data['status'] === WorkOrder::STATUS_IN_PROGRESS && empty($workOrder->started_at)) {
+            $updates['started_at'] = now();
+        }
+
+        $workOrder->update($updates);
+
+        return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Stato WorkOrder aggiornato.');
     }
 
     public function signatureForm(WorkOrder $workOrder)

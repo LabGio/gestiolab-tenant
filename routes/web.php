@@ -88,6 +88,7 @@ if (config('features.workorder')) {
 
             Route::get('work-orders', [WorkerPortalWorkOrderController::class, 'index'])->name('work-orders.index');
             Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');
+            Route::patch('work-orders/{workOrder}/status', [WorkerPortalWorkOrderController::class, 'updateStatus'])->name('work-orders.status.update');
             Route::post('work-orders/{workOrder}/time', [WorkerPortalWorkOrderController::class, 'storeTime'])->name('work-orders.time.store');
             Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
             Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');

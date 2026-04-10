@@ -19,6 +19,26 @@ class WorkOrder extends Model
     public const STATUS_COMPLETED = 'completed';
     public const STATUS_SIGNED = 'signed';
 
+    public const STATUS_LABELS = [
+        self::STATUS_OPEN => 'Aperta',
+        self::STATUS_IN_PROGRESS => 'In corso',
+        self::STATUS_COMPLETED => 'Completata',
+        self::STATUS_SIGNED => 'Firmata',
+    ];
+
+    public const STATUS_BADGE_CLASSES = [
+        self::STATUS_OPEN => 'bg-secondary',
+        self::STATUS_IN_PROGRESS => 'bg-warning text-dark',
+        self::STATUS_COMPLETED => 'bg-success',
+        self::STATUS_SIGNED => 'bg-primary',
+    ];
+
+    public const WORKER_MANAGEABLE_STATUSES = [
+        self::STATUS_OPEN,
+        self::STATUS_IN_PROGRESS,
+        self::STATUS_COMPLETED,
+    ];
+
     protected $fillable = [
         'work_orderable_type',
         'work_orderable_id',
@@ -110,5 +130,10 @@ class WorkOrder extends Model
             $this->workOrderable instanceof Ticket => $this->workOrderable->title,
             default => null,
         };
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return self::STATUS_LABELS[$this->status] ?? $this->status;
     }
 }
