@@ -192,6 +192,7 @@ Route::middleware('auth')->group(function () {
 
     // WorkOrder generalizzato: disponibile su DDT e ticket
     if (config('features.workorder')) {
+        Route::get('work-orders', [WorkOrderController::class, 'index'])->name('work-orders.index');
         Route::get('work-orders/{workOrder}/signature-image', [WorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');
         Route::get('ddts/{ddt}/work-order', [WorkOrderController::class, 'editDdt'])->name('ddts.work-order.edit');
         Route::put('ddts/{ddt}/work-order', [WorkOrderController::class, 'updateDdt'])->name('ddts.work-order.update');

@@ -114,6 +114,7 @@
                                 $supportActive = request()->routeIs('subscriptions.*')
                                     || request()->routeIs('customer-subscriptions.*')
                                     || request()->routeIs('tickets.*')
+                                    || request()->routeIs('work-orders.*')
                                     || request()->routeIs('workers.*')
                                     || request()->routeIs('work-teams.*');
                             @endphp
@@ -143,6 +144,11 @@
                                     @if(config('features.assistance'))
                                         <li><hr class="dropdown-divider"></li>
                                     @endif
+                                    <li>
+                                        <a class="dropdown-item {{ request()->routeIs('work-orders.*') ? 'active' : '' }}" href="{{ route('work-orders.index') }}">
+                                            <i class="bi bi-tools me-2"></i> WorkOrder
+                                        </a>
+                                    </li>
                                     <li>
                                         <a class="dropdown-item {{ request()->routeIs('workers.*') ? 'active' : '' }}" href="{{ route('workers.index') }}">
                                             <i class="bi bi-person-badge me-2"></i> Operai

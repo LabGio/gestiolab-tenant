@@ -7,6 +7,7 @@ use App\Models\Ticket;
 use App\Models\WorkOrder;
 use App\Models\WorkTeam;
 use App\Models\Worker;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -19,6 +20,75 @@ class WorkOrderController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+    }
+
+    public function index(Request $request): View
+    {
+        $perPage = (int) $request->integer('per_page', 10);
+        if (!in_array($perPage, [5, 10, 25, 50], true)) {
+            $perPage = 10;
+        }
+
+        $sort = (string) $request->input('sort', 'id');
+        $direction = $request->input('direction') === 'asc' ? 'asc' : 'desc';
+        $allowedSorts = ['id', 'status', 'scheduled_at', 'started_at', 'completed_at', 'created_at'];
+
+        if (!in_array($sort, $allowedSorts, true)) {
+            $sort = 'id';
+        }
+
+        $sourceType = (string) $request->input('source_type', '');
+        $search = trim((string) $request->input('search', ''));
+
+        $workOrders = WorkOrder::query()
+            ->with(['workOrderable', 'team'])
+            ->withCount('workers')
+            ->withSum('timeEntries', 'minutes')
+            ->when($sourceType === 'ticket', function (Builder $query) {
+                $query->where('work_orderable_type', Ticket::class);
+            })
+            ->when($sourceType === 'ddt', function (Builder $query) {
+                $query->where('work_orderable_type', Ddt::class);
+            })
+            ->when($search !== '', function (Builder $query) use ($search) {
+                $like = '%' . $search . '%';
+
+                $query->where(function (Builder $inner) use ($like) {
+                    $inner->where('id', 'like', $like)
+                        ->orWhere('status', 'like', $like)
+                        ->orWhere('job_description', 'like', $like)
+                        ->orWhere('internal_notes', 'like', $like)
+                        ->orWhere('customer_notes', 'like', $like)
+                        ->orWhereHasMorph('workOrderable', [Ticket::class], function (Builder $morph) use ($like) {
+                            $morph->where('id', 'like', $like)
+                                ->orWhere('title', 'like', $like)
+                                ->orWhere('description', 'like', $like)
+                                ->orWhereHas('customer', function (Builder $customer) use ($like) {
+                                    $customer->where('company_name', 'like', $like)
+                                        ->orWhere('customer_code', 'like', $like);
+                                });
+                        })
+                        ->orWhereHasMorph('workOrderable', [Ddt::class], function (Builder $morph) use ($like) {
+                            $morph->where('id', 'like', $like)
+                                ->orWhere('ddt_number', 'like', $like)
+                                ->orWhere('notes', 'like', $like)
+                                ->orWhereHas('customer', function (Builder $customer) use ($like) {
+                                    $customer->where('company_name', 'like', $like)
+                                        ->orWhere('customer_code', 'like', $like);
+                                });
+                        });
+                });
+            })
+            ->orderBy($sort, $direction)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $workOrders->getCollection()->loadMorph('workOrderable', [
+            Ticket::class => ['customer'],
+            Ddt::class => ['customer'],
+        ]);
+
+        return view('work_orders.index', compact('workOrders', 'sourceType'));
     }
 
     public function editDdt(Ddt $ddt): View
