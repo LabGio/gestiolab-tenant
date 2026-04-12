@@ -64,18 +64,8 @@
                 </thead>
                 <tbody>
                     @php
-                        $statusLabels = [
-                            \App\Models\WorkOrder::STATUS_OPEN => 'Aperta',
-                            \App\Models\WorkOrder::STATUS_IN_PROGRESS => 'In corso',
-                            \App\Models\WorkOrder::STATUS_COMPLETED => 'Completata',
-                            \App\Models\WorkOrder::STATUS_SIGNED => 'Firmata',
-                        ];
-                        $statusBadgeClasses = [
-                            \App\Models\WorkOrder::STATUS_OPEN => 'bg-secondary',
-                            \App\Models\WorkOrder::STATUS_IN_PROGRESS => 'bg-warning text-dark',
-                            \App\Models\WorkOrder::STATUS_COMPLETED => 'bg-success',
-                            \App\Models\WorkOrder::STATUS_SIGNED => 'bg-primary',
-                        ];
+                        $statusLabels = \App\Models\WorkOrder::STATUS_LABELS;
+                        $statusBadgeClasses = \App\Models\WorkOrder::STATUS_BADGE_CLASSES;
                     @endphp
                     @forelse($workOrders as $workOrder)
                         @php
@@ -137,6 +127,27 @@
                                                 <a class="dropdown-item action-item action-edit" href="{{ $manageUrl }}">
                                                     <i class="bi bi-tools"></i> Gestisci WorkOrder
                                                 </a>
+                                            </li>
+                                        @endif
+                                        @if($workOrder->canBeClosed())
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li>
+                                                <form method="POST" action="{{ route('work-orders.close', $workOrder) }}" onsubmit="return confirm('Chiudere questa WorkOrder? Restera solo consultabile finche non verra riaperta.')">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item text-dark">
+                                                        <i class="bi bi-lock"></i> Chiudi WorkOrder
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        @elseif($workOrder->canBeReopened())
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li>
+                                                <form method="POST" action="{{ route('work-orders.reopen', $workOrder) }}">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item text-warning">
+                                                        <i class="bi bi-unlock"></i> Riapri WorkOrder
+                                                    </button>
+                                                </form>
                                             </li>
                                         @endif
                                     </ul>

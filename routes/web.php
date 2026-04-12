@@ -89,6 +89,7 @@ if (config('features.workorder')) {
             Route::get('work-orders', [WorkerPortalWorkOrderController::class, 'index'])->name('work-orders.index');
             Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');
             Route::patch('work-orders/{workOrder}/status', [WorkerPortalWorkOrderController::class, 'updateStatus'])->name('work-orders.status.update');
+            Route::post('work-orders/{workOrder}/reopen', [WorkerPortalWorkOrderController::class, 'reopen'])->name('work-orders.reopen');
             Route::post('work-orders/{workOrder}/time', [WorkerPortalWorkOrderController::class, 'storeTime'])->name('work-orders.time.store');
             Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
             Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
@@ -195,6 +196,8 @@ Route::middleware('auth')->group(function () {
     if (config('features.workorder')) {
         Route::get('work-orders', [WorkOrderController::class, 'index'])->name('work-orders.index');
         Route::get('work-orders/{workOrder}/signature-image', [WorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');
+        Route::post('work-orders/{workOrder}/close', [WorkOrderController::class, 'close'])->name('work-orders.close');
+        Route::post('work-orders/{workOrder}/reopen', [WorkOrderController::class, 'reopen'])->name('work-orders.reopen');
         Route::get('ddts/{ddt}/work-order', [WorkOrderController::class, 'editDdt'])->name('ddts.work-order.edit');
         Route::put('ddts/{ddt}/work-order', [WorkOrderController::class, 'updateDdt'])->name('ddts.work-order.update');
     }
@@ -349,6 +352,12 @@ Route::middleware('auth')->group(function () {
     if (config('features.workorder')) {
         Route::resource('workers', WorkerController::class)
             ->except(['show'])
+            ->middleware('role:admin');
+        Route::get('workers/hours-report', [WorkerController::class, 'hoursReport'])
+            ->name('workers.hours-report')
+            ->middleware('role:admin');
+        Route::get('workers/hours-report/export', [WorkerController::class, 'exportHoursReportCsv'])
+            ->name('workers.hours-report.export')
             ->middleware('role:admin');
         Route::post('workers/{worker}/send-password-reset', [WorkerController::class, 'sendPasswordReset'])
             ->name('workers.send_password_reset')

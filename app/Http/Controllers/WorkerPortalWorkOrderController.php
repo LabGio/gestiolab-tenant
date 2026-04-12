@@ -7,9 +7,11 @@ use App\Models\WorkOrderSignature;
 use App\Models\WorkOrderTimeEntry;
 use App\Models\Worker;
 use App\Services\SubscriptionHourService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -52,7 +54,7 @@ class WorkerPortalWorkOrderController extends Controller
 
         $workOrder->load(['workOrderable', 'team', 'workers', 'timeEntries' => function ($q) use ($worker) {
             $q->where('worker_id', $worker->id)->orderByDesc('started_at');
-        }, 'signature']);
+        }, 'signature', 'closedBy', 'reopenedBy']);
         $workOrder->loadMorph('workOrderable', [
             \App\Models\Ddt::class => ['customer'],
             \App\Models\Ticket::class => ['customer'],
@@ -71,6 +73,10 @@ class WorkerPortalWorkOrderController extends Controller
         $worker = Auth::guard('worker')->user();
 
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+
+        if ($response = $this->lockedWorkOrderResponse($workOrder)) {
+            return $response;
+        }
 
         $data = $request->validate([
             'started_time' => 'required|date_format:H:i',
@@ -122,6 +128,10 @@ class WorkerPortalWorkOrderController extends Controller
 
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
 
+        if ($response = $this->lockedWorkOrderResponse($workOrder)) {
+            return $response;
+        }
+
         $data = $request->validate([
             'status' => 'required|string|in:' . implode(',', WorkOrder::WORKER_MANAGEABLE_STATUSES),
         ]);
@@ -145,6 +155,31 @@ class WorkerPortalWorkOrderController extends Controller
         return redirect()->route('wo.work-orders.show', $workOrder)->with('success', 'Stato WorkOrder aggiornato.');
     }
 
+    public function reopen(WorkOrder $workOrder): RedirectResponse
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+
+        if (!$workOrder->canBeReopened()) {
+            return redirect()
+                ->route('wo.work-orders.show', $workOrder)
+                ->with('error', 'La WorkOrder non e in stato chiuso.');
+        }
+
+        $workOrder->loadMissing('signature', 'closedBy', 'reopenedBy');
+        $workOrder->reopenByActor($worker);
+        $this->logWorkflowAction('workorder.reopened_by_worker', $workOrder, $worker, [
+            'status' => $workOrder->status,
+            'reopened_at' => optional($workOrder->reopened_at)->toIso8601String(),
+        ]);
+
+        return redirect()
+            ->route('wo.work-orders.show', $workOrder)
+            ->with('success', 'WorkOrder riaperta. Ora puoi aggiornarla di nuovo.');
+    }
+
     public function signatureForm(WorkOrder $workOrder)
     {
         /** @var Worker $worker */
@@ -157,6 +192,12 @@ class WorkerPortalWorkOrderController extends Controller
         ]);
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
 
+        if ($workOrder->isClosed()) {
+            return redirect()
+                ->route('wo.work-orders.show', $workOrder)
+                ->with('error', 'La WorkOrder e chiusa. Riaprila se devi correggere ore o firma.');
+        }
+
         return view('wo.work_orders.signature', compact('workOrder', 'worker'));
     }
 
@@ -166,6 +207,10 @@ class WorkerPortalWorkOrderController extends Controller
         $worker = Auth::guard('worker')->user();
 
         abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+
+        if ($response = $this->lockedWorkOrderResponse($workOrder)) {
+            return $response;
+        }
 
         $data = $request->validate([
             'signed_by_name' => 'required|string|max:255',
@@ -249,5 +294,44 @@ class WorkerPortalWorkOrderController extends Controller
         }
 
         return ltrim($relativePath, '/');
+    }
+
+    private function lockedWorkOrderResponse(WorkOrder $workOrder): ?RedirectResponse
+    {
+        if (!$workOrder->isClosed()) {
+            return null;
+        }
+
+        return redirect()
+            ->route('wo.work-orders.show', $workOrder)
+            ->with('error', 'La WorkOrder e chiusa. Puoi solo consultarla o riaprirla se e stata chiusa per errore.');
+    }
+
+    private function logWorkflowAction(string $message, WorkOrder $workOrder, Worker $actor, array $data = []): void
+    {
+        Log::channel(config('audit.channel', 'audit'))->info($message, [
+            'actor' => [
+                'type' => $actor::class,
+                'id' => (string) $actor->getKey(),
+                'email' => $actor->email,
+                'name' => $actor->name,
+            ],
+            'model' => [
+                'type' => WorkOrder::class,
+                'id' => (string) $workOrder->id,
+            ],
+            'request' => [
+                'ip' => request()->ip(),
+                'method' => request()->method(),
+                'url' => request()->fullUrl(),
+                'user_agent' => request()->userAgent(),
+                'request_id' => request()->headers->get('X-Request-Id'),
+            ],
+            'data' => array_merge([
+                'work_order_status' => $workOrder->status,
+                'work_order_context_type' => $workOrder->work_orderable_type,
+                'work_order_context_id' => $workOrder->work_orderable_id,
+            ], $data),
+        ]);
     }
 }

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Model as EloquentModel;
 
 class WorkOrder extends Model
 {
@@ -18,12 +19,21 @@ class WorkOrder extends Model
     public const STATUS_IN_PROGRESS = 'in_progress';
     public const STATUS_COMPLETED = 'completed';
     public const STATUS_SIGNED = 'signed';
+    public const STATUS_CLOSED = 'closed';
+
+    public const EDITABLE_STATUSES = [
+        self::STATUS_OPEN,
+        self::STATUS_IN_PROGRESS,
+        self::STATUS_COMPLETED,
+        self::STATUS_SIGNED,
+    ];
 
     public const STATUS_LABELS = [
         self::STATUS_OPEN => 'Aperta',
         self::STATUS_IN_PROGRESS => 'In corso',
         self::STATUS_COMPLETED => 'Completata',
         self::STATUS_SIGNED => 'Firmata',
+        self::STATUS_CLOSED => 'Chiusa',
     ];
 
     public const STATUS_BADGE_CLASSES = [
@@ -31,6 +41,7 @@ class WorkOrder extends Model
         self::STATUS_IN_PROGRESS => 'bg-warning text-dark',
         self::STATUS_COMPLETED => 'bg-success',
         self::STATUS_SIGNED => 'bg-primary',
+        self::STATUS_CLOSED => 'bg-dark',
     ];
 
     public const WORKER_MANAGEABLE_STATUSES = [
@@ -50,12 +61,20 @@ class WorkOrder extends Model
         'scheduled_at',
         'started_at',
         'completed_at',
+        'closed_at',
+        'closed_by_type',
+        'closed_by_id',
+        'reopened_at',
+        'reopened_by_type',
+        'reopened_by_id',
     ];
 
     protected $casts = [
         'scheduled_at' => 'datetime',
         'started_at' => 'datetime',
         'completed_at' => 'datetime',
+        'closed_at' => 'datetime',
+        'reopened_at' => 'datetime',
     ];
 
     public function workOrderable(): MorphTo
@@ -82,6 +101,16 @@ class WorkOrder extends Model
     public function signature(): HasOne
     {
         return $this->hasOne(WorkOrderSignature::class);
+    }
+
+    public function closedBy(): MorphTo
+    {
+        return $this->morphTo(__FUNCTION__, 'closed_by_type', 'closed_by_id');
+    }
+
+    public function reopenedBy(): MorphTo
+    {
+        return $this->morphTo(__FUNCTION__, 'reopened_by_type', 'reopened_by_id');
     }
 
     public function isAccessibleByWorker(Worker $worker): bool
@@ -135,5 +164,86 @@ class WorkOrder extends Model
     public function getStatusLabelAttribute(): string
     {
         return self::STATUS_LABELS[$this->status] ?? $this->status;
+    }
+
+    public static function editableStatusLabels(): array
+    {
+        return array_intersect_key(self::STATUS_LABELS, array_flip(self::EDITABLE_STATUSES));
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->status === self::STATUS_CLOSED;
+    }
+
+    public function isEditable(): bool
+    {
+        return !$this->isClosed();
+    }
+
+    public function canBeClosed(): bool
+    {
+        return $this->status === self::STATUS_SIGNED;
+    }
+
+    public function canBeReopened(): bool
+    {
+        return $this->isClosed();
+    }
+
+    public function reopenedStatus(): string
+    {
+        if ($this->signature) {
+            return self::STATUS_SIGNED;
+        }
+
+        if ($this->completed_at) {
+            return self::STATUS_COMPLETED;
+        }
+
+        if ($this->started_at) {
+            return self::STATUS_IN_PROGRESS;
+        }
+
+        return self::STATUS_OPEN;
+    }
+
+    public function closeByActor(?EloquentModel $actor = null): void
+    {
+        $payload = [
+            'status' => self::STATUS_CLOSED,
+            'closed_at' => now(),
+            'reopened_at' => null,
+            'reopened_by_type' => null,
+            'reopened_by_id' => null,
+        ];
+
+        if ($actor) {
+            $payload['closed_by_type'] = $actor->getMorphClass();
+            $payload['closed_by_id'] = $actor->getKey();
+        } else {
+            $payload['closed_by_type'] = null;
+            $payload['closed_by_id'] = null;
+        }
+
+        $this->forceFill($payload)->save();
+    }
+
+    public function reopenByActor(?EloquentModel $actor = null): void
+    {
+        $payload = [
+            'status' => $this->reopenedStatus(),
+            'reopened_at' => now(),
+        ];
+
+        if ($actor) {
+            $payload['reopened_by_type'] = $actor->getMorphClass();
+            $payload['reopened_by_id'] = $actor->getKey();
+        } else {
+            $payload['reopened_by_type'] = null;
+            $payload['reopened_by_id'] = null;
+        }
+
+        $this->forceFill($payload)->save();
     }
 }

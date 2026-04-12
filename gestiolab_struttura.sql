@@ -143,7 +143,7 @@ CREATE TABLE `audit_logs` (
   KEY `audit_logs_actor_type_actor_id_index` (`actor_type`,`actor_id`),
   KEY `audit_logs_model_type_model_id_index` (`model_type`,`model_id`),
   KEY `audit_logs_message_index` (`message`)
-) ENGINE=InnoDB AUTO_INCREMENT=3986 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4090 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -924,7 +924,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `batch` int NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=117 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=118 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1909,7 +1909,7 @@ CREATE TABLE `work_order_time_entries` (
   KEY `work_order_time_entries_worker_id_started_at_index` (`worker_id`,`started_at`),
   CONSTRAINT `work_order_time_entries_work_order_id_foreign` FOREIGN KEY (`work_order_id`) REFERENCES `work_orders` (`id`) ON DELETE CASCADE,
   CONSTRAINT `work_order_time_entries_worker_id_foreign` FOREIGN KEY (`worker_id`) REFERENCES `workers` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1930,7 +1930,7 @@ CREATE TABLE `work_order_worker` (
   KEY `work_order_worker_worker_id_foreign` (`worker_id`),
   CONSTRAINT `work_order_worker_work_order_id_foreign` FOREIGN KEY (`work_order_id`) REFERENCES `work_orders` (`id`) ON DELETE CASCADE,
   CONSTRAINT `work_order_worker_worker_id_foreign` FOREIGN KEY (`worker_id`) REFERENCES `workers` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1953,14 +1953,22 @@ CREATE TABLE `work_orders` (
   `scheduled_at` timestamp NULL DEFAULT NULL,
   `started_at` timestamp NULL DEFAULT NULL,
   `completed_at` timestamp NULL DEFAULT NULL,
+  `closed_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `closed_by_type` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `closed_by_id` bigint unsigned DEFAULT NULL,
+  `reopened_at` timestamp NULL DEFAULT NULL,
+  `reopened_by_type` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `reopened_by_id` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `work_orders_work_orderable_unique` (`work_orderable_type`,`work_orderable_id`),
   KEY `work_orders_team_id_foreign` (`team_id`),
   KEY `work_orders_status_team_id_index` (`status`,`team_id`),
   KEY `work_orders_ddt_id_idx` (`ddt_id`),
   KEY `work_orders_work_orderable_lookup` (`work_orderable_type`,`work_orderable_id`),
+  KEY `work_orders_closed_by_type_closed_by_id_index` (`closed_by_type`,`closed_by_id`),
+  KEY `work_orders_reopened_by_type_reopened_by_id_index` (`reopened_by_type`,`reopened_by_id`),
   CONSTRAINT `work_orders_ddt_id_foreign` FOREIGN KEY (`ddt_id`) REFERENCES `ddts` (`id`) ON DELETE CASCADE,
   CONSTRAINT `work_orders_team_id_foreign` FOREIGN KEY (`team_id`) REFERENCES `work_teams` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2037,4 +2045,4 @@ CREATE TABLE `workers` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-04-10 18:00:22
+-- Dump completed on 2026-04-12  8:33:32

@@ -4,7 +4,10 @@
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1>Operai</h1>
-        <a href="{{ route('workers.create') }}" class="btn btn-primary">Nuovo operaio</a>
+        <div class="d-flex gap-2">
+            <a href="{{ route('workers.hours-report') }}" class="btn btn-outline-secondary">Report ore</a>
+            <a href="{{ route('workers.create') }}" class="btn btn-primary">Nuovo operaio</a>
+        </div>
     </div>
 
     <div class="card">

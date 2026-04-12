@@ -9,6 +9,7 @@
     $statusClass = \App\Models\WorkOrder::STATUS_BADGE_CLASSES[$workOrder->status] ?? 'bg-secondary';
     $signatureUrl = $workOrder->signature?->signature_path ? route('wo.work-orders.signature-image', $workOrder) : null;
     $draftKey = 'wo-time-draft-' . $workOrder->id;
+    $isClosed = $workOrder->isClosed();
 @endphp
 
 <div class="wo-page-intro mb-4">
@@ -26,10 +27,24 @@
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('wo.work-orders.index') }}" class="btn btn-outline-secondary btn-sm">Indietro</a>
-            <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-dark btn-sm">Firma cliente</a>
+            @if($isClosed)
+                <form method="POST" action="{{ route('wo.work-orders.reopen', $workOrder) }}">
+                    @csrf
+                    <button type="submit" class="btn btn-warning btn-sm">Riapri</button>
+                </form>
+            @else
+                <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-dark btn-sm">Firma cliente</a>
+            @endif
         </div>
     </div>
 </div>
+
+@if($isClosed)
+    <div class="alert alert-warning mb-4">
+        <strong>WorkOrder chiusa.</strong> Puoi consultare tutti i dati, ma non puoi registrare ore, cambiare stato o aggiornare la firma.
+        Se la chiusura e stata fatta per errore, usa <strong>Riapri</strong> per sbloccarla.
+    </div>
+@endif
 
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3">
@@ -61,9 +76,9 @@
     </div>
     <div class="col-6 col-lg-3">
         <div class="wo-stat">
-            <div class="wo-kicker mb-2">Completamento</div>
-            <div class="wo-stat-value">{{ $workOrder->completed_at ? $workOrder->completed_at->format('d/m H:i') : 'Aperto' }}</div>
-            <div class="wo-muted small mt-1">Stato chiusura intervento</div>
+            <div class="wo-kicker mb-2">Chiusura workflow</div>
+            <div class="wo-stat-value">{{ $workOrder->closed_at ? $workOrder->closed_at->format('d/m H:i') : 'Non chiusa' }}</div>
+            <div class="wo-muted small mt-1">Lock finale della WorkOrder</div>
         </div>
     </div>
 </div>
@@ -113,31 +128,37 @@
                     <span class="wo-chip">Bozza automatica attiva</span>
                 </div>
 
-                @php
-                    $defaultStartedTime = old('started_time', now()->startOfMinute()->format('H:i'));
-                @endphp
+                @if($isClosed)
+                    <div class="wo-muted">
+                        La registrazione ore e bloccata perche la WorkOrder e chiusa. Se devi correggere un inserimento o completare attivita mancanti, riaprila prima.
+                    </div>
+                @else
+                    @php
+                        $defaultStartedTime = old('started_time', now()->startOfMinute()->format('H:i'));
+                    @endphp
 
-                <form method="POST" action="{{ route('wo.work-orders.time.store', $workOrder) }}" id="timeEntryForm" data-draft-key="{{ $draftKey }}" data-clear-draft="{{ session('clear_time_draft') ? '1' : '0' }}">
-                    @csrf
-                    <div class="mb-3">
-                        <label class="form-label wo-form-label">Ora inizio</label>
-                        <input type="time" name="started_time" class="form-control" value="{{ $defaultStartedTime }}" step="300" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label wo-form-label">Durata (ore)</label>
-                        <input type="number" name="duration_hours" class="form-control" value="{{ old('duration_hours') }}" min="0.5" step="0.5" inputmode="decimal" required>
-                        <div class="form-text">Inserisci le ore in formato numerico, anche mezze ore, ad esempio 0.5, 1, 1.5, 2.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label wo-form-label">Nota</label>
-                        <input type="text" name="note" class="form-control" value="{{ old('note') }}" placeholder="es. installazione, sopralluogo...">
-                    </div>
-                    <div class="wo-actions">
-                        <button class="btn btn-primary w-100" type="submit">Salva registrazione</button>
-                        <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-outline-dark w-100">Vai alla firma cliente</a>
-                    </div>
-                    <div class="form-text mt-2">Se passi alla firma o torni indietro, la bozza ore resta memorizzata su questo dispositivo.</div>
-                </form>
+                    <form method="POST" action="{{ route('wo.work-orders.time.store', $workOrder) }}" id="timeEntryForm" data-draft-key="{{ $draftKey }}" data-clear-draft="{{ session('clear_time_draft') ? '1' : '0' }}">
+                        @csrf
+                        <div class="mb-3">
+                            <label class="form-label wo-form-label">Ora inizio</label>
+                            <input type="time" name="started_time" class="form-control" value="{{ $defaultStartedTime }}" step="300" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label wo-form-label">Durata (ore)</label>
+                            <input type="number" name="duration_hours" class="form-control" value="{{ old('duration_hours') }}" min="0.5" step="0.5" inputmode="decimal" required>
+                            <div class="form-text">Inserisci le ore in formato numerico, anche mezze ore, ad esempio 0.5, 1, 1.5, 2.</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label wo-form-label">Nota</label>
+                            <input type="text" name="note" class="form-control" value="{{ old('note') }}" placeholder="es. installazione, sopralluogo...">
+                        </div>
+                        <div class="wo-actions">
+                            <button class="btn btn-primary w-100" type="submit">Salva registrazione</button>
+                            <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-outline-dark w-100">Vai alla firma cliente</a>
+                        </div>
+                        <div class="form-text mt-2">Se passi alla firma o torni indietro, la bozza ore resta memorizzata su questo dispositivo.</div>
+                    </form>
+                @endif
             </div>
         </div>
 
@@ -193,21 +214,29 @@
         <div class="wo-card mb-3">
             <div class="card-body">
                 <div class="wo-kicker mb-1">Avanzamento</div>
-                <h2 class="h5 mb-3">Aggiorna stato</h2>
-                <form method="POST" action="{{ route('wo.work-orders.status.update', $workOrder) }}">
-                    @csrf
-                    @method('PATCH')
-                    <div class="mb-3">
-                        <label class="form-label wo-form-label">Stato</label>
-                        <select name="status" class="form-select" required>
-                            @foreach($workerStatuses as $code => $label)
-                                <option value="{{ $code }}" {{ old('status', $workOrder->status) === $code ? 'selected' : '' }}>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                        <div class="form-text">L'operaio puo aggiornare lo stato fino alla chiusura. La firma cliente resta un passaggio separato.</div>
-                    </div>
-                    <button class="btn btn-outline-primary w-100" type="submit">Aggiorna stato</button>
-                </form>
+                <h2 class="h5 mb-3">{{ $isClosed ? 'WorkOrder bloccata' : 'Aggiorna stato' }}</h2>
+                @if($isClosed)
+                    <div class="wo-muted mb-3">Lo stato non puo essere modificato finche la WorkOrder resta chiusa.</div>
+                    <form method="POST" action="{{ route('wo.work-orders.reopen', $workOrder) }}">
+                        @csrf
+                        <button class="btn btn-warning w-100" type="submit">Riapri WorkOrder</button>
+                    </form>
+                @else
+                    <form method="POST" action="{{ route('wo.work-orders.status.update', $workOrder) }}">
+                        @csrf
+                        @method('PATCH')
+                        <div class="mb-3">
+                            <label class="form-label wo-form-label">Stato</label>
+                            <select name="status" class="form-select" required>
+                                @foreach($workerStatuses as $code => $label)
+                                    <option value="{{ $code }}" {{ old('status', $workOrder->status) === $code ? 'selected' : '' }}>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <div class="form-text">L'operaio puo aggiornare lo stato fino alla chiusura. La firma cliente resta un passaggio separato.</div>
+                        </div>
+                        <button class="btn btn-outline-primary w-100" type="submit">Aggiorna stato</button>
+                    </form>
+                @endif
             </div>
         </div>
 
@@ -226,7 +255,11 @@
                 @else
                     <div class="wo-muted mb-3">Nessuna firma presente per questa WorkOrder.</div>
                 @endif
-                <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-dark w-100">Apri schermata firma</a>
+                @if($isClosed)
+                    <div class="wo-muted">La firma resta visibile ma non modificabile finche la WorkOrder e chiusa.</div>
+                @else
+                    <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-dark w-100">Apri schermata firma</a>
+                @endif
             </div>
         </div>
 
@@ -244,8 +277,20 @@
                         <div>{{ $workOrder->started_at ? $workOrder->started_at->format('d/m/Y H:i') : 'Non iniziata' }}</div>
                     </div>
                     <div>
-                        <div class="wo-kicker mb-1">Chiusura</div>
-                        <div>{{ $workOrder->completed_at ? $workOrder->completed_at->format('d/m/Y H:i') : 'Non chiusa' }}</div>
+                        <div class="wo-kicker mb-1">Ultima chiusura</div>
+                        <div>{{ $workOrder->closed_at ? $workOrder->closed_at->format('d/m/Y H:i') : 'Non chiusa' }}</div>
+                    </div>
+                    <div>
+                        <div class="wo-kicker mb-1">Chiusa da</div>
+                        <div>{{ $workOrder->closedBy?->name ?: $workOrder->closedBy?->email ?: '—' }}</div>
+                    </div>
+                    <div>
+                        <div class="wo-kicker mb-1">Ultima riapertura</div>
+                        <div>{{ $workOrder->reopened_at ? $workOrder->reopened_at->format('d/m/Y H:i') : 'Mai riaperta' }}</div>
+                    </div>
+                    <div>
+                        <div class="wo-kicker mb-1">Riaperta da</div>
+                        <div>{{ $workOrder->reopenedBy?->name ?: $workOrder->reopenedBy?->email ?: '—' }}</div>
                     </div>
                 </div>
             </div>

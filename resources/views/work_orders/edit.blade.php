@@ -2,6 +2,10 @@
 
 @section('content')
 <div class="container">
+    @php
+        $isReadOnly = $workOrder->isClosed();
+        $editableStatuses = \\App\\Models\\WorkOrder::editableStatusLabels();
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h1>WorkOrder</h1>
@@ -10,8 +14,35 @@
                 <div class="text-muted small">{{ $ownerTitle }}</div>
             @endif
         </div>
-        <a href="{{ $backUrl }}" class="btn btn-secondary">{{ $backLabel }}</a>
+        <div class="d-flex gap-2">
+            @if($workOrder->canBeClosed())
+                <form method="POST" action="{{ route('work-orders.close', $workOrder) }}" onsubmit="return confirm('Chiudere questa WorkOrder? Da questo momento sara solo consultabile finche non verra riaperta.')">
+                    @csrf
+                    <button type="submit" class="btn btn-outline-dark">Chiudi WorkOrder</button>
+                </form>
+            @elseif($workOrder->canBeReopened())
+                <form method="POST" action="{{ route('work-orders.reopen', $workOrder) }}">
+                    @csrf
+                    <button type="submit" class="btn btn-warning">Riapri WorkOrder</button>
+                </form>
+            @endif
+            <a href="{{ $backUrl }}" class="btn btn-secondary">{{ $backLabel }}</a>
+        </div>
     </div>
+
+    @if($isReadOnly)
+        <div class="alert alert-warning d-flex justify-content-between align-items-start gap-3">
+            <div>
+                <strong>WorkOrder chiusa.</strong> Admin e operaio possono consultarla, ma non aggiornarla.
+                Se la chiusura e stata fatta per errore, usa il pulsante <strong>Riapri WorkOrder</strong>.
+            </div>
+            <span class="badge bg-dark">Solo lettura</span>
+        </div>
+    @elseif($workOrder->canBeClosed())
+        <div class="alert alert-info">
+            Questa WorkOrder e firmata e pronta per la chiusura finale. Dopo la chiusura restera visibile ma non piu modificabile finche non verra riaperta.
+        </div>
+    @endif
 
     <div class="row g-3">
         <div class="col-lg-7">
@@ -24,24 +55,19 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label">Stato</label>
-                                <select name="status" class="form-select" required>
-                                    @php
-                                        $statuses = [
-                                            \App\Models\WorkOrder::STATUS_OPEN => 'Aperta',
-                                            \App\Models\WorkOrder::STATUS_IN_PROGRESS => 'In corso',
-                                            \App\Models\WorkOrder::STATUS_COMPLETED => 'Completata',
-                                            \App\Models\WorkOrder::STATUS_SIGNED => 'Firmata',
-                                        ];
-                                    @endphp
-                                    @foreach($statuses as $code => $label)
+                                <select name="status" class="form-select" required {{ $isReadOnly ? 'disabled' : '' }}>
+                                    @foreach($editableStatuses as $code => $label)
                                         <option value="{{ $code }}" {{ old('status', $workOrder->status) === $code ? 'selected' : '' }}>{{ $label }}</option>
                                     @endforeach
                                 </select>
+                                @if($isReadOnly)
+                                    <div class="form-text text-warning">Stato bloccato finche la WorkOrder non viene riaperta.</div>
+                                @endif
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label">Team</label>
-                                <select name="team_id" class="form-select">
+                                <select name="team_id" class="form-select" {{ $isReadOnly ? 'disabled' : '' }}>
                                     <option value="">-</option>
                                     @foreach($teams as $t)
                                         <option value="{{ $t->id }}" {{ (string)old('team_id', $workOrder->team_id) === (string)$t->id ? 'selected' : '' }}>
@@ -56,7 +82,7 @@
                                 @php
                                     $sel = collect(old('worker_ids', $workOrder->workers->pluck('id')->all()));
                                 @endphp
-                                <select name="worker_ids[]" class="form-select" multiple size="8">
+                                <select name="worker_ids[]" class="form-select" multiple size="8" {{ $isReadOnly ? 'disabled' : '' }}>
                                     @foreach($workers as $w)
                                         <option value="{{ $w->id }}" {{ $sel->contains($w->id) ? 'selected' : '' }}>
                                             {{ $w->name }} ({{ $w->email }})
@@ -68,35 +94,37 @@
 
                             <div class="col-12">
                                 <label class="form-label">Descrizione lavoro</label>
-                                <textarea name="job_description" class="form-control" rows="3">{{ old('job_description', $workOrder->job_description) }}</textarea>
+                                <textarea name="job_description" class="form-control" rows="3" {{ $isReadOnly ? 'readonly' : '' }}>{{ old('job_description', $workOrder->job_description) }}</textarea>
                             </div>
 
                             <div class="col-12">
                                 <label class="form-label">Note interne</label>
-                                <textarea name="internal_notes" class="form-control" rows="3">{{ old('internal_notes', $workOrder->internal_notes) }}</textarea>
+                                <textarea name="internal_notes" class="form-control" rows="3" {{ $isReadOnly ? 'readonly' : '' }}>{{ old('internal_notes', $workOrder->internal_notes) }}</textarea>
                             </div>
 
                             <div class="col-12">
                                 <label class="form-label">Note cliente</label>
-                                <textarea name="customer_notes" class="form-control" rows="3">{{ old('customer_notes', $workOrder->customer_notes) }}</textarea>
+                                <textarea name="customer_notes" class="form-control" rows="3" {{ $isReadOnly ? 'readonly' : '' }}>{{ old('customer_notes', $workOrder->customer_notes) }}</textarea>
                             </div>
 
                             <div class="col-md-4">
                                 <label class="form-label">Pianificata</label>
-                                <input type="text" id="scheduled_at" name="scheduled_at" class="form-control" value="{{ old('scheduled_at', $workOrder->scheduled_at ? $workOrder->scheduled_at->format('Y-m-d H:i') : '') }}">
+                                <input type="text" id="scheduled_at" name="scheduled_at" class="form-control" value="{{ old('scheduled_at', $workOrder->scheduled_at ? $workOrder->scheduled_at->format('Y-m-d H:i') : '') }}" {{ $isReadOnly ? 'readonly' : '' }}>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Inizio</label>
-                                <input type="text" id="started_at" name="started_at" class="form-control" value="{{ old('started_at', $workOrder->started_at ? $workOrder->started_at->format('Y-m-d H:i') : '') }}">
+                                <input type="text" id="started_at" name="started_at" class="form-control" value="{{ old('started_at', $workOrder->started_at ? $workOrder->started_at->format('Y-m-d H:i') : '') }}" {{ $isReadOnly ? 'readonly' : '' }}>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Fine</label>
-                                <input type="text" id="completed_at" name="completed_at" class="form-control" value="{{ old('completed_at', $workOrder->completed_at ? $workOrder->completed_at->format('Y-m-d H:i') : '') }}">
+                                <input type="text" id="completed_at" name="completed_at" class="form-control" value="{{ old('completed_at', $workOrder->completed_at ? $workOrder->completed_at->format('Y-m-d H:i') : '') }}" {{ $isReadOnly ? 'readonly' : '' }}>
                             </div>
                         </div>
 
                         <div class="mt-3 d-flex gap-2">
-                            <button type="submit" class="btn btn-primary">Salva</button>
+                            @unless($isReadOnly)
+                                <button type="submit" class="btn btn-primary">Salva</button>
+                            @endunless
                             <a href="{{ $backUrl }}" class="btn btn-outline-secondary">Chiudi</a>
                         </div>
                     </form>
@@ -120,6 +148,14 @@
                         <p class="mb-1"><strong>Differiti:</strong> {{ (int) $workOrder->timeEntries->sum('deferred_minutes') }} min</p>
                     @endif
                     <p class="mb-1"><strong>Firma:</strong> {{ $workOrder->signature ? 'Presente' : 'Non presente' }}</p>
+                    @if($workOrder->closed_at)
+                        <p class="mb-1"><strong>Ultima chiusura:</strong> {{ $workOrder->closed_at->format('d/m/Y H:i') }}</p>
+                        <p class="mb-1"><strong>Chiusa da:</strong> {{ $workOrder->closedBy?->name ?: $workOrder->closedBy?->email ?: 'Utente non disponibile' }}</p>
+                    @endif
+                    @if($workOrder->reopened_at)
+                        <p class="mb-1"><strong>Ultima riapertura:</strong> {{ $workOrder->reopened_at->format('d/m/Y H:i') }}</p>
+                        <p class="mb-1"><strong>Riaperta da:</strong> {{ $workOrder->reopenedBy?->name ?: $workOrder->reopenedBy?->email ?: 'Utente non disponibile' }}</p>
+                    @endif
                     @if($workOrder->signature)
                         <p class="mb-0"><strong>Firmato da:</strong> {{ $workOrder->signature->signed_by_name }} ({{ $workOrder->signature->signed_at ? $workOrder->signature->signed_at->format('d/m/Y H:i') : '' }})</p>
                         @php

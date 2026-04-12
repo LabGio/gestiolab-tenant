@@ -10,6 +10,7 @@ use App\Models\Worker;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -111,7 +112,15 @@ class WorkOrderController extends Controller
 
     public function updateDdt(Request $request, Ddt $ddt): RedirectResponse
     {
-        $this->saveWorkOrder($request, $this->resolveWorkOrder($ddt));
+        $workOrder = $this->resolveWorkOrder($ddt);
+
+        if ($workOrder->isClosed()) {
+            return redirect()
+                ->route('ddts.work-order.edit', $ddt)
+                ->with('error', 'La WorkOrder e chiusa. Puoi solo riaprirla per correggerla.');
+        }
+
+        $this->saveWorkOrder($request, $workOrder);
 
         return redirect()->route('ddts.work-order.edit', $ddt)->with('success', 'WorkOrder aggiornata.');
     }
@@ -138,11 +147,63 @@ class WorkOrderController extends Controller
 
     public function updateTicket(Request $request, Ticket $ticket): RedirectResponse
     {
-        $this->saveWorkOrder($request, $this->resolveWorkOrder($ticket, [
+        $workOrder = $this->resolveWorkOrder($ticket, [
             'job_description' => $ticket->description ?: $ticket->title,
-        ]));
+        ]);
+
+        if ($workOrder->isClosed()) {
+            return redirect()
+                ->route('tickets.work-order.edit', $ticket)
+                ->with('error', 'La WorkOrder e chiusa. Puoi solo riaprirla per correggerla.');
+        }
+
+        $this->saveWorkOrder($request, $workOrder);
 
         return redirect()->route('tickets.work-order.edit', $ticket)->with('success', 'WorkOrder aggiornata.');
+    }
+
+    public function close(WorkOrder $workOrder): RedirectResponse
+    {
+        $workOrder->loadMissing('workOrderable', 'signature', 'closedBy', 'reopenedBy');
+        $actor = request()->user();
+
+        if (!$workOrder->canBeClosed()) {
+            return redirect()
+                ->to($this->editorUrlFor($workOrder))
+                ->with('error', 'Puoi chiudere una WorkOrder solo dopo la firma cliente.');
+        }
+
+        $workOrder->closeByActor($actor);
+        $this->logWorkflowAction('workorder.closed', $workOrder, $actor, [
+            'status' => $workOrder->status,
+            'closed_at' => optional($workOrder->closed_at)->toIso8601String(),
+        ]);
+
+        return redirect()
+            ->to($this->editorUrlFor($workOrder))
+            ->with('success', 'WorkOrder chiusa. Resta consultabile ma non modificabile finche non viene riaperta.');
+    }
+
+    public function reopen(WorkOrder $workOrder): RedirectResponse
+    {
+        $workOrder->loadMissing('workOrderable', 'signature', 'closedBy', 'reopenedBy');
+        $actor = request()->user();
+
+        if (!$workOrder->canBeReopened()) {
+            return redirect()
+                ->to($this->editorUrlFor($workOrder))
+                ->with('error', 'La WorkOrder non e in stato chiuso.');
+        }
+
+        $workOrder->reopenByActor($actor);
+        $this->logWorkflowAction('workorder.reopened', $workOrder, $actor, [
+            'status' => $workOrder->status,
+            'reopened_at' => optional($workOrder->reopened_at)->toIso8601String(),
+        ]);
+
+        return redirect()
+            ->to($this->editorUrlFor($workOrder))
+            ->with('success', 'WorkOrder riaperta. Ora puo essere aggiornata di nuovo.');
     }
 
     public function showSignatureImage(WorkOrder $workOrder): BinaryFileResponse
@@ -186,7 +247,7 @@ class WorkOrderController extends Controller
             'team_id' => 'nullable|integer|exists:work_teams,id',
             'worker_ids' => 'array',
             'worker_ids.*' => 'integer|exists:workers,id',
-            'status' => 'required|string|max:50',
+            'status' => 'required|string|in:' . implode(',', WorkOrder::EDITABLE_STATUSES),
             'job_description' => 'nullable|string',
             'internal_notes' => 'nullable|string',
             'customer_notes' => 'nullable|string',
@@ -224,6 +285,7 @@ class WorkOrderController extends Controller
         $teams = WorkTeam::query()->where('is_active', true)->orderBy('name')->get();
         $workers = Worker::query()->where('is_active', true)->orderBy('name')->get();
         $totalMinutes = (int) $workOrder->timeEntries()->sum('minutes');
+        $workOrder->loadMissing(['closedBy', 'reopenedBy']);
 
         return view('work_orders.edit', compact(
             'owner',
@@ -240,6 +302,45 @@ class WorkOrderController extends Controller
             'backLabel',
             'showBillingColumns',
         ));
+    }
+
+    private function editorUrlFor(WorkOrder $workOrder): string
+    {
+        $owner = $workOrder->workOrderable;
+
+        return match (true) {
+            $owner instanceof Ticket => route('tickets.work-order.edit', $owner),
+            $owner instanceof Ddt => route('ddts.work-order.edit', $owner),
+            default => route('work-orders.index'),
+        };
+    }
+
+    private function logWorkflowAction(string $message, WorkOrder $workOrder, mixed $actor, array $data = []): void
+    {
+        Log::channel(config('audit.channel', 'audit'))->info($message, [
+            'actor' => $actor ? [
+                'type' => $actor::class,
+                'id' => (string) $actor->getKey(),
+                'email' => $actor->email ?? null,
+                'name' => $actor->name ?? null,
+            ] : null,
+            'model' => [
+                'type' => WorkOrder::class,
+                'id' => (string) $workOrder->id,
+            ],
+            'request' => [
+                'ip' => request()->ip(),
+                'method' => request()->method(),
+                'url' => request()->fullUrl(),
+                'user_agent' => request()->userAgent(),
+                'request_id' => request()->headers->get('X-Request-Id'),
+            ],
+            'data' => array_merge([
+                'work_order_status' => $workOrder->status,
+                'work_order_context_type' => $workOrder->work_orderable_type,
+                'work_order_context_id' => $workOrder->work_orderable_id,
+            ], $data),
+        ]);
     }
 
     private function normalizePublicDiskPath(?string $path): string
