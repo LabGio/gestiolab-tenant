@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ReceivedInvoice;
 use App\Models\ReceivedInvoiceLine;
+use App\Models\CodiceIva;
 use App\Models\FatturapaNotification;
 use App\Models\Supplier;
 use App\Models\Product;
@@ -892,8 +893,35 @@ class PassiveInvoiceService
                 $contoCosto = $svc->getOrCreateSystemAccount($piano, 'purchases_expense');
                 if (!$line->conto_id) {
                     $line->conto_id = $contoCosto->id;
-                    $line->save();
                 }
+
+                if (!$line->codice_iva_id) {
+                    $line->loadMissing('conto');
+                    $line->codice_iva_id = $line->conto?->default_codice_iva_id;
+                }
+
+                if (!$line->codice_iva_id) {
+                    $nature = trim((string) ($line->natura_iva ?? ''));
+                    $rate = round((float) ($line->aliquota_iva ?? 0), 2);
+                    $vatCode = CodiceIva::query()
+                        ->where('is_active', true)
+                        ->whereIn('scope', [CodiceIva::SCOPE_PURCHASE, CodiceIva::SCOPE_BOTH])
+                        ->where('rate', $rate)
+                        ->when($nature !== '', function ($query) use ($nature) {
+                            $query->where(function ($builder) use ($nature) {
+                                $builder->where('nature', $nature)
+                                    ->orWhereNull('nature');
+                            });
+                        }, function ($query) {
+                            $query->whereNull('nature');
+                        })
+                        ->orderByRaw('CASE WHEN nature IS NULL THEN 1 ELSE 0 END')
+                        ->first();
+
+                    $line->codice_iva_id = $vatCode?->id;
+                }
+
+                $line->save();
             } catch (\Throwable $e) {
                 // ignore
             }

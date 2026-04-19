@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
+use App\Models\CodiceIva;
 use App\Models\CompanySetting;
 use App\Models\Conto;
 use App\Models\PianoDeiConti;
@@ -28,7 +29,10 @@ class ContoController extends Controller
             ->orderBy('code')
             ->get();
 
-        return view('accounting.conti.create', compact('company', 'piano', 'parents'));
+        $codiciIva = CodiceIva::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'description']);
+        $systemKeys = array_keys((array) config('accounting.system_accounts', []));
+
+        return view('accounting.conti.create', compact('company', 'piano', 'parents', 'codiciIva', 'systemKeys'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -39,13 +43,20 @@ class ContoController extends Controller
         $data = $request->validate([
             'code' => 'required|string|max:50',
             'name' => 'required|string|max:255',
+            'description' => 'nullable|string|max:255',
             'type' => 'required|string|in:asset,liability,equity,revenue,expense',
             'parent_id' => 'nullable|exists:conti,id',
+            'level' => 'nullable|integer|min:1|max:9',
+            'system_key' => 'nullable|string|max:100',
+            'default_codice_iva_id' => 'nullable|integer|exists:codici_iva,id',
             'is_postable' => 'sometimes|boolean',
             'is_active' => 'sometimes|boolean',
         ]);
 
         $data['piano_dei_conti_id'] = $piano->id;
+        $data['description'] = $data['description'] ?? $data['name'];
+        $data['level'] = $data['level'] ?? ($data['parent_id'] ? 5 : 4);
+        $data['system_key'] = isset($data['system_key']) && trim((string) $data['system_key']) !== '' ? trim((string) $data['system_key']) : null;
         $data['is_postable'] = (bool) ($data['is_postable'] ?? true);
         $data['is_active'] = (bool) ($data['is_active'] ?? true);
 
@@ -68,7 +79,10 @@ class ContoController extends Controller
             ->orderBy('code')
             ->get();
 
-        return view('accounting.conti.edit', compact('company', 'piano', 'conto', 'parents'));
+        $codiciIva = CodiceIva::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'description']);
+        $systemKeys = array_keys((array) config('accounting.system_accounts', []));
+
+        return view('accounting.conti.edit', compact('company', 'piano', 'conto', 'parents', 'codiciIva', 'systemKeys'));
     }
 
     public function update(Request $request, Conto $conto): RedirectResponse
@@ -81,12 +95,19 @@ class ContoController extends Controller
         $data = $request->validate([
             'code' => 'required|string|max:50',
             'name' => 'required|string|max:255',
+            'description' => 'nullable|string|max:255',
             'type' => 'required|string|in:asset,liability,equity,revenue,expense',
             'parent_id' => 'nullable|exists:conti,id',
+            'level' => 'nullable|integer|min:1|max:9',
+            'system_key' => 'nullable|string|max:100',
+            'default_codice_iva_id' => 'nullable|integer|exists:codici_iva,id',
             'is_postable' => 'sometimes|boolean',
             'is_active' => 'sometimes|boolean',
         ]);
 
+        $data['description'] = $data['description'] ?? $data['name'];
+        $data['level'] = $data['level'] ?? ($data['parent_id'] ? 5 : 4);
+        $data['system_key'] = isset($data['system_key']) && trim((string) $data['system_key']) !== '' ? trim((string) $data['system_key']) : null;
         $data['is_postable'] = (bool) ($data['is_postable'] ?? false);
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
 

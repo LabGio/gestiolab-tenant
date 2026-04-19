@@ -13,6 +13,27 @@ class CompanySetting extends Model
     public const REGIME_SEMPLIFICATA = 'semplificata';
     public const REGIME_ORDINARIA = 'ordinaria';
 
+    public const TAX_REGIME_OPTIONS = [
+        'RF01' => ['label' => 'Regime ordinario', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF02' => ['label' => 'Regime dei contribuenti minimi', 'accounting_view' => self::REGIME_SEMPLIFICATA],
+        'RF04' => ['label' => 'Agricoltura e attivita connesse e pesca', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF05' => ['label' => 'Vendita sali e tabacchi', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF06' => ['label' => 'Commercio fiammiferi', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF07' => ['label' => 'Editoria', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF08' => ['label' => 'Gestione servizi di telefonia pubblica', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF09' => ['label' => 'Rivendita documenti di trasporto pubblico e sosta', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF10' => ['label' => 'Intrattenimenti, giochi e altre attivita', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF11' => ['label' => 'Agenzie viaggi e turismo', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF12' => ['label' => 'Agriturismo', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF13' => ['label' => 'Vendite a domicilio', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF14' => ['label' => 'Rivendita beni usati, arte, antiquariato o collezione', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF15' => ['label' => 'Agenzie di vendite all asta di arte, antiquariato o collezione', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF16' => ['label' => 'IVA per cassa P.A.', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF17' => ['label' => 'IVA per cassa', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF18' => ['label' => 'Altro', 'accounting_view' => self::REGIME_ORDINARIA],
+        'RF19' => ['label' => 'Regime forfettario', 'accounting_view' => self::REGIME_SEMPLIFICATA],
+    ];
+
     protected $fillable = [
         'company_name',
         'vat_number',
@@ -54,6 +75,16 @@ class CompanySetting extends Model
         $value = is_string($value) && $value !== '' ? $value : null;
         $default = (string) config('accounting.default_regime', self::REGIME_SEMPLIFICATA);
         return $value ?: $default;
+    }
+
+    public function usesSimplifiedAccountingView(): bool
+    {
+        return $this->regime_contabile === self::REGIME_SEMPLIFICATA;
+    }
+
+    public static function taxRegimeOptions(): array
+    {
+        return self::TAX_REGIME_OPTIONS;
     }
 
     /**

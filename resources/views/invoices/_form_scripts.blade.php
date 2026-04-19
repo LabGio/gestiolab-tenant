@@ -9,6 +9,7 @@
         initialItemIndex: {{ isset($invoice) ? $invoice->items->count() : 0 }},
         productCatalog: @json($productCatalog ?? []),
         vatRates: @json($formVatRates),
+        vatCodes: @json(($codiciIva ?? collect())->map(fn ($codiceIva) => ['id' => $codiceIva->id, 'code' => $codiceIva->code, 'description' => $codiceIva->description, 'rate' => (float) $codiceIva->rate, 'nature' => $codiceIva->nature, 'special_rule' => $codiceIva->special_rule])->values()),
         natures: @json(($natures ?? collect())->map(fn ($nature) => ['id' => $nature->id, 'nome' => $nature->nome, 'rif_legge' => $nature->rif_legge])->values()),
         defaultDate: "{{ old('invoice_date', isset($invoice) ? $invoice->invoice_date : now()->toDateString()) }}",
         customerShippingAddressesUrl: "{{ route('invoices.customer_shipping_addresses') }}",

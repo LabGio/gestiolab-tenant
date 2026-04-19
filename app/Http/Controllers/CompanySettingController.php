@@ -44,7 +44,9 @@ class CompanySettingController extends Controller
             ]);
         }
 
-        return view('company.edit', compact('company'));
+        $taxRegimeOptions = CompanySetting::taxRegimeOptions();
+
+        return view('company.edit', compact('company', 'taxRegimeOptions'));
     }
 
     /**
@@ -73,7 +75,7 @@ class CompanySettingController extends Controller
             'share_capital' => 'nullable|numeric|min:0',
             'share_capital_status' => 'nullable|in:fully_paid,partially_paid',
             'in_liquidation' => 'boolean',
-            'tax_regime' => 'nullable|string|max:255',
+            'tax_regime' => 'nullable|string|in:' . implode(',', array_keys(CompanySetting::taxRegimeOptions())),
             'bank_name' => 'nullable|string|max:255',
             'iban' => 'nullable|string|max:34',
             'swift_bic' => 'nullable|string|max:11',

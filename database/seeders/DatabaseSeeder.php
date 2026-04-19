@@ -47,6 +47,7 @@ class DatabaseSeeder extends Seeder
             DdtSeeder::class,
             InvoiceSeeder::class,
             CompanySettingSeeder::class,
+            DbV1AccountingSeeder::class,
             ItalianCitiesSeeder::class,
         ]);
     }
@@ -59,6 +60,11 @@ class DatabaseSeeder extends Seeder
 
         $tables = [
             // Children first
+            'movimenti_contabili',
+            'pagamento_scadenza',
+            'pagamenti',
+            'scadenze',
+            'prima_note',
             'invoice_items',
             'ddt_items',
             'order_items',
@@ -67,6 +73,9 @@ class DatabaseSeeder extends Seeder
             'supplier_unmatched_products',
             'received_invoice_lines',
             'received_invoices',
+            'codici_iva',
+            'conti',
+            'piani_dei_conti',
             'invoices',
             'ddts',
             'orders',

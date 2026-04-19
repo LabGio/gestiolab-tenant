@@ -20,7 +20,7 @@ class PianoDeiContiController extends Controller
         $company = CompanySetting::active();
         $piano = PianoDeiConti::defaultFor($company);
 
-        $conti = $piano->conti()->with('parent')->orderBy('code')->get();
+        $conti = $piano->conti()->with(['parent', 'defaultCodiceIva'])->orderBy('code')->get();
 
         return view('accounting.piano-dei-conti.index', compact('company', 'piano', 'conti'));
     }

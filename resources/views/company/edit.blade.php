@@ -84,9 +84,11 @@
                             <select class="form-select @error('tax_regime') is-invalid @enderror"
                                     id="tax_regime" name="tax_regime">
                                 <option value="">Seleziona...</option>
-                                <option value="RF01" {{ old('tax_regime', $company->tax_regime) == 'RF01' ? 'selected' : '' }}>RF01 - Ordinario</option>
-                                <option value="RF02" {{ old('tax_regime', $company->tax_regime) == 'RF02' ? 'selected' : '' }}>RF02 - Contribuenti minimi</option>
-                                <option value="RF19" {{ old('tax_regime', $company->tax_regime) == 'RF19' ? 'selected' : '' }}>RF19 - Forfettario</option>
+                                @foreach($taxRegimeOptions as $code => $option)
+                                    <option value="{{ $code }}" {{ old('tax_regime', $company->tax_regime) == $code ? 'selected' : '' }}>
+                                        {{ $code }} - {{ $option['label'] }} ({{ $option['accounting_view'] }})
+                                    </option>
+                                @endforeach
                             </select>
                             @error('tax_regime')
                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -116,7 +118,7 @@
                                     <option value="semplificata" {{ old('regime_contabile', $company->regime_contabile) == 'semplificata' ? 'selected' : '' }}>Semplificata (cassa)</option>
                                     <option value="ordinaria" {{ old('regime_contabile', $company->regime_contabile) == 'ordinaria' ? 'selected' : '' }}>Ordinaria (competenza + partita doppia)</option>
                                 </select>
-                                <small class="text-muted">La prima nota è comune. La partita doppia viene generata automaticamente solo in ordinaria.</small>
+                                <small class="text-muted">La prima nota e la partita doppia vengono sempre generate. Se imposti semplificata, le scritture restano interne e vengono nascoste nell'interfaccia.</small>
                                 @error('regime_contabile')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror

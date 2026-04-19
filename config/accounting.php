@@ -10,10 +10,12 @@ return [
     |
     | Il regime è configurabile a livello azienda (company_settings.regime_contabile).
     | Questo valore serve come default/fallback e per ambienti mono-azienda.
+    | La generazione contabile interna resta sempre completa; questo flag governa
+    | soprattutto la presentazione dei dati per la modalita semplificata.
     |
     | Valori supportati:
-    | - semplificata (principio di cassa: NO partita doppia automatica)
-    | - ordinaria   (principio di competenza: partita doppia automatica)
+    | - semplificata (nasconde la partita doppia nell'interfaccia)
+    | - ordinaria   (mostra integralmente la partita doppia)
     */
     'default_regime' => env('ACCOUNTING_DEFAULT_REGIME', CompanySetting::REGIME_SEMPLIFICATA),
 
@@ -57,10 +59,25 @@ return [
             'name' => 'IVA a credito',
             'type' => 'asset',
         ],
+        'split_payment_vat' => [
+            'code' => '1410',
+            'name' => 'IVA split payment da stornare',
+            'type' => 'asset',
+        ],
+        'vat_debit' => [
+            'code' => '2200',
+            'name' => 'IVA a debito',
+            'type' => 'liability',
+        ],
         'customer_receivable' => [
             'code' => '1300',
             'name' => 'Crediti v/clienti',
             'type' => 'asset',
+        ],
+        'sales_revenue' => [
+            'code' => '7000',
+            'name' => 'Ricavi da vendite',
+            'type' => 'revenue',
         ],
         'purchases_expense' => [
             'code' => '6000',

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
+use App\Models\CompanySetting;
 use App\Models\PrimaNota;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -58,8 +59,10 @@ class PrimaNotaController extends Controller
 
     public function show(PrimaNota $primaNota): View
     {
-        $primaNota->loadMissing(['receivedInvoice', 'invoice.customer', 'movimenti.conto']);
+        $primaNota->loadMissing(['companySetting', 'receivedInvoice', 'invoice.customer', 'movimenti.conto']);
+        $company = $primaNota->companySetting ?: CompanySetting::active();
+        $showDoubleEntry = !($company?->usesSimplifiedAccountingView() ?? false);
 
-        return view('accounting.prima-nota.show', compact('primaNota'));
+        return view('accounting.prima-nota.show', compact('primaNota', 'showDoubleEntry'));
     }
 }

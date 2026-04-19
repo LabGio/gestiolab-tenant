@@ -5,6 +5,7 @@
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
     const invoiceNumbering = DATA.invoiceNumbering || {};
     const NATURE_OPTIONS = Array.isArray(DATA.natures) ? DATA.natures : [];
+    const VAT_CODE_OPTIONS = Array.isArray(DATA.vatCodes) ? DATA.vatCodes : [];
     const VAT_RATE_OPTIONS = Array.isArray(DATA.vatRates) && DATA.vatRates.length
         ? DATA.vatRates.map((rate) => {
             const numeric = parseFloat(rate);
@@ -38,6 +39,24 @@
             const optionTitle = rifLegge.replace(/"/g, '&quot;');
             const label = nome.replace(/"/g, '&quot;');
             options.push(`<option value="${id}" title="${optionTitle}" data-rif-legge="${optionTitle}"${id === selected ? ' selected' : ''}>${label}</option>`);
+        });
+
+        return options.join('');
+    }
+
+    function renderVatCodeOptions(selectedValue) {
+        const selected = selectedValue != null ? String(selectedValue) : '';
+        const options = ['<option value="">—</option>'];
+
+        VAT_CODE_OPTIONS.forEach((vatCode) => {
+            if (!vatCode || vatCode.id == null) return;
+            const id = String(vatCode.id);
+            const code = vatCode.code != null ? String(vatCode.code) : '';
+            const description = vatCode.description != null ? String(vatCode.description) : '';
+            const rate = vatCode.rate != null ? String(vatCode.rate) : '';
+            const nature = vatCode.nature != null ? String(vatCode.nature) : '';
+            const label = `${code} - ${description}`.replace(/"/g, '&quot;');
+            options.push(`<option value="${id}" data-rate="${rate}" data-nature="${nature}"${id === selected ? ' selected' : ''}>${label}</option>`);
         });
 
         return options.join('');
@@ -501,7 +520,7 @@
         return row;
     }
 
-    function createBottomRow(index, barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '', nature_id = '') {
+    function createBottomRow(index, barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '', nature_id = '', codice_iva_id = '') {
         const row = document.createElement('tr');
         row.className = 'invoice-item-row-bottom table-light border-top-0';
         row.setAttribute('data-item-index', String(index));
@@ -527,6 +546,12 @@
                             ${renderVatRateOptions(vat_rate)}
                         </select>
                     </div>
+                    <div class="col-md-2">
+                        <label class="form-label mb-1">Codice IVA</label>
+                        <select class="form-select" name="items[${index}][codice_iva_id]" data-vat-code-select>
+                            ${renderVatCodeOptions(codice_iva_id)}
+                        </select>
+                    </div>
                     <div class="col-md-2" data-nature-wrapper>
                         <label class="form-label mb-1">Natura IVA</label>
                         <select class="form-select" name="items[${index}][nature_id]">
@@ -537,7 +562,7 @@
                         <label class="form-label mb-1">Subtotale</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal]" value="${subtotal}" required readonly>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-md-1">
                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                         <input type="number" step="0.01" class="form-control" name="items[${index}][subtotal_with_vat]" value="" readonly>
                     </div>
@@ -548,13 +573,13 @@
         return row;
     }
 
-    function addItemRow(productId = '', quantity = 1, price = 0, vat_rate = '22.00', subtotal = 0, sku = '', barcode = '', description = '', nature_id = '') {
+    function addItemRow(productId = '', quantity = 1, price = 0, vat_rate = '22.00', subtotal = 0, sku = '', barcode = '', description = '', nature_id = '', codice_iva_id = '') {
         const tbody = document.getElementById('itemsBody');
         if (!tbody) return;
 
         itemIndex = computeNextIndexFromDom();
         const topRow = createTopRow(itemIndex, productId, sku, description);
-        const bottomRow = createBottomRow(itemIndex, barcode, quantity, price, vat_rate, subtotal, nature_id);
+        const bottomRow = createBottomRow(itemIndex, barcode, quantity, price, vat_rate, subtotal, nature_id, codice_iva_id);
 
         // Inserisci in alto (come Quote/Ordini)
         if (tbody.firstChild) {
@@ -726,6 +751,38 @@
             natureInput.classList.remove('is-invalid');
             updateNatureSelectTitle(natureInput);
         }
+    }
+
+    function applyVatCodeSelection(row, selectEl) {
+        if (!row || !selectEl) return;
+        const option = selectEl.options && selectEl.selectedIndex >= 0 ? selectEl.options[selectEl.selectedIndex] : null;
+        if (!option || !option.value) return;
+
+        const rate = option.getAttribute('data-rate') || '';
+        const nature = option.getAttribute('data-nature') || '';
+        const vatInput = row.querySelector('select[name*="[vat_rate]"]');
+        const natureInput = row.querySelector('select[name*="[nature_id]"]');
+
+        if (vatInput && rate !== '') {
+            vatInput.value = normalizeVatRateValue(rate);
+        }
+
+        if (natureInput) {
+            if (isZeroVatRate(rate)) {
+                const natureMatch = Array.from(natureInput.options || []).find((optionEl) => {
+                    const text = (optionEl.textContent || '').trim();
+                    return text === nature;
+                });
+                natureInput.value = natureMatch ? natureMatch.value : '';
+            } else {
+                natureInput.value = '';
+            }
+            updateNatureSelectTitle(natureInput);
+        }
+
+        updateNatureFieldVisibility(row);
+        updateRowSubtotals(row);
+        updateInvoiceTotal();
     }
 
     function validateNatureRequirements() {
@@ -912,6 +969,15 @@
         validateNatureRequirements();
     });
 
+    document.addEventListener('change', function(e) {
+        if (!e.target.matches('select[data-vat-code-select]')) return;
+        let row = e.target.closest('tr');
+        if (row && row.classList.contains('invoice-item-row-top')) {
+            row = getBottomRowForTopRow(row);
+        }
+        applyVatCodeSelection(row, e.target);
+    });
+
     function handleProductSelectChange(e) {
         if (!e.target.matches('select[name*="[product_id]"]')) return;
         if (suppressProductSelectChange) return;
@@ -976,6 +1042,11 @@
                 natureInput.value = '';
             }
             updateNatureSelectTitle(natureInput);
+        }
+
+        const vatCodeInput = (bottomRow || row).querySelector('select[name*="[codice_iva_id]"]');
+        if (vatCodeInput) {
+            vatCodeInput.value = '';
         }
 
         const qtyInput = (bottomRow || row).querySelector('input[name*="[quantity]"]');

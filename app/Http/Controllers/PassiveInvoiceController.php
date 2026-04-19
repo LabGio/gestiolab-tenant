@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\PollFatturapaNotifications;
 use App\Jobs\DownloadPoolNotificationFiles;
+use App\Models\CodiceIva;
 use App\Models\ReceivedInvoice;
 use App\Models\FatturapaNotification;
 use App\Models\Supplier;
@@ -255,6 +256,7 @@ class PassiveInvoiceController extends Controller
             'pagamenti',
             'lines.product',
             'lines.conto',
+            'lines.codiceIva',
         ]);
         $attachments = $this->service->extractAttachments($invoice);
 
@@ -268,6 +270,7 @@ class PassiveInvoiceController extends Controller
             ->get(['id', 'name', 'sku']);
 
         $conti = collect();
+        $codiciIva = collect();
         if (config('features.accounting')) {
             $company = CompanySetting::active();
             $piano = PianoDeiConti::defaultFor($company);
@@ -275,9 +278,14 @@ class PassiveInvoiceController extends Controller
                 ->where('is_postable', true)
                 ->orderBy('code')
                 ->get(['id', 'code', 'name']);
+            $codiciIva = CodiceIva::query()
+                ->where('is_active', true)
+                ->whereIn('scope', [CodiceIva::SCOPE_PURCHASE, CodiceIva::SCOPE_BOTH])
+                ->orderBy('code')
+                ->get(['id', 'code', 'description', 'rate', 'nature', 'special_rule']);
         }
 
-        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'products', 'conti'));
+        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'products', 'conti', 'codiciIva'));
     }
 
     /**
@@ -663,6 +671,7 @@ class PassiveInvoiceController extends Controller
         $validator = Validator::make($request->all(), [
             'lines' => ['required', 'array'],
             'lines.*.conto_id' => ['nullable', 'integer', 'exists:conti,id'],
+            'lines.*.codice_iva_id' => ['nullable', 'integer', 'exists:codici_iva,id'],
             'lines.*.product_id' => [
                 'nullable',
                 function (string $attribute, mixed $value, \Closure $fail) {
@@ -834,6 +843,7 @@ class PassiveInvoiceController extends Controller
             }
 
             $line->conto_id = $row['conto_id'] ?? null;
+            $line->codice_iva_id = $row['codice_iva_id'] ?? null;
             $line->product_id = ($row['product_id'] ?? null) !== null && $row['product_id'] !== '' ? (int) $row['product_id'] : null;
             $line->inventory_enabled = array_key_exists('inventory_enabled', $row) ? (bool) $row['inventory_enabled'] : false;
             if (array_key_exists('inventory_qty', $row)) {
@@ -892,10 +902,8 @@ class PassiveInvoiceController extends Controller
                 $svc = new AccountingService();
                 $company = CompanySetting::active();
                 $primaNota = $svc->registerPrimaNotaFromReceivedInvoice($invoice, $company);
-                if ($svc->resolveRegime($company) === CompanySetting::REGIME_ORDINARIA) {
-                    $svc->generateDoubleEntryForReceivedInvoice($primaNota, $invoice, $company);
-                    $svc->assertBalanced($primaNota);
-                }
+                $svc->generateDoubleEntryForReceivedInvoice($primaNota, $invoice, $company);
+                $svc->assertBalanced($primaNota);
             } catch (\Throwable $e) {
                 Log::warning('Rigenerazione contabilità da righe fallita', [
                     'invoice_id' => $invoice->id,

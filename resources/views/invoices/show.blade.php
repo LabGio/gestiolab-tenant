@@ -37,6 +37,7 @@
             </p>
             <p class="card-text"><strong>Tipo documento:</strong> {{ $invoice->isAdvance() ? 'TD02 - Acconto' : 'TD01 - Fattura' }}</p>
             <p class="card-text"><strong>Stato:</strong> {{ $status_it[$invoice->status] ?? $invoice->status }}</p>
+            <p class="card-text"><strong>Stato SDI:</strong> {{ $invoice->sdi_state }}</p>
 
             @if($invoice->isAdvance())
                 <p class="card-text"><strong>Importo acconto:</strong> € {{ number_format($invoice->advance_amount ?? $invoice->total, 2, ',', '.') }}</p>
@@ -83,6 +84,55 @@
 
     <div class="card mt-4">
         <div class="card-body">
+            @if(config('features.accounting'))
+                @php
+                    $pnEmissione = $invoice->primaNote?->firstWhere('tipo', 'emissione_fattura_attiva');
+                    $scadenzaAttiva = $invoice->scadenze?->sortByDesc('id')->first();
+                    $residuoAttivo = $scadenzaAttiva ? (float)($scadenzaAttiva->residuo ?? 0) : null;
+                @endphp
+
+                <div class="card shadow-sm mb-3">
+                    <div class="card-header bg-white fw-semibold">Contabilita</div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <div class="text-muted small">Prima nota (emissione)</div>
+                            @if($pnEmissione)
+                                <a class="text-decoration-none fw-semibold" href="{{ route('accounting.prima-nota.show', $pnEmissione) }}">
+                                    #{{ $pnEmissione->id }} · {{ $pnEmissione->data_registrazione?->format('d/m/Y') ?? 'N/D' }}
+                                </a>
+                            @else
+                                <div class="text-muted">Non ancora registrata</div>
+                            @endif
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="text-muted small">Scadenza</div>
+                            @if($scadenzaAttiva)
+                                <div class="fw-semibold">
+                                    {{ $scadenzaAttiva->data_scadenza?->format('d/m/Y') ?? 'N/D' }} ·
+                                    Residuo: € {{ number_format((float)($residuoAttivo ?? 0), 2, ',', '.') }}
+                                </div>
+                                <div class="text-muted small">Stato: {{ strtoupper($scadenzaAttiva->stato ?? 'N/D') }}</div>
+                            @else
+                                <div class="text-muted">Nessuna scadenza</div>
+                            @endif
+                        </div>
+
+                        <div class="d-flex" style="gap: .5rem; flex-wrap: wrap;">
+                            <a href="{{ route('accounting.prima-nota.index', ['search' => $invoice->invoice_number ?: $invoice->customer?->company_name]) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-journal-text"></i> Prima nota
+                            </a>
+                            <a href="{{ route('accounting.scadenze.index', ['search' => $invoice->invoice_number ?: $invoice->customer?->company_name]) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-calendar-check"></i> Scadenze
+                            </a>
+                            <a href="{{ route('accounting.pagamenti.index', ['search' => $invoice->invoice_number ?: $invoice->customer?->company_name]) }}" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-cash-coin"></i> Incassi
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             <h5 class="card-title">Scadenze</h5>
             @if($invoice->scadenze->isEmpty())
                 <p class="text-muted mb-0">Nessuna scadenza generata per questa fattura.</p>
@@ -336,6 +386,7 @@
             'accepted' => 'Accettata',
             'rejected' => 'Rifiutata',
             'notified' => 'Notificata',
+            'discarded' => 'Scartata',
             'error' => 'Errore',
         ];
     @endphp

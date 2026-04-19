@@ -18,6 +18,7 @@ class MovimentoContabile extends Model
     protected $fillable = [
         'prima_nota_id',
         'conto_id',
+        'codice_iva_id',
         'sezione',
         'importo',
         'aliquota_iva',
@@ -43,5 +44,10 @@ class MovimentoContabile extends Model
     public function conto(): BelongsTo
     {
         return $this->belongsTo(Conto::class, 'conto_id');
+    }
+
+    public function codiceIva(): BelongsTo
+    {
+        return $this->belongsTo(CodiceIva::class, 'codice_iva_id');
     }
 }

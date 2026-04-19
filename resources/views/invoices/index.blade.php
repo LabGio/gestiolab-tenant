@@ -42,7 +42,9 @@
                 <option value="receipt_available" {{ request('fatturapa') === 'receipt_available' ? 'selected' : '' }}>Ricevuta disponibile</option>
                 <option value="error" {{ request('fatturapa') === 'error' ? 'selected' : '' }}>Errore</option>
                 <option value="accepted" {{ request('fatturapa') === 'accepted' ? 'selected' : '' }}>Accettate</option>
+                <option value="notified" {{ request('fatturapa') === 'notified' ? 'selected' : '' }}>Consegnate</option>
                 <option value="rejected" {{ request('fatturapa') === 'rejected' ? 'selected' : '' }}>Rifiutate</option>
+                <option value="discarded" {{ request('fatturapa') === 'discarded' ? 'selected' : '' }}>Scartate</option>
                 <option value="sent" {{ request('fatturapa') === 'sent' ? 'selected' : '' }}>Inviate (in attesa)</option>
             </select>
 
@@ -128,7 +130,9 @@
 
                                 if ($rowKey !== '' && str_contains($rowKey, '_RC_')) {
                                     $fpaStatus = 'notified';
-                                } elseif ($descrLower !== '' && (str_contains($descrLower, 'scarto') || str_contains($descrLower, 'rifiut'))) {
+                                } elseif ($descrLower !== '' && str_contains($descrLower, 'scarto')) {
+                                    $fpaStatus = 'discarded';
+                                } elseif ($descrLower !== '' && str_contains($descrLower, 'rifiut')) {
                                     $fpaStatus = 'rejected';
                                 }
                             }

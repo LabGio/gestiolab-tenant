@@ -7,11 +7,13 @@ use App\Http\Requests\InvoiceRequest;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Address;
+use App\Models\CodiceIva;
 use App\Models\DdtItem;
 use App\Models\Nature;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Services\CompanyService;
+use App\Services\Accounting\AccountingService;
 use App\Services\CreateDdtFromInvoice;
 use App\Services\CreateInvoiceFromDdts;
 use App\Services\FatturaXmlGenerator;
@@ -63,7 +65,7 @@ class InvoiceController extends Controller
 					$q->where('fatturapa_status', 'error')
 					  ->orWhereNotNull('fatturapa_error_message');
 				});
-			} elseif (in_array($fatturapaFilter, ['sent', 'accepted', 'rejected', 'notified', 'draft'], true)) {
+			} elseif (in_array($fatturapaFilter, ['sent', 'accepted', 'rejected', 'discarded', 'notified', 'draft'], true)) {
 				$query->where('fatturapa_status', $fatturapaFilter);
 			}
 		}
@@ -119,6 +121,11 @@ class InvoiceController extends Controller
 		$paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
 		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
+		$codiciIva = CodiceIva::query()
+			->where('is_active', true)
+			->whereIn('scope', [CodiceIva::SCOPE_SALE, CodiceIva::SCOPE_BOTH])
+			->orderBy('code')
+			->get(['id', 'code', 'description', 'rate', 'nature', 'special_rule']);
 		$availableAdvanceInvoices = Invoice::query()
 			->where('is_advance', true)
 			->whereNull('final_invoice_id')
@@ -165,7 +172,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create', compact('customers', 'paymentMethods', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.create', compact('customers', 'paymentMethods', 'products', 'natures', 'codiciIva', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function create2()
@@ -174,6 +181,11 @@ class InvoiceController extends Controller
 		$paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
 		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
+		$codiciIva = CodiceIva::query()
+			->where('is_active', true)
+			->whereIn('scope', [CodiceIva::SCOPE_SALE, CodiceIva::SCOPE_BOTH])
+			->orderBy('code')
+			->get(['id', 'code', 'description', 'rate', 'nature', 'special_rule']);
 
 		$productCatalog = $products->map(function ($p) {
 			return [
@@ -214,7 +226,7 @@ class InvoiceController extends Controller
 			$invoiceSeqs[$y][] = $s;
 		}
 
-		return view('invoices.create2', compact('customers', 'paymentMethods', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
+		return view('invoices.create2', compact('customers', 'paymentMethods', 'natures', 'codiciIva', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
 	}
 
 	public function customerShippingAddresses(Request $request)
@@ -341,6 +353,7 @@ class InvoiceController extends Controller
 					$itemData['nameproduct'] = function_exists('mb_substr')
 						? mb_substr($resolvedName, 0, 100)
 						: substr($resolvedName, 0, 100);
+					$itemData = $this->applyVatCodeToItemData($itemData, $product);
 					$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
 					$itemData['nature_id'] = $this->resolveNatureIdForItem($itemData, $product);
 					$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
@@ -388,6 +401,10 @@ class InvoiceController extends Controller
 			}
 
 			(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
+
+			if (config('features.accounting')) {
+				(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
+			}
 		});
 
 		if (!$invoice instanceof Invoice) {
@@ -410,7 +427,7 @@ class InvoiceController extends Controller
 
 	public function show(string $id)
 	{
-		$invoice = Invoice::with('customer.paymentMethod', 'shippingAddress', 'paymentMethod', 'items.product', 'items.serials', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments.primaNota', 'payments.scadenze', 'scadenze')->findOrFail($id);
+		$invoice = Invoice::with('customer.paymentMethod', 'shippingAddress', 'paymentMethod', 'items.product', 'items.serials', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments.primaNota', 'payments.scadenze', 'scadenze', 'primaNote.movimenti.conto')->findOrFail($id);
 
 		$fatturapaNotifications = $invoice->fatturapaNotifications()
 			->latest('received_at')
@@ -529,6 +546,11 @@ class InvoiceController extends Controller
 		$paymentMethods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 		$products = Product::with(['serials:id,product_id,serial_number'])->get();
 		$natures = Nature::orderBy('nome')->get(['id', 'nome', 'rif_legge']);
+		$codiciIva = CodiceIva::query()
+			->where('is_active', true)
+			->whereIn('scope', [CodiceIva::SCOPE_SALE, CodiceIva::SCOPE_BOTH])
+			->orderBy('code')
+			->get(['id', 'code', 'description', 'rate', 'nature', 'special_rule']);
 		$availableAdvanceInvoices = Invoice::query()
 			->where(function ($query) use ($invoice) {
 				$query->where(function ($q) {
@@ -582,7 +604,7 @@ class InvoiceController extends Controller
 			}
 		}
 
-		return view('invoices.edit', compact('invoice', 'customers', 'paymentMethods', 'products', 'natures', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.edit', compact('invoice', 'customers', 'paymentMethods', 'products', 'natures', 'codiciIva', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
 	}
 
 	public function update(InvoiceRequest $request, string $id)
@@ -660,6 +682,7 @@ class InvoiceController extends Controller
 				$itemData['nameproduct'] = function_exists('mb_substr')
 					? mb_substr($resolvedName, 0, 100)
 					: substr($resolvedName, 0, 100);
+				$itemData = $this->applyVatCodeToItemData($itemData, $product);
 				$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
 				$itemData['nature_id'] = $this->resolveNatureIdForItem($itemData, $product);
 				$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
@@ -677,6 +700,10 @@ class InvoiceController extends Controller
 		}
 
 		(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
+
+		if (config('features.accounting')) {
+			(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
+		}
 
 		$redirect = redirect()->route('invoices.index')
 			->with('success', 'Fattura aggiornata con successo.');
@@ -902,6 +929,13 @@ class InvoiceController extends Controller
 
 	private function resolveNatureIdForItem(array $itemData, Product $product): ?int
 	{
+		if (!empty($itemData['codice_iva_id'])) {
+			$vatCode = CodiceIva::query()->find((int) $itemData['codice_iva_id']);
+			if ($vatCode) {
+				return $this->resolveNatureIdForVatCode($vatCode);
+			}
+		}
+
 		$vatRate = $itemData['vat_rate'] ?? $product->vat_rate ?? null;
 		$vatValue = is_numeric($vatRate) ? (float) $vatRate : 0.0;
 
@@ -912,6 +946,64 @@ class InvoiceController extends Controller
 		$natureId = $itemData['nature_id'] ?? $product->nature_id ?? null;
 
 		return $natureId ? (int) $natureId : null;
+	}
+
+	private function applyVatCodeToItemData(array $itemData, Product $product): array
+	{
+		$vatCode = null;
+
+		if (!empty($itemData['codice_iva_id'])) {
+			$vatCode = CodiceIva::query()->find((int) $itemData['codice_iva_id']);
+		}
+
+		if (!$vatCode) {
+			$natureName = '';
+			if (!empty($itemData['nature_id'])) {
+				$natureName = (string) (Nature::query()->whereKey((int) $itemData['nature_id'])->value('nome') ?? '');
+			} elseif (!empty($product->nature_id)) {
+				$natureName = (string) (Nature::query()->whereKey((int) $product->nature_id)->value('nome') ?? '');
+			}
+
+			$vatCode = $this->resolveCodiceIva(CodiceIva::SCOPE_SALE, (float) ($itemData['vat_rate'] ?? $product->vat_rate ?? 0), $natureName);
+			if ($vatCode) {
+				$itemData['codice_iva_id'] = $vatCode->id;
+			}
+		}
+
+		if ($vatCode) {
+			$itemData['vat_rate'] = (float) $vatCode->rate;
+			$itemData['nature_id'] = $this->resolveNatureIdForVatCode($vatCode);
+			$itemData['conto_id'] = $itemData['conto_id'] ?? $vatCode->conto_vendite_id;
+		}
+
+		return $itemData;
+	}
+
+	private function resolveNatureIdForVatCode(CodiceIva $vatCode): ?int
+	{
+		$nature = trim((string) ($vatCode->nature ?? ''));
+		if ($nature === '') {
+			return null;
+		}
+
+		return Nature::query()->where('nome', $nature)->value('id');
+	}
+
+	private function resolveCodiceIva(string $scope, float $rate, string $nature = ''): ?CodiceIva
+	{
+		$query = CodiceIva::query()
+			->where('is_active', true)
+			->whereIn('scope', [$scope, CodiceIva::SCOPE_BOTH])
+			->where('rate', round($rate, 2));
+
+		if ($nature !== '') {
+			$exact = (clone $query)->where('nature', $nature)->first();
+			if ($exact) {
+				return $exact;
+			}
+		}
+
+		return $query->whereNull('nature')->first();
 	}
 
 	/**

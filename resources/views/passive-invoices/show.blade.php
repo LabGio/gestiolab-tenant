@@ -201,6 +201,7 @@
                                     <th style="width: 170px;">Magazzino</th>
                                     @if(config('features.accounting'))
                                         <th style="width: 260px;">Conto (costo)</th>
+                                        <th style="width: 260px;">Codice IVA</th>
                                         <th style="width: 130px;">Mode</th>
                                     @endif
                                 </tr>
@@ -261,6 +262,17 @@
                                                     @endforeach
                                                 </select>
                                                 <div class="form-text">Se ordinaria, ripartisce i costi per conto.</div>
+                                            </td>
+                                            <td>
+                                                <select name="lines[{{ $line->id }}][codice_iva_id]" class="form-select form-select-sm">
+                                                    <option value="">—</option>
+                                                    @foreach(($codiciIva ?? collect()) as $codiceIva)
+                                                        <option value="{{ $codiceIva->id }}" {{ (int)$line->codice_iva_id === (int)$codiceIva->id ? 'selected' : '' }}>
+                                                            {{ $codiceIva->code }} — {{ $codiceIva->description }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                                <div class="form-text">Supporta split payment, reverse charge e indetraibilità.</div>
                                             </td>
                                             <td>
                                                 <select name="lines[{{ $line->id }}][accounting_mode]" class="form-select form-select-sm mb-1"

@@ -27,6 +27,7 @@ class ReceivedInvoiceLine extends Model
         'product_code',
         'product_id',
         'conto_id',
+        'codice_iva_id',
         'accounting_mode',
         'inventory_enabled',
         'inventory_mode',
@@ -57,5 +58,10 @@ class ReceivedInvoiceLine extends Model
     public function conto(): BelongsTo
     {
         return $this->belongsTo(Conto::class);
+    }
+
+    public function codiceIva(): BelongsTo
+    {
+        return $this->belongsTo(CodiceIva::class, 'codice_iva_id');
     }
 }

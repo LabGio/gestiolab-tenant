@@ -14,6 +14,8 @@ class InvoiceItem extends Model
     protected $fillable = [
         'invoice_id',
         'product_id',
+        'conto_id',
+        'codice_iva_id',
         'nameproduct',
         'description',
         'sku',
@@ -29,6 +31,8 @@ class InvoiceItem extends Model
         'quantity' => 'decimal:3',
         'price' => 'decimal:2',
         'vat_rate' => 'decimal:2',
+        'conto_id' => 'integer',
+        'codice_iva_id' => 'integer',
         'nature_id' => 'integer',
         'subtotal' => 'decimal:2',
     ];
@@ -41,6 +45,16 @@ class InvoiceItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function conto(): BelongsTo
+    {
+        return $this->belongsTo(Conto::class);
+    }
+
+    public function codiceIva(): BelongsTo
+    {
+        return $this->belongsTo(CodiceIva::class, 'codice_iva_id');
     }
 
     public function nature(): BelongsTo

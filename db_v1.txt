@@ -1,0 +1,185 @@
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- =========================
+-- DROP TABELLE (RESET)
+-- =========================
+DROP TABLE IF EXISTS movimenti_righe;
+DROP TABLE IF EXISTS movimenti_contabili;
+DROP TABLE IF EXISTS codici_iva;
+DROP TABLE IF EXISTS piano_dei_conti;
+
+-- =========================
+-- PIANO DEI CONTI
+-- =========================
+CREATE TABLE piano_dei_conti (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    codice VARCHAR(20) UNIQUE NOT NULL,
+    descrizione VARCHAR(255) NOT NULL,
+    
+    macroclasse CHAR(1) COMMENT 'A=Attivo, B=Passivo, C=Costi, D=Ricavi',
+    tipo ENUM('Attivita','Passivita','Costi','Ricavi') NOT NULL,
+    
+    livello INT NOT NULL COMMENT '1=Macro, 2=Classe, 3=Sottoclasse, 4=Conto',
+    id_padre INT NULL,
+    
+    mastro VARCHAR(50),
+    
+    codice_iva_default VARCHAR(10) NULL COMMENT 'IVA suggerita',
+    
+    indeducibilita_perc DECIMAL(5,2) DEFAULT 0,
+    irap_perc DECIMAL(5,2) DEFAULT 0,
+    
+    is_attivo TINYINT(1) DEFAULT 1,
+    
+    FOREIGN KEY (id_padre) REFERENCES piano_dei_conti(id)
+) ENGINE=InnoDB;
+
+-- =========================
+-- CODICI IVA
+-- =========================
+CREATE TABLE codici_iva (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    
+    codice VARCHAR(10) UNIQUE NOT NULL,
+    descrizione VARCHAR(255),
+    
+    aliquota DECIMAL(5,2) DEFAULT 0,
+    natura VARCHAR(5) NULL,
+    
+    tipo ENUM('vendita','acquisto','reverse_charge','split_payment'),
+    
+    conto_iva_debito INT NULL,
+    conto_iva_credito INT NULL,
+    
+    detraibilita_perc DECIMAL(5,2) DEFAULT 100,
+    
+    is_attivo TINYINT(1) DEFAULT 1
+) ENGINE=InnoDB;
+
+-- =========================
+-- MOVIMENTI CONTABILI (TESTATA)
+-- =========================
+CREATE TABLE movimenti_contabili (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    
+    data_registrazione DATE NOT NULL,
+    descrizione VARCHAR(255),
+    
+    tipo_documento ENUM(
+        'fattura_vendita',
+        'fattura_acquisto',
+        'incasso',
+        'pagamento'
+    ),
+    
+    totale_dare DECIMAL(15,2),
+    totale_avere DECIMAL(15,2)
+) ENGINE=InnoDB;
+
+-- =========================
+-- RIGHE CONTABILI
+-- =========================
+CREATE TABLE movimenti_righe (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    
+    movimento_id INT,
+    conto_id INT,
+    
+    dare DECIMAL(15,2) DEFAULT 0,
+    avere DECIMAL(15,2) DEFAULT 0,
+    
+    descrizione VARCHAR(255),
+    
+    FOREIGN KEY (movimento_id) REFERENCES movimenti_contabili(id),
+    FOREIGN KEY (conto_id) REFERENCES piano_dei_conti(id)
+) ENGINE=InnoDB;
+
+-- =========================
+-- DATI PIANO DEI CONTI
+-- =========================
+
+INSERT INTO piano_dei_conti (id,codice,descrizione,macroclasse,tipo,livello,id_padre,mastro) VALUES
+-- MACRO
+(1,'A','ATTIVO','A','Attivita',1,NULL,NULL),
+(2,'P','PASSIVO','B','Passivita',1,NULL,NULL),
+(3,'C','COSTI','C','Costi',1,NULL,NULL),
+(4,'R','RICAVI','D','Ricavi',1,NULL,NULL),
+
+-- ATTIVO
+(10,'A.C','Attivo circolante','A','Attivita',2,1,NULL),
+(11,'A.C.1','Crediti','A','Attivita',3,10,NULL),
+(12,'A.C.1.1','Clienti Italia','A','Attivita',4,11,'Crediti'),
+(13,'A.C.1.2','Clienti UE','A','Attivita',4,11,'Crediti'),
+
+(20,'A.C.2','Liquidità','A','Attivita',3,10,NULL),
+(21,'A.C.2.1','Cassa','A','Attivita',4,20,NULL),
+(22,'A.C.2.2','Banca','A','Attivita',4,20,NULL),
+(23,'A.C.2.3','PayPal','A','Attivita',4,20,NULL),
+
+(30,'A.C.3','IVA','A','Attivita',3,10,NULL),
+(31,'A.C.3.1','IVA credito 22%','A','Attivita',4,30,'IVA'),
+(32,'A.C.3.2','IVA credito 10%','A','Attivita',4,30,'IVA'),
+
+-- PASSIVO
+(100,'P.D','Debiti','B','Passivita',2,2,NULL),
+(101,'P.D.1','Fornitori','B','Passivita',3,100,NULL),
+(102,'P.D.2','Debiti tributari','B','Passivita',3,100,NULL),
+(103,'P.D.3','IVA debito 22%','B','Passivita',3,100,'IVA'),
+
+-- COSTI
+(200,'C.M','Acquisti','C','Costi',2,3,NULL),
+(201,'C.M.1','Acquisto merci','C','Costi',3,200,NULL),
+(210,'C.S','Servizi','C','Costi',2,3,NULL),
+(211,'C.S.1','Consulenze','C','Costi',3,210,NULL),
+(212,'C.S.2','Trasporti','C','Costi',3,210,NULL),
+(213,'C.S.3','Telefonia','C','Costi',3,210,NULL,20),
+
+-- RICAVI
+(300,'R.V','Vendite','D','Ricavi',2,4,NULL),
+(301,'R.V.1','Vendite Italia 22%','D','Ricavi',3,300,NULL),
+(302,'R.V.2','Vendite UE','D','Ricavi',3,300,NULL);
+
+-- =========================
+-- CODICI IVA DATI
+-- =========================
+
+INSERT INTO codici_iva 
+(codice,descrizione,aliquota,natura,tipo,conto_iva_debito,conto_iva_credito)
+VALUES
+('IVA22V','Vendita 22%',22,NULL,'vendita',103,NULL),
+('IVA22A','Acquisto 22%',22,NULL,'acquisto',NULL,31),
+('IVA10A','Acquisto 10%',10,NULL,'acquisto',NULL,32),
+('N3.5','Dichiarazione intento',0,'N3.5','vendita',NULL,NULL),
+('RC','Reverse charge',0,'N6','reverse_charge',103,31);
+
+-- =========================
+-- COLLEGAMENTO IVA AI CONTI
+-- =========================
+
+UPDATE piano_dei_conti SET codice_iva_default='IVA22V' WHERE id=301;
+UPDATE piano_dei_conti SET codice_iva_default='IVA22A' WHERE id=201;
+
+-- =========================
+-- ESEMPIO SCRITTURA AUTOMATICA
+-- =========================
+
+-- FATTURA VENDITA 1000 + IVA
+INSERT INTO movimenti_contabili 
+(data_registrazione,descrizione,tipo_documento,totale_dare,totale_avere)
+VALUES ('2026-01-01','Fattura vendita','fattura_vendita',1220,1220);
+
+SET @id_mov = LAST_INSERT_ID();
+
+-- Cliente (DARE)
+INSERT INTO movimenti_righe (movimento_id,conto_id,dare)
+VALUES (@id_mov,12,1220);
+
+-- Ricavi (AVERE)
+INSERT INTO movimenti_righe (movimento_id,conto_id,avere)
+VALUES (@id_mov,301,1000);
+
+-- IVA (AVERE)
+INSERT INTO movimenti_righe (movimento_id,conto_id,avere)
+VALUES (@id_mov,103,220);
+
+SET FOREIGN_KEY_CHECKS = 1;

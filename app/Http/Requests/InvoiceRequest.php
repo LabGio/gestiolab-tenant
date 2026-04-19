@@ -76,6 +76,7 @@ class InvoiceRequest extends FormRequest
             'items.*.price' => $isAdvance ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
             'items.*.vat_rate' => 'nullable|numeric|min:0',
             'items.*.nature_id' => 'nullable|integer|exists:nature,id',
+            'items.*.codice_iva_id' => 'nullable|integer|exists:codici_iva,id',
             'items.*.subtotal' => $isAdvance ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
         ];
     }

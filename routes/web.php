@@ -44,6 +44,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 use App\Http\Controllers\Accounting\AccountingDashboardController;
+use App\Http\Controllers\Accounting\CodiceIvaController;
 use App\Http\Controllers\Accounting\PrimaNotaController;
 use App\Http\Controllers\Accounting\ScadenzaController;
 use App\Http\Controllers\Accounting\PagamentoController;
@@ -319,6 +320,11 @@ Route::middleware('auth')->group(function () {
             Route::get('pagamenti', [PagamentoController::class, 'index'])->name('pagamenti.index');
 
             Route::get('piano-dei-conti', [PianoDeiContiController::class, 'index'])->name('piano-dei-conti.index');
+            Route::get('codici-iva', [CodiceIvaController::class, 'index'])->name('codici-iva.index');
+            Route::get('codici-iva/create', [CodiceIvaController::class, 'create'])->name('codici-iva.create');
+            Route::post('codici-iva', [CodiceIvaController::class, 'store'])->name('codici-iva.store');
+            Route::get('codici-iva/{codiceIva}/edit', [CodiceIvaController::class, 'edit'])->name('codici-iva.edit');
+            Route::put('codici-iva/{codiceIva}', [CodiceIvaController::class, 'update'])->name('codici-iva.update');
             Route::get('conti/create', [ContoController::class, 'create'])->name('conti.create');
             Route::post('conti', [ContoController::class, 'store'])->name('conti.store');
             Route::get('conti/{conto}/edit', [ContoController::class, 'edit'])->name('conti.edit');

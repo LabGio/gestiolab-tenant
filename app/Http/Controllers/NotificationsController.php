@@ -327,7 +327,16 @@ class NotificationsController extends Controller
             return;
         }
 
-        if ($descrLower !== '' && (str_contains($descrLower, 'scarto') || str_contains($descrLower, 'rifiut'))) {
+        if ($descrLower !== '' && str_contains($descrLower, 'scarto')) {
+            $doc = $invoice ?: $creditNote;
+            $doc->update([
+                'fatturapa_status' => 'discarded',
+                'fatturapa_error_message' => $descr !== '' ? $descr : ($doc->fatturapa_error_message ?? 'Documento scartato'),
+            ]);
+            return;
+        }
+
+        if ($descrLower !== '' && str_contains($descrLower, 'rifiut')) {
             $doc = $invoice ?: $creditNote;
             $doc->update([
                 'fatturapa_status' => 'rejected',

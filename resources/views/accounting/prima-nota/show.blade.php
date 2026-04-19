@@ -41,10 +41,17 @@
         <div class="col-12 col-lg-7">
             <div class="card shadow-sm">
                 <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                    <div class="fw-semibold">Scritture contabili (solo ordinaria)</div>
-                    <div class="text-muted small">Dare/Avere devono quadrare</div>
+                    <div class="fw-semibold">Scritture contabili</div>
+                    <div class="text-muted small">
+                        {{ $showDoubleEntry ? 'Dare/Avere devono quadrare' : 'Nascoste in modalita semplificata' }}
+                    </div>
                 </div>
                 <div class="card-body p-0">
+                    @if(!$showDoubleEntry)
+                        <div class="p-4 text-muted">
+                            Le scritture in partita doppia vengono generate internamente, ma non sono esposte quando l'azienda e impostata in regime semplificato.
+                        </div>
+                    @else
                     <div class="table-responsive">
                         <table class="table table-striped mb-0 align-middle">
                             <thead>
@@ -75,7 +82,7 @@
                                         <td class="text-end">€ {{ number_format($imp, 2, ',', '.') }}</td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="3" class="text-center text-muted py-4">Nessuna scrittura (regime semplificato o prima nota senza partita doppia)</td></tr>
+                                    <tr><td colspan="3" class="text-center text-muted py-4">Nessuna scrittura disponibile per questa prima nota</td></tr>
                                 @endforelse
                             </tbody>
                             @if($primaNota->movimenti->count() > 0)
@@ -97,6 +104,7 @@
                             @endif
                         </table>
                     </div>
+                    @endif
                 </div>
             </div>
         </div>

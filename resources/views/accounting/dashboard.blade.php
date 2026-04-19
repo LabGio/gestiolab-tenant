@@ -14,6 +14,9 @@
             <a href="{{ route('accounting.piano-dei-conti.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-diagram-3"></i> Piano dei conti
             </a>
+            <a href="{{ route('accounting.codici-iva.index') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-percent"></i> Codici IVA
+            </a>
         </div>
     </div>
 

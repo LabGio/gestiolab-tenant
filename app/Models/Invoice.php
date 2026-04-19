@@ -246,6 +246,16 @@ class Invoice extends Model
         return $this->fatturapa_status === 'accepted' || !empty($this->fatturapa_accepted_at);
     }
 
+    public function getSdiStateAttribute(): string
+    {
+        return match ((string) $this->fatturapa_status) {
+            'sent' => 'INVIATA',
+            'accepted', 'notified' => 'CONSEGNATA',
+            'rejected', 'discarded', 'error' => 'SCARTATA',
+            default => 'BOZZA',
+        };
+    }
+
     protected static function booted()
     {
         static::creating(function (Invoice $invoice) {
