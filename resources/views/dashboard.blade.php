@@ -131,6 +131,73 @@
         </div>
     </div>
 
+    @if(config('features.agenda') && !empty($agendaSnapshot['summary']))
+        <div class="row g-3 mb-3">
+            <div class="col-12">
+                <div class="card shadow-sm border-0 overflow-hidden">
+                    <div class="card-body p-4" style="background: linear-gradient(135deg, rgba(13,110,253,0.08), rgba(255,193,7,0.10));">
+                        <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 align-items-lg-center mb-3">
+                            <div>
+                                <div class="text-uppercase small fw-semibold text-muted">Focus agenda</div>
+                                <h2 class="h4 mb-1">Impegni urgenti e prossimi</h2>
+                                <div class="text-muted">Panoramica rapida degli impegni aperti prima di entrare nei moduli operativi.</div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="{{ route('agenda-items.index', ['status' => 'open']) }}" class="btn btn-outline-primary">Apri agenda</a>
+                                <a href="{{ route('agenda-items.create') }}" class="btn btn-primary">Nuovo impegno</a>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="bg-white border rounded-3 p-3 h-100">
+                                    <div class="small text-muted">Aperti</div>
+                                    <div class="fs-4 fw-bold">{{ $agendaSnapshot['summary']['open'] }}</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="bg-white border rounded-3 p-3 h-100">
+                                    <div class="small text-muted">Oggi</div>
+                                    <div class="fs-4 fw-bold text-warning-emphasis">{{ $agendaSnapshot['summary']['today'] }}</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="bg-white border rounded-3 p-3 h-100">
+                                    <div class="small text-muted">Scaduti</div>
+                                    <div class="fs-4 fw-bold text-danger-emphasis">{{ $agendaSnapshot['summary']['overdue'] }}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            @forelse($agendaSnapshot['items'] as $agendaItem)
+                                <div class="col-12 col-xl-6">
+                                    <div class="bg-white border rounded-3 p-3 h-100">
+                                        <div class="d-flex justify-content-between align-items-start gap-3">
+                                            <div>
+                                                <div class="small text-muted">{{ $agendaItem->scheduled_at?->format('d/m/Y H:i') }} · {{ $agendaItem->timeContextLabel() }}</div>
+                                                <div class="fw-semibold">{{ $agendaItem->reason }}</div>
+                                                <div>{{ $agendaItem->customer_display_name ?: 'Cliente non specificato' }}</div>
+                                            </div>
+                                            <div class="d-flex flex-column align-items-end gap-1">
+                                                <span class="badge {{ $agendaItem->status_badge_class }}">{{ $agendaItem->status_label }}</span>
+                                                <span class="badge {{ $agendaItem->urgencyBadgeClass() }}">{{ $agendaItem->urgencyLabel() }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            @empty
+                                <div class="col-12">
+                                    <div class="alert alert-light border mb-0">Nessun impegno urgente nei prossimi 7 giorni.</div>
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @if(config('features.accounting'))
         <div class="row g-3 mb-3">
             <div class="col-12">

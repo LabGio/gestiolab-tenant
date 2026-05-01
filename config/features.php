@@ -30,4 +30,7 @@ return [
 
     // Enable/disable the sales agent module (agent registry, assigned sales cases, agent portal, outcome reporting)
     'sales_agents' => (bool) env('FEATURE_SALES_AGENTS', false),
+
+    // Enable/disable the agenda commitments module (admin, agents, workers, reminders)
+    'agenda' => (bool) env('FEATURE_AGENDA', true),
 ];

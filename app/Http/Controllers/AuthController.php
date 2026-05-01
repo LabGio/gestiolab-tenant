@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AgendaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -14,7 +15,7 @@ class AuthController extends Controller
     }
 
     /** Handle login */
-    public function login(Request $request)
+    public function login(Request $request, AgendaService $agendaService)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -23,7 +24,15 @@ class AuthController extends Controller
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
-            return redirect()->intended(route('dashboard'));
+
+            $redirect = redirect()->intended(route('dashboard'));
+            $message = $agendaService->buildLoginAlertForAdmin($request->user());
+
+            if ($message) {
+                $redirect->with('warning', $message);
+            }
+
+            return $redirect;
         }
 
         return back()->withErrors([

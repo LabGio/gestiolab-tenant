@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AgendaItem;
 use App\Models\Customer;
 use App\Models\Ddt;
 use App\Models\FatturapaNotification;
@@ -143,6 +144,36 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
+        $agendaSnapshot = [
+            'summary' => null,
+            'items' => collect(),
+        ];
+
+        if (config('features.agenda')) {
+            $agendaItems = AgendaItem::query()
+                ->with(['customer'])
+                ->where('status', AgendaItem::STATUS_OPEN)
+                ->where('scheduled_at', '<=', now()->addDays(7))
+                ->orderBy('scheduled_at')
+                ->limit(6)
+                ->get();
+
+            $agendaSnapshot = [
+                'summary' => [
+                    'open' => AgendaItem::query()->where('status', AgendaItem::STATUS_OPEN)->count(),
+                    'today' => AgendaItem::query()->where('status', AgendaItem::STATUS_OPEN)->whereDate('scheduled_at', $now->toDateString())->count(),
+                    'overdue' => AgendaItem::query()->where('status', AgendaItem::STATUS_OPEN)->where(function ($query) use ($now) {
+                        $query->where('due_at', '<', $now)
+                            ->orWhere(function ($inner) use ($now) {
+                                $inner->whereNull('due_at')
+                                    ->where('scheduled_at', '<', $now);
+                            });
+                    })->count(),
+                ],
+                'items' => $agendaItems,
+            ];
+        }
+
         return view('dashboard', compact(
             'stats',
             'accounting',
@@ -150,7 +181,8 @@ class DashboardController extends Controller
             'recentInvoices',
             'recentQuotes',
             'pendingNotifications',
-            'recentReceivedInvoices'
+            'recentReceivedInvoices',
+            'agendaSnapshot'
         ));
     }
 }

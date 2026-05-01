@@ -31,9 +31,12 @@ use App\Http\Controllers\FatturapaCreditNoteController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\AgentAuthController;
 use App\Http\Controllers\AgentController;
+use App\Http\Controllers\AgentPortalAgendaController;
 use App\Http\Controllers\AgentPortalSalesCaseController;
+use App\Http\Controllers\AgendaItemController;
 use App\Http\Controllers\SalesCaseController;
 use App\Http\Controllers\WorkerAuthController;
+use App\Http\Controllers\WorkerPortalAgendaController;
 use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
 use App\Http\Controllers\WorkTeamController;
@@ -88,8 +91,16 @@ if (config('features.workorder')) {
 
         Route::middleware('auth:worker')->group(function () {
             Route::get('/', function () {
-                return redirect()->route('wo.work-orders.index');
+                return redirect()->route(config('features.agenda') ? 'wo.agenda.index' : 'wo.work-orders.index');
             })->name('home');
+
+            if (config('features.agenda')) {
+                Route::get('agenda', [WorkerPortalAgendaController::class, 'index'])->name('agenda.index');
+                Route::get('agenda/create', [WorkerPortalAgendaController::class, 'create'])->name('agenda.create');
+                Route::post('agenda', [WorkerPortalAgendaController::class, 'store'])->name('agenda.store');
+                Route::get('agenda/{agendaItem}/edit', [WorkerPortalAgendaController::class, 'edit'])->name('agenda.edit');
+                Route::put('agenda/{agendaItem}', [WorkerPortalAgendaController::class, 'update'])->name('agenda.update');
+            }
 
             Route::get('work-orders', [WorkerPortalWorkOrderController::class, 'index'])->name('work-orders.index');
             Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');
@@ -111,8 +122,16 @@ if (config('features.sales_agents')) {
 
         Route::middleware('auth:agent')->group(function () {
             Route::get('/', function () {
-                return redirect()->route('sa.sales-cases.index');
+                return redirect()->route(config('features.agenda') ? 'sa.agenda.index' : 'sa.sales-cases.index');
             })->name('home');
+
+            if (config('features.agenda')) {
+                Route::get('agenda', [AgentPortalAgendaController::class, 'index'])->name('agenda.index');
+                Route::get('agenda/create', [AgentPortalAgendaController::class, 'create'])->name('agenda.create');
+                Route::post('agenda', [AgentPortalAgendaController::class, 'store'])->name('agenda.store');
+                Route::get('agenda/{agendaItem}/edit', [AgentPortalAgendaController::class, 'edit'])->name('agenda.edit');
+                Route::put('agenda/{agendaItem}', [AgentPortalAgendaController::class, 'update'])->name('agenda.update');
+            }
 
             Route::get('sales-cases', [AgentPortalSalesCaseController::class, 'index'])->name('sales-cases.index');
             Route::get('sales-cases/{salesCase}', [AgentPortalSalesCaseController::class, 'show'])->name('sales-cases.show');
@@ -410,6 +429,12 @@ Route::middleware('auth')->group(function () {
             ->middleware('role:admin');
         Route::get('sales-cases-report', [SalesCaseController::class, 'report'])
             ->name('sales-cases.report')
+            ->middleware('role:admin');
+    }
+
+    if (config('features.agenda')) {
+        Route::resource('agenda-items', AgendaItemController::class)
+            ->except(['show'])
             ->middleware('role:admin');
     }
 

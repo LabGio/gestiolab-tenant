@@ -199,6 +199,14 @@
                         </li>
                     @endif
 
+                    @if(config('features.agenda'))
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('agenda-items.*') ? 'active' : '' }}" href="{{ route('agenda-items.index') }}">
+                                <i class="bi bi-calendar-check"></i> Agenda
+                            </a>
+                        </li>
+                    @endif
+
                     <li class="nav-item dropdown">
                         @php
                             $documentsActive = request()->routeIs('quotes.*')

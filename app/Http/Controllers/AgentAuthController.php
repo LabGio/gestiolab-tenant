@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Agent;
+use App\Services\AgendaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -13,7 +14,7 @@ class AgentAuthController extends Controller
         return view('sa.auth.login');
     }
 
-    public function login(Request $request)
+    public function login(Request $request, AgendaService $agendaService)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -35,7 +36,14 @@ class AgentAuthController extends Controller
                 $agent->forceFill(['last_login_at' => now()])->saveQuietly();
             }
 
-            return redirect()->intended(route('sa.sales-cases.index'));
+            $redirect = redirect()->intended(route(config('features.agenda') ? 'sa.agenda.index' : 'sa.sales-cases.index'));
+            $message = $agent ? $agendaService->buildLoginAlertForAgent($agent) : null;
+
+            if ($message) {
+                $redirect->with('warning', $message);
+            }
+
+            return $redirect;
         }
 
         return back()->withErrors([

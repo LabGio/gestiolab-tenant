@@ -211,6 +211,12 @@
             </a>
             @auth('worker')
                 <div class="d-flex align-items-center gap-2">
+                    @if(config('features.agenda'))
+                        <a href="{{ route('wo.agenda.index') }}" class="btn btn-outline-light btn-sm {{ request()->routeIs('wo.agenda.*') ? 'active' : '' }}">Agenda</a>
+                    @endif
+                    @if(config('features.workorder'))
+                        <a href="{{ route('wo.work-orders.index') }}" class="btn btn-outline-light btn-sm {{ request()->routeIs('wo.work-orders.*') ? 'active' : '' }}">WorkOrder</a>
+                    @endif
                     <div class="text-end text-white-50 small d-none d-sm-block">
                         <div class="text-white fw-semibold">{{ auth('worker')->user()->name }}</div>
                         <div>Operaio attivo</div>

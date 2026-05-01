@@ -20,6 +20,12 @@ if (config('features.assistance')) {
         ->withoutOverlapping();
 }
 
+    if (config('features.agenda')) {
+        Schedule::command('agenda:send-reminder-emails')
+        ->everyFiveMinutes()
+        ->withoutOverlapping();
+    }
+
 // FatturaPA polling (Pool events: active + passive)
 if ((config('features.fatturapa_send') || config('fatturapa.passive.enabled')) && config('fatturapa.polling.enabled')) {
     $intervalSeconds = (int) config('fatturapa.polling.interval', 300);

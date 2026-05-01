@@ -76,6 +76,12 @@
             </a>
             @auth('agent')
                 <div class="d-flex align-items-center gap-2">
+                    @if(config('features.agenda'))
+                        <a href="{{ route('sa.agenda.index') }}" class="btn btn-outline-light btn-sm {{ request()->routeIs('sa.agenda.*') ? 'active' : '' }}">Agenda</a>
+                    @endif
+                    @if(config('features.sales_agents'))
+                        <a href="{{ route('sa.sales-cases.index') }}" class="btn btn-outline-light btn-sm {{ request()->routeIs('sa.sales-cases.*') ? 'active' : '' }}">Pratiche</a>
+                    @endif
                     <div class="text-end text-white-50 small d-none d-sm-block">
                         <div class="text-white fw-semibold">{{ auth('agent')->user()->name }}</div>
                         <div>Agente attivo</div>

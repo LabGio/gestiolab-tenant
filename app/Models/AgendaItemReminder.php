@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class AgendaItemReminder extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'agenda_item_id',
+        'offset_minutes',
+        'sent_email_at',
+        'last_email_error',
+    ];
+
+    protected $casts = [
+        'sent_email_at' => 'datetime',
+    ];
+
+    public function agendaItem(): BelongsTo
+    {
+        return $this->belongsTo(AgendaItem::class);
+    }
+
+    public function dueAt(): ?CarbonInterface
+    {
+        if (!$this->agendaItem?->scheduled_at) {
+            return null;
+        }
+
+        return $this->agendaItem->scheduled_at->copy()->subMinutes((int) $this->offset_minutes);
+    }
+}
