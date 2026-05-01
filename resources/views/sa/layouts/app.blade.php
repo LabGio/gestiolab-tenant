@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sales Agent Portal</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/tom-select/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
     <style>
         :root {
             --sa-ink: #213547;
@@ -63,6 +64,7 @@
             color: var(--sa-ink);
         }
     </style>
+    @stack('styles')
 </head>
 <body class="agent-portal-body">
     <nav class="navbar sa-topbar navbar-dark">
@@ -113,5 +115,8 @@
             @yield('content')
         </div>
     </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
+    @stack('scripts')
 </body>
 </html>

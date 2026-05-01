@@ -8,12 +8,13 @@
 <div class="row g-3">
     <div class="col-md-6">
         <label for="subject_id" class="form-label">Cliente censito</label>
-        <select name="subject_id" id="subject_id" class="form-select @error('subject_id') is-invalid @enderror">
+        <select name="subject_id" id="subject_id" class="form-select @error('subject_id') is-invalid @enderror" data-agenda-customer-select>
             <option value="">Nessuno</option>
             @foreach($customers as $customer)
                 <option value="{{ $customer->id }}" @selected((string) old('subject_id', $agendaItem->subject_id) === (string) $customer->id)>{{ $customer->company_name }}</option>
             @endforeach
         </select>
+        <div class="form-text">Puoi cercare il cliente digitando ragione sociale.</div>
         @error('subject_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
@@ -58,18 +59,20 @@
                 <option value="{{ $scope }}" @selected($selectedScope === $scope)>{{ $label }}</option>
             @endforeach
         </select>
+        <div class="form-text">Se scegli un profilo specifico, usa il campo sotto per indicare esattamente quale agente o operaio puo vederlo.</div>
         @error('visibility_scope')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
     @isset($agents)
         <div class="col-md-6" data-agenda-agent-wrap>
             <label for="assigned_agent_id" class="form-label">Agente specifico</label>
-            <select name="assigned_agent_id" id="assigned_agent_id" class="form-select @error('assigned_agent_id') is-invalid @enderror">
+            <select name="assigned_agent_id" id="assigned_agent_id" class="form-select @error('assigned_agent_id') is-invalid @enderror" data-agenda-agent-select>
                 <option value="">Seleziona agente</option>
                 @foreach($agents as $agent)
                     <option value="{{ $agent->id }}" @selected((string) old('assigned_agent_id', $agendaItem->assigned_agent_id) === (string) $agent->id)>{{ $agent->name }}</option>
                 @endforeach
             </select>
+            <div class="form-text">Seleziona il singolo agente che puo vedere e gestire l'impegno.</div>
             @error('assigned_agent_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
         </div>
     @endisset
@@ -77,12 +80,13 @@
     @isset($workers)
         <div class="col-md-6" data-agenda-worker-wrap>
             <label for="assigned_worker_id" class="form-label">Operaio specifico</label>
-            <select name="assigned_worker_id" id="assigned_worker_id" class="form-select @error('assigned_worker_id') is-invalid @enderror">
+            <select name="assigned_worker_id" id="assigned_worker_id" class="form-select @error('assigned_worker_id') is-invalid @enderror" data-agenda-worker-select>
                 <option value="">Seleziona operaio</option>
                 @foreach($workers as $worker)
                     <option value="{{ $worker->id }}" @selected((string) old('assigned_worker_id', $agendaItem->assigned_worker_id) === (string) $worker->id)>{{ $worker->name }}</option>
                 @endforeach
             </select>
+            <div class="form-text">Seleziona il singolo operaio che puo vedere e gestire l'impegno.</div>
             @error('assigned_worker_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
         </div>
     @endisset
@@ -144,6 +148,24 @@
 
         scopeSelect.addEventListener('change', toggleSpecificFields);
         toggleSpecificFields();
+
+        const initSearchableSelect = (selector, placeholder) => {
+            const element = document.querySelector(selector);
+            if (!element || typeof TomSelect !== 'function' || element.tomselect) {
+                return;
+            }
+
+            new TomSelect(element, {
+                create: false,
+                allowEmptyOption: true,
+                maxOptions: 1000,
+                placeholder,
+            });
+        };
+
+        initSearchableSelect('[data-agenda-customer-select]', 'Cerca cliente...');
+        initSearchableSelect('[data-agenda-agent-select]', 'Cerca agente...');
+        initSearchableSelect('[data-agenda-worker-select]', 'Cerca operaio...');
     })();
 </script>
 @endpush
