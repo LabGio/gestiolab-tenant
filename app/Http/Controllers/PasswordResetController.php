@@ -52,7 +52,7 @@ class PasswordResetController extends Controller
         $validated = $request->validate([
             'token' => ['required'],
             'email' => ['required', 'email'],
-            'broker' => ['nullable', 'in:users,workers'],
+            'broker' => ['nullable', 'in:users,workers,agents'],
             'password' => ['required', 'confirmed', $this->passwordRule()],
         ]);
 

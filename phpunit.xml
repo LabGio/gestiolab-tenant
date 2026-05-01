@@ -30,6 +30,7 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="FEATURE_WORKORDER" value="true"/>
+        <env name="FEATURE_SALES_AGENTS" value="true"/>
         <env name="FEATURE_THIRD_PARTY" value="true"/>
     </php>
 </phpunit>

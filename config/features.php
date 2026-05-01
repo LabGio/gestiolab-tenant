@@ -27,4 +27,7 @@ return [
 
     // Enable/disable the whole Third-Party Processing module (price lists, inbound DDTS, third-party outbound logic)
     'third_party' => (bool) env('FEATURE_THIRD_PARTY', false),
+
+    // Enable/disable the sales agent module (agent registry, assigned sales cases, agent portal, outcome reporting)
+    'sales_agents' => (bool) env('FEATURE_SALES_AGENTS', false),
 ];

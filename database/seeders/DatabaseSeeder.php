@@ -42,6 +42,7 @@ class DatabaseSeeder extends Seeder
             ContactSeeder::class,
             ProductCategorySeeder::class,
             ProductSeeder::class,
+            SalesAgentDemoSeeder::class,
             QuoteSeeder::class,
             OrderSeeder::class,
             DdtSeeder::class,
@@ -60,6 +61,7 @@ class DatabaseSeeder extends Seeder
 
         $tables = [
             // Children first
+            'sales_cases',
             'movimenti_contabili',
             'pagamento_scadenza',
             'pagamenti',
@@ -80,6 +82,7 @@ class DatabaseSeeder extends Seeder
             'ddts',
             'orders',
             'quotes',
+            'agents',
             'products',
             'product_categories',
             'contacts',

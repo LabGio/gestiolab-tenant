@@ -29,6 +29,10 @@ use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\CreditNoteController;
 use App\Http\Controllers\FatturapaCreditNoteController;
 use App\Http\Controllers\WorkOrderController;
+use App\Http\Controllers\AgentAuthController;
+use App\Http\Controllers\AgentController;
+use App\Http\Controllers\AgentPortalSalesCaseController;
+use App\Http\Controllers\SalesCaseController;
 use App\Http\Controllers\WorkerAuthController;
 use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
@@ -95,6 +99,25 @@ if (config('features.workorder')) {
             Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
             Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
             Route::get('work-orders/{workOrder}/signature-image', [WorkerPortalWorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');
+        });
+    });
+}
+
+if (config('features.sales_agents')) {
+    Route::prefix('sa')->name('sa.')->group(function () {
+        Route::get('login', [AgentAuthController::class, 'showLogin'])->name('login')->middleware('guest:agent');
+        Route::post('login', [AgentAuthController::class, 'login'])->name('login.submit')->middleware('guest:agent');
+        Route::post('logout', [AgentAuthController::class, 'logout'])->name('logout')->middleware('auth:agent');
+
+        Route::middleware('auth:agent')->group(function () {
+            Route::get('/', function () {
+                return redirect()->route('sa.sales-cases.index');
+            })->name('home');
+
+            Route::get('sales-cases', [AgentPortalSalesCaseController::class, 'index'])->name('sales-cases.index');
+            Route::get('sales-cases/{salesCase}', [AgentPortalSalesCaseController::class, 'show'])->name('sales-cases.show');
+            Route::post('sales-cases/{salesCase}/accept', [AgentPortalSalesCaseController::class, 'accept'])->name('sales-cases.accept');
+            Route::patch('sales-cases/{salesCase}', [AgentPortalSalesCaseController::class, 'update'])->name('sales-cases.update');
         });
     });
 }
@@ -371,6 +394,22 @@ Route::middleware('auth')->group(function () {
         Route::resource('work-teams', WorkTeamController::class)
             ->except(['show'])
             ->parameters(['work-teams' => 'workTeam'])
+            ->middleware('role:admin');
+    }
+
+    if (config('features.sales_agents')) {
+        Route::resource('agents', AgentController::class)
+            ->except(['show'])
+            ->middleware('role:admin');
+        Route::post('agents/{agent}/send-password-reset', [AgentController::class, 'sendPasswordReset'])
+            ->name('agents.send_password_reset')
+            ->middleware('role:admin');
+
+        Route::resource('sales-cases', SalesCaseController::class)
+            ->except(['show', 'destroy'])
+            ->middleware('role:admin');
+        Route::get('sales-cases-report', [SalesCaseController::class, 'report'])
+            ->name('sales-cases.report')
             ->middleware('role:admin');
     }
 

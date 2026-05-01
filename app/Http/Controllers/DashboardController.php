@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Quote;
 use App\Models\ReceivedInvoice;
+use App\Models\SalesCase;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -97,6 +98,21 @@ class DashboardController extends Controller
             'received_invoices_pending' => ReceivedInvoice::received()->count(),
             'received_invoices_total' => ReceivedInvoice::count(),
         ];
+
+        if (config('features.sales_agents')) {
+            $stats['sales_cases_open'] = SalesCase::query()
+                ->whereIn('status', [
+                    SalesCase::STATUS_PENDING,
+                    SalesCase::STATUS_ACCEPTED,
+                    SalesCase::STATUS_IN_PROGRESS,
+                    SalesCase::STATUS_ON_HOLD,
+                ])
+                ->count();
+            $stats['sales_cases_won_month'] = SalesCase::query()
+                ->where('status', SalesCase::STATUS_WON)
+                ->where('last_outcome_at', '>=', $monthStart)
+                ->count();
+        }
 
         $recentOrders = Order::with('customer')
             ->orderByDesc('order_date')

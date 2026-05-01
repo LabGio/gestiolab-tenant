@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class SalesCase extends Model
+{
+    use HasFactory;
+
+    public const STATUS_PENDING = 'pending';
+    public const STATUS_ACCEPTED = 'accepted';
+    public const STATUS_IN_PROGRESS = 'in_progress';
+    public const STATUS_WON = 'won';
+    public const STATUS_LOST = 'lost';
+    public const STATUS_ON_HOLD = 'on_hold';
+
+    public const STATUS_LABELS = [
+        self::STATUS_PENDING => 'In attesa agente',
+        self::STATUS_ACCEPTED => 'Accettata',
+        self::STATUS_IN_PROGRESS => 'In lavorazione',
+        self::STATUS_WON => 'Venduta',
+        self::STATUS_LOST => 'Persa',
+        self::STATUS_ON_HOLD => 'In sospeso',
+    ];
+
+    protected $fillable = [
+        'customer_id',
+        'agent_id',
+        'product_id',
+        'title',
+        'description',
+        'internal_notes',
+        'agent_notes',
+        'status',
+        'result_reason',
+        'priority',
+        'expected_value',
+        'accepted_at',
+        'closed_at',
+        'last_outcome_at',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected $casts = [
+        'expected_value' => 'decimal:2',
+        'accepted_at' => 'datetime',
+        'closed_at' => 'datetime',
+        'last_outcome_at' => 'datetime',
+    ];
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Agent::class);
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function updatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return self::STATUS_LABELS[$this->status] ?? $this->status;
+    }
+
+    public function isClosed(): bool
+    {
+        return in_array($this->status, [self::STATUS_WON, self::STATUS_LOST], true);
+    }
+}

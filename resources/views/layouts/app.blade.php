@@ -105,6 +105,13 @@
                                     <i class="bi bi-box-seam me-2"></i> Prodotti
                                 </a>
                             </li>
+                            @if(config('features.sales_agents'))
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('agents.*') ? 'active' : '' }}" href="{{ route('agents.index') }}">
+                                        <i class="bi bi-person-vcard me-2"></i> Agenti di vendita
+                                    </a>
+                                </li>
+                            @endif
                         </ul>
                     </li>
 
@@ -160,6 +167,34 @@
                                         </a>
                                     </li>
                                 @endif
+                            </ul>
+                        </li>
+                    @endif
+
+                    @if(config('features.sales_agents'))
+                        <li class="nav-item dropdown">
+                            @php
+                                $salesActive = request()->routeIs('sales-cases.*') || request()->routeIs('agents.*');
+                            @endphp
+                            <a class="nav-link dropdown-toggle {{ $salesActive ? 'active' : '' }}" href="#" id="salesDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="bi bi-briefcase"></i> Commerciale
+                            </a>
+                            <ul class="dropdown-menu" aria-labelledby="salesDropdown">
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('sales-cases.*') ? 'active' : '' }}" href="{{ route('sales-cases.index') }}">
+                                        <i class="bi bi-kanban me-2"></i> Pratiche agenti
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('sales-cases.report') ? 'active' : '' }}" href="{{ route('sales-cases.report') }}">
+                                        <i class="bi bi-bar-chart-line me-2"></i> Report esiti
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('agents.*') ? 'active' : '' }}" href="{{ route('agents.index') }}">
+                                        <i class="bi bi-person-vcard me-2"></i> Agenti
+                                    </a>
+                                </li>
                             </ul>
                         </li>
                     @endif
