@@ -25,7 +25,7 @@ class SalesCaseController extends Controller
         ]);
 
         $salesCases = SalesCase::query()
-            ->with(['agent', 'customer', 'product'])
+            ->with(['agent', 'customer', 'product', 'quote.order'])
             ->when(!empty($filters['agent_id']), fn ($query) => $query->where('agent_id', $filters['agent_id']))
             ->when(!empty($filters['status']), fn ($query) => $query->where('status', $filters['status']))
             ->when(!empty($filters['customer']), function ($query) use ($filters) {
@@ -186,6 +186,9 @@ class SalesCaseController extends Controller
             if (!$salesCase?->accepted_at) {
                 $data['accepted_at'] = now();
             }
+        } elseif ($data['status'] === SalesCase::STATUS_REJECTED_BY_AGENT) {
+            $data['closed_at'] = null;
+            $data['last_outcome_at'] = now();
         } elseif ($currentStatus && in_array($currentStatus, [SalesCase::STATUS_WON, SalesCase::STATUS_LOST], true)) {
             $data['closed_at'] = null;
         }

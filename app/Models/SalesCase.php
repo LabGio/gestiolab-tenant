@@ -5,12 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SalesCase extends Model
 {
     use HasFactory;
 
     public const STATUS_PENDING = 'pending';
+    public const STATUS_REJECTED_BY_AGENT = 'rejected_by_agent';
     public const STATUS_ACCEPTED = 'accepted';
     public const STATUS_IN_PROGRESS = 'in_progress';
     public const STATUS_WON = 'won';
@@ -18,10 +20,11 @@ class SalesCase extends Model
     public const STATUS_ON_HOLD = 'on_hold';
 
     public const STATUS_LABELS = [
-        self::STATUS_PENDING => 'In attesa agente',
+        self::STATUS_PENDING => 'Assegnata',
+        self::STATUS_REJECTED_BY_AGENT => 'Rifiutata agente',
         self::STATUS_ACCEPTED => 'Accettata',
         self::STATUS_IN_PROGRESS => 'In lavorazione',
-        self::STATUS_WON => 'Venduta',
+        self::STATUS_WON => 'Chiusa con successo',
         self::STATUS_LOST => 'Persa',
         self::STATUS_ON_HOLD => 'In sospeso',
     ];
@@ -65,6 +68,11 @@ class SalesCase extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function quote(): HasOne
+    {
+        return $this->hasOne(Quote::class, 'sales_case_id');
     }
 
     public function createdBy(): BelongsTo

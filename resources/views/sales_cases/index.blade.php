@@ -54,6 +54,8 @@
                             <th>Agente</th>
                             <th>Titolo</th>
                             <th>Stato</th>
+                            <th>Preventivo</th>
+                            <th>Ordine</th>
                             <th>Valore</th>
                             <th>Aggiornata</th>
                             <th class="text-end">Azioni</th>
@@ -67,6 +69,8 @@
                                 <td>{{ $salesCase->agent?->name ?? 'Non assegnato' }}</td>
                                 <td>{{ $salesCase->title }}</td>
                                 <td><span class="badge text-bg-light">{{ $salesCase->status_label }}</span></td>
+                                <td>{{ $salesCase->quote?->quote_number ?? '—' }}</td>
+                                <td>{{ $salesCase->quote?->order?->order_number ?? '—' }}</td>
                                 <td>{{ $salesCase->expected_value ? number_format((float) $salesCase->expected_value, 2, ',', '.') . ' EUR' : '-' }}</td>
                                 <td>{{ $salesCase->updated_at?->format('d/m/Y H:i') }}</td>
                                 <td class="text-end">
@@ -75,7 +79,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="text-center text-muted py-4">Nessuna pratica trovata.</td>
+                                <td colspan="10" class="text-center text-muted py-4">Nessuna pratica trovata.</td>
                             </tr>
                         @endforelse
                     </tbody>

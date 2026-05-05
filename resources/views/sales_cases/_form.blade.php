@@ -22,7 +22,7 @@
     </div>
 
     <div class="col-md-8">
-        <label for="title" class="form-label">Titolo pratica</label>
+        <label for="title" class="form-label">Oggetto richiesta</label>
         <input type="text" name="title" id="title" class="form-control @error('title') is-invalid @enderror" value="{{ old('title', $salesCase->title) }}" required>
         @error('title')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
@@ -65,13 +65,13 @@
     </div>
 
     <div class="col-12">
-        <label for="description" class="form-label">Descrizione</label>
+        <label for="description" class="form-label">Richiesta cliente</label>
         <textarea name="description" id="description" rows="3" class="form-control @error('description') is-invalid @enderror">{{ old('description', $salesCase->description) }}</textarea>
         @error('description')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
     <div class="col-md-6">
-        <label for="internal_notes" class="form-label">Note admin</label>
+        <label for="internal_notes" class="form-label">Note amministrazione</label>
         <textarea name="internal_notes" id="internal_notes" rows="4" class="form-control @error('internal_notes') is-invalid @enderror">{{ old('internal_notes', $salesCase->internal_notes) }}</textarea>
         @error('internal_notes')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
@@ -83,7 +83,7 @@
     </div>
 
     <div class="col-12">
-        <label for="result_reason" class="form-label">Esito / motivazione Stato</label>
+        <label for="result_reason" class="form-label">Motivazione esito</label>
         <input type="text" name="result_reason" id="result_reason" class="form-control @error('result_reason') is-invalid @enderror" value="{{ old('result_reason', $salesCase->result_reason) }}">
         @error('result_reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>

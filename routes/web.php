@@ -32,6 +32,7 @@ use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\AgentAuthController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AgentPortalAgendaController;
+use App\Http\Controllers\AgentPortalQuoteController;
 use App\Http\Controllers\AgentPortalSalesCaseController;
 use App\Http\Controllers\AgendaItemController;
 use App\Http\Controllers\SalesCaseController;
@@ -136,7 +137,14 @@ if (config('features.sales_agents')) {
             Route::get('sales-cases', [AgentPortalSalesCaseController::class, 'index'])->name('sales-cases.index');
             Route::get('sales-cases/{salesCase}', [AgentPortalSalesCaseController::class, 'show'])->name('sales-cases.show');
             Route::post('sales-cases/{salesCase}/accept', [AgentPortalSalesCaseController::class, 'accept'])->name('sales-cases.accept');
+            Route::post('sales-cases/{salesCase}/reject', [AgentPortalSalesCaseController::class, 'reject'])->name('sales-cases.reject');
             Route::patch('sales-cases/{salesCase}', [AgentPortalSalesCaseController::class, 'update'])->name('sales-cases.update');
+            Route::get('sales-cases/{salesCase}/quote/create', [AgentPortalQuoteController::class, 'create'])->name('sales-cases.quotes.create');
+            Route::post('sales-cases/{salesCase}/quote', [AgentPortalQuoteController::class, 'store'])->name('sales-cases.quotes.store');
+            Route::get('sales-cases/{salesCase}/quote/{quote}/edit', [AgentPortalQuoteController::class, 'edit'])->name('sales-cases.quotes.edit');
+            Route::match(['PUT', 'PATCH'], 'sales-cases/{salesCase}/quote/{quote}', [AgentPortalQuoteController::class, 'update'])->name('sales-cases.quotes.update');
+            Route::get('sales-cases/{salesCase}/quote/{quote}/pdf', [AgentPortalQuoteController::class, 'pdf'])->name('sales-cases.quotes.pdf');
+            Route::post('sales-cases/{salesCase}/quote/{quote}/send-pdf-email', [AgentPortalQuoteController::class, 'sendPdfEmail'])->name('sales-cases.quotes.send_pdf_email');
         });
     });
 }

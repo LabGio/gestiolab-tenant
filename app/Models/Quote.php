@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Quote extends Model
 {
@@ -14,6 +15,7 @@ class Quote extends Model
 
     protected $fillable = [
         'customer_id',
+        'sales_case_id',
         'quote_date',
         'total',
         'status',
@@ -29,6 +31,11 @@ class Quote extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function salesCase(): BelongsTo
+    {
+        return $this->belongsTo(SalesCase::class);
     }
 
     public function items(): HasMany
@@ -68,7 +75,7 @@ class Quote extends Model
         });
     }
 
-    public function order()
+    public function order(): HasOne
     {
         return $this->hasOne(Order::class);
     }

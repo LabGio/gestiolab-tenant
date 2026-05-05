@@ -1,10 +1,19 @@
-@extends('layouts.app')
+@extends($layoutView)
 
 @section('content')
 <div class="container">
-    <h1>Nuovo Preventivo</h1>
-    <form action="{{ route('quotes.store') }}" method="POST" id="quoteForm" data-unsaved-warning="true">
+    <h1>{{ $pageTitle }}</h1>
+    @if(isset($salesCase))
+        <div class="alert alert-light border">
+            Pratica #{{ $salesCase->id }}: <strong>{{ $salesCase->title }}</strong><br>
+            Cliente collegato: <strong>{{ $salesCase->customer?->company_name }}</strong>
+        </div>
+    @endif
+    <form action="{{ $formAction }}" method="POST" id="quoteForm" data-unsaved-warning="true">
         @csrf
+        @if($formMethod !== 'POST')
+            @method($formMethod)
+        @endif
         <div class="row g-3 align-items-end">
             <div class="col-md-6">
                 <label for="customer_name">Cliente</label>
@@ -34,10 +43,10 @@
             <div class="col-md-2">
                 <label for="status">Stato</label>
                 <select class="form-control" id="status" name="status" required>
-                    <option value="draft">Bozza</option>
-                    <option value="sent">Inviato</option>
-                    <option value="accepted">Accettato</option>
-                    <option value="rejected">Rifiutato</option>
+                    <option value="draft" {{ old('status', $quote->status) == 'draft' ? 'selected' : '' }}>Bozza</option>
+                    <option value="sent" {{ old('status', $quote->status) == 'sent' ? 'selected' : '' }}>Inviato</option>
+                    <option value="accepted" {{ old('status', $quote->status) == 'accepted' ? 'selected' : '' }}>Accettato</option>
+                    <option value="rejected" {{ old('status', $quote->status) == 'rejected' ? 'selected' : '' }}>Rifiutato</option>
                 </select>
             </div>
         </div>
@@ -61,11 +70,13 @@
             <div class="d-flex align-items-center gap-2">
                 <h3 class="mb-0">Elementi Preventivo</h3>
                 <button type="button" class="btn btn-secondary" id="addItemBtn">Aggiungi Elemento</button>
-                <button type="button" class="btn btn-outline-secondary" id="newProductBtn" data-bs-toggle="modal" data-bs-target="#quoteProductModal">Nuovo Prodotto</button>
+                @if($allowProductCreation)
+                    <button type="button" class="btn btn-outline-secondary" id="newProductBtn" data-bs-toggle="modal" data-bs-target="#quoteProductModal">Nuovo Prodotto</button>
+                @endif
             </div>
             <div class="d-flex align-items-center gap-2">
-                <a href="{{ route('quotes.index') }}" class="btn btn-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary" style="font-weight:700;">Salva</button>
+                <a href="{{ $cancelUrl }}" class="btn btn-secondary">Annulla</a>
+                <button type="submit" class="btn btn-primary" style="font-weight:700;">{{ $submitLabel }}</button>
             </div>
         </div>
         <table class="table table-bordered align-middle" id="itemsTable">
@@ -80,6 +91,8 @@
         </datalist>
     </form>
 </div>
-    @include('quotes._product_modal')
+    @if($allowProductCreation)
+        @include('quotes._product_modal')
+    @endif
     @include('quotes._form_scripts')
 @endsection

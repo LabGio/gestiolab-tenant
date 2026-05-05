@@ -39,7 +39,7 @@ class AgentPortalSalesCaseController extends Controller
         $agent = $this->currentAgent();
         $this->assertOwnership($salesCase, $agent);
 
-        $salesCase->load(['customer', 'product']);
+        $salesCase->load(['customer', 'product', 'quote.order']);
 
         return view('sa.sales_cases.show', compact('agent', 'salesCase'));
     }
@@ -59,6 +59,30 @@ class AgentPortalSalesCaseController extends Controller
         ]);
 
         return redirect()->route('sa.sales-cases.show', $salesCase)->with('success', 'Pratica accettata.');
+    }
+
+    public function reject(Request $request, SalesCase $salesCase)
+    {
+        $agent = $this->currentAgent();
+        $this->assertOwnership($salesCase, $agent);
+
+        if ($salesCase->status !== SalesCase::STATUS_PENDING) {
+            return back()->with('warning', 'La pratica non e piu rifiutabile.');
+        }
+
+        $data = $request->validate([
+            'result_reason' => ['required', 'string', 'max:255'],
+            'agent_notes' => ['nullable', 'string'],
+        ]);
+
+        $salesCase->update([
+            'status' => SalesCase::STATUS_REJECTED_BY_AGENT,
+            'result_reason' => $data['result_reason'],
+            'agent_notes' => $data['agent_notes'] ?? $salesCase->agent_notes,
+            'last_outcome_at' => now(),
+        ]);
+
+        return redirect()->route('sa.sales-cases.show', $salesCase)->with('success', 'Pratica rifiutata e restituita all\'amministrazione.');
     }
 
     public function update(Request $request, SalesCase $salesCase)
