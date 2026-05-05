@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Support\Carbon;
 
 class AgendaItem extends Model
 {
@@ -187,6 +189,68 @@ class AgendaItem extends Model
         return $this->isOwnedBy($worker) || (int) $this->assigned_worker_id === (int) $worker->id;
     }
 
+    public static function displayTimezone(): string
+    {
+        return (string) config('app.display_timezone', 'Europe/Rome');
+    }
+
+    public static function parseDisplayDateTime(string|CarbonInterface|null $value): ?Carbon
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $dateTime = $value instanceof CarbonInterface
+            ? Carbon::instance($value)
+            : Carbon::parse($value, static::displayTimezone());
+
+        return $dateTime->setTimezone((string) config('app.timezone', 'UTC'));
+    }
+
+    public static function displayDayStartAsStorage(string $date): Carbon
+    {
+        return Carbon::parse($date, static::displayTimezone())
+            ->startOfDay()
+            ->setTimezone((string) config('app.timezone', 'UTC'));
+    }
+
+    public static function displayDayEndAsStorage(string $date): Carbon
+    {
+        return Carbon::parse($date, static::displayTimezone())
+            ->endOfDay()
+            ->setTimezone((string) config('app.timezone', 'UTC'));
+    }
+
+    public function scheduledAtLocal(): ?Carbon
+    {
+        return $this->toDisplayTimezone($this->scheduled_at);
+    }
+
+    public function dueAtLocal(): ?Carbon
+    {
+        return $this->toDisplayTimezone($this->due_at);
+    }
+
+    public function scheduledAtForDisplay(string $format = 'd/m/Y H:i'): ?string
+    {
+        return $this->scheduledAtLocal()?->format($format);
+    }
+
+    public function dueAtForDisplay(string $format = 'd/m/Y H:i'): ?string
+    {
+        return $this->dueAtLocal()?->format($format);
+    }
+
+    public function scheduledAtForFormValue(): ?string
+    {
+        return $this->scheduledAtLocal()?->format('Y-m-d\TH:i');
+    }
+
+    public function dueAtForFormValue(): ?string
+    {
+        return $this->dueAtLocal()?->format('Y-m-d\TH:i');
+    }
+
     public function isOpen(): bool
     {
         return $this->status === self::STATUS_OPEN;
@@ -198,23 +262,29 @@ class AgendaItem extends Model
             return false;
         }
 
-        $reference = $this->due_at ?: $this->scheduled_at;
+        $reference = $this->dueAtLocal() ?: $this->scheduledAtLocal();
 
-        return $reference !== null && $reference->isPast();
+        return $reference !== null && $reference->lessThan($this->displayNow());
     }
 
     public function isToday(): bool
     {
-        return $this->scheduled_at !== null && $this->scheduled_at->isToday();
+        $scheduledAt = $this->scheduledAtLocal();
+
+        return $scheduledAt !== null && $scheduledAt->isSameDay($this->displayNow());
     }
 
     public function isUpcomingSoon(): bool
     {
-        if (!$this->isOpen() || !$this->scheduled_at) {
+        $scheduledAt = $this->scheduledAtLocal();
+
+        if (!$this->isOpen() || !$scheduledAt) {
             return false;
         }
 
-        return !$this->scheduled_at->isPast() && $this->scheduled_at->diffInHours(now()) <= 24;
+        $now = $this->displayNow();
+
+        return !$scheduledAt->lessThan($now) && $scheduledAt->diffInHours($now) <= 24;
     }
 
     public function urgencyKey(): string
@@ -268,19 +338,23 @@ class AgendaItem extends Model
 
     public function timeContextLabel(): string
     {
-        if (!$this->scheduled_at) {
+        $scheduledAt = $this->scheduledAtLocal();
+
+        if (!$scheduledAt) {
             return 'Data non definita';
         }
 
+        $now = $this->displayNow();
+
         if ($this->status === self::STATUS_COMPLETED || $this->status === self::STATUS_CANCELLED) {
-            return $this->scheduled_at->format('d/m/Y H:i');
+            return $scheduledAt->format('d/m/Y H:i');
         }
 
-        if ($this->scheduled_at->isPast()) {
-            return 'Era previsto per ' . $this->scheduled_at->format('d/m H:i');
+        if ($scheduledAt->lessThan($now)) {
+            return 'Era previsto per ' . $scheduledAt->format('d/m H:i');
         }
 
-        return 'Tra ' . $this->scheduled_at->diffForHumans(now(), [
+        return 'Tra ' . $scheduledAt->diffForHumans($now, [
             'parts' => 2,
             'short' => true,
             'syntax' => \Carbon\CarbonInterface::DIFF_RELATIVE_TO_NOW,
@@ -333,5 +407,19 @@ class AgendaItem extends Model
     public function getReminderOffsetsAttribute(): array
     {
         return $this->reminders->pluck('offset_minutes')->map(fn ($value) => (int) $value)->all();
+    }
+
+    protected function toDisplayTimezone(?CarbonInterface $value): ?Carbon
+    {
+        if (!$value) {
+            return null;
+        }
+
+        return Carbon::instance($value)->setTimezone(static::displayTimezone());
+    }
+
+    protected function displayNow(): Carbon
+    {
+        return now(static::displayTimezone());
     }
 }

@@ -135,6 +135,8 @@ class AgentPortalAgendaController extends Controller
         $data['assigned_agent_id'] = $data['visibility_scope'] === AgendaItem::VISIBILITY_ADMIN_AGENT ? $agent->id : null;
         $data['send_login_alert'] = (bool) ($data['send_login_alert'] ?? false);
         $data['send_email'] = (bool) ($data['send_email'] ?? false);
+        $data['scheduled_at'] = AgendaItem::parseDisplayDateTime($data['scheduled_at']);
+        $data['due_at'] = AgendaItem::parseDisplayDateTime($data['due_at'] ?? null);
         $data['customer_name'] = trim((string) ($data['customer_name'] ?? '')) ?: null;
 
         if (empty($data['subject_id']) && empty($data['customer_name'])) {

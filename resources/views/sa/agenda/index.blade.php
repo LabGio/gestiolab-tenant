@@ -29,7 +29,7 @@
                 <div class="card-body">
                     <div class="d-flex flex-column flex-md-row justify-content-between gap-3">
                         <div>
-                            <div class="small text-muted">{{ $agendaItem->scheduled_at?->format('d/m/Y H:i') }}</div>
+                            <div class="small text-muted">{{ $agendaItem->scheduledAtForDisplay() }}</div>
                             <div class="small text-muted">{{ $agendaItem->timeContextLabel() }}</div>
                             <h2 class="h5 mb-1">{{ $agendaItem->reason }}</h2>
                             <div class="fw-semibold">{{ $agendaItem->customer_display_name ?: 'Cliente non specificato' }}</div>

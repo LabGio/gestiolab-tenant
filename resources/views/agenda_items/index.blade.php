@@ -109,10 +109,10 @@
                 @forelse($agendaItems as $agendaItem)
                     <tr>
                         <td>
-                            <div class="fw-semibold">{{ $agendaItem->scheduled_at?->format('d/m/Y H:i') }}</div>
+                            <div class="fw-semibold">{{ $agendaItem->scheduledAtForDisplay() }}</div>
                             <div class="small text-muted">{{ $agendaItem->timeContextLabel() }}</div>
                             @if($agendaItem->due_at)
-                                <div class="small text-muted">Scadenza {{ $agendaItem->due_at->format('d/m/Y H:i') }}</div>
+                                <div class="small text-muted">Scadenza {{ $agendaItem->dueAtForDisplay() }}</div>
                             @endif
                             <div class="d-flex flex-wrap gap-1 mt-1">
                                 <span class="badge {{ $agendaItem->status_badge_class }}">{{ $agendaItem->status_label }}</span>

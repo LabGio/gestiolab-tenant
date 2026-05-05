@@ -43,8 +43,8 @@ class AgendaItemController extends Controller
                         });
                 });
             })
-            ->when(!empty($filters['from_date']), fn ($query) => $query->whereDate('scheduled_at', '>=', $filters['from_date']))
-            ->when(!empty($filters['to_date']), fn ($query) => $query->whereDate('scheduled_at', '<=', $filters['to_date']));
+            ->when(!empty($filters['from_date']), fn ($query) => $query->where('scheduled_at', '>=', AgendaItem::displayDayStartAsStorage($filters['from_date'])))
+            ->when(!empty($filters['to_date']), fn ($query) => $query->where('scheduled_at', '<=', AgendaItem::displayDayEndAsStorage($filters['to_date'])));
 
         $agendaSummary = $this->buildSummary((clone $baseQuery)->get());
 
@@ -147,6 +147,8 @@ class AgendaItemController extends Controller
     {
         $data['send_login_alert'] = (bool) ($data['send_login_alert'] ?? false);
         $data['send_email'] = (bool) ($data['send_email'] ?? false);
+        $data['scheduled_at'] = AgendaItem::parseDisplayDateTime($data['scheduled_at']);
+        $data['due_at'] = AgendaItem::parseDisplayDateTime($data['due_at'] ?? null);
         $data['assigned_agent_id'] = $data['assigned_agent_id'] ?? null;
         $data['assigned_worker_id'] = $data['assigned_worker_id'] ?? null;
         $data['customer_name'] = trim((string) ($data['customer_name'] ?? '')) ?: null;

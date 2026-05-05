@@ -35,7 +35,7 @@ class AgendaReminderMail extends Mailable
             with: [
                 'agendaItem' => $this->agendaItem,
                 'reminder' => $this->reminder,
-                'dueAt' => $this->reminder->dueAt(),
+                'dueAt' => $this->reminder->dueAtLocal(),
             ],
         );
     }

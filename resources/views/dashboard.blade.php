@@ -175,7 +175,7 @@
                                     <div class="bg-white border rounded-3 p-3 h-100">
                                         <div class="d-flex justify-content-between align-items-start gap-3">
                                             <div>
-                                                <div class="small text-muted">{{ $agendaItem->scheduled_at?->format('d/m/Y H:i') }} · {{ $agendaItem->timeContextLabel() }}</div>
+                                                <div class="small text-muted">{{ $agendaItem->scheduledAtForDisplay() }} · {{ $agendaItem->timeContextLabel() }}</div>
                                                 <div class="fw-semibold">{{ $agendaItem->reason }}</div>
                                                 <div>{{ $agendaItem->customer_display_name ?: 'Cliente non specificato' }}</div>
                                             </div>

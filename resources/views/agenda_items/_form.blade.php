@@ -3,6 +3,8 @@
         ->map(fn ($value) => (string) $value)
         ->all();
     $selectedScope = old('visibility_scope', $agendaItem->visibility_scope);
+    $scheduledAtValue = str_replace('T', ' ', old('scheduled_at', $agendaItem->scheduledAtForFormValue()));
+    $dueAtValue = str_replace('T', ' ', old('due_at', $agendaItem->dueAtForFormValue()));
 @endphp
 
 <div class="row g-3">
@@ -24,13 +26,13 @@
         @error('customer_name')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
-    <div class="col-md-8">
+    <div class="col-md-10">
         <label for="reason" class="form-label">Motivo</label>
         <input type="text" name="reason" id="reason" class="form-control @error('reason') is-invalid @enderror" value="{{ old('reason', $agendaItem->reason) }}" required>
         @error('reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
-    <div class="col-md-4">
+    <div class="col-md-2">
         <label for="status" class="form-label">Stato</label>
         <select name="status" id="status" class="form-select @error('status') is-invalid @enderror" required>
             @foreach($statusLabels as $status => $label)
@@ -42,13 +44,13 @@
 
     <div class="col-md-6">
         <label for="scheduled_at" class="form-label">Data e ora impegno</label>
-        <input type="datetime-local" name="scheduled_at" id="scheduled_at" class="form-control @error('scheduled_at') is-invalid @enderror" value="{{ old('scheduled_at', optional($agendaItem->scheduled_at)->format('Y-m-d\TH:i')) }}" required>
+        <input type="text" name="scheduled_at" id="scheduled_at" class="form-control js-agenda-datetime-picker @error('scheduled_at') is-invalid @enderror" value="{{ $scheduledAtValue }}" autocomplete="off" required>
         @error('scheduled_at')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
     <div class="col-md-6">
         <label for="due_at" class="form-label">Scadenza</label>
-        <input type="datetime-local" name="due_at" id="due_at" class="form-control @error('due_at') is-invalid @enderror" value="{{ old('due_at', optional($agendaItem->due_at)->format('Y-m-d\TH:i')) }}">
+        <input type="text" name="due_at" id="due_at" class="form-control js-agenda-datetime-picker @error('due_at') is-invalid @enderror" value="{{ $dueAtValue }}" autocomplete="off">
         @error('due_at')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
@@ -64,7 +66,7 @@
     </div>
 
     @isset($agents)
-        <div class="col-md-6" data-agenda-agent-wrap>
+        <div class="col-md-6" data-agenda-agent-wrap @if($selectedScope !== 'admin_agent') hidden @endif>
             <label for="assigned_agent_id" class="form-label">Agente specifico</label>
             <select name="assigned_agent_id" id="assigned_agent_id" class="form-select @error('assigned_agent_id') is-invalid @enderror" data-agenda-agent-select>
                 <option value="">Seleziona agente</option>
@@ -78,7 +80,7 @@
     @endisset
 
     @isset($workers)
-        <div class="col-md-6" data-agenda-worker-wrap>
+        <div class="col-md-6" data-agenda-worker-wrap @if($selectedScope !== 'admin_worker') hidden @endif>
             <label for="assigned_worker_id" class="form-label">Operaio specifico</label>
             <select name="assigned_worker_id" id="assigned_worker_id" class="form-select @error('assigned_worker_id') is-invalid @enderror" data-agenda-worker-select>
                 <option value="">Seleziona operaio</option>
@@ -124,8 +126,33 @@
 </div>
 
 @push('scripts')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
 <script>
     (() => {
+        if (typeof flatpickr === 'function') {
+            document.querySelectorAll('.js-agenda-datetime-picker').forEach((element) => {
+                if (element.dataset.flatpickrInitialized === 'true') {
+                    return;
+                }
+
+                flatpickr(element, {
+                    enableTime: true,
+                    time_24hr: true,
+                    minuteIncrement: 5,
+                    altInput: true,
+                    altFormat: 'd/m/Y H:i',
+                    dateFormat: 'Y-m-d H:i',
+                    allowInput: true,
+                    locale: 'it',
+                    defaultDate: element.value || null,
+                });
+
+                element.dataset.flatpickrInitialized = 'true';
+            });
+        }
+
         const scopeSelect = document.querySelector('[data-agenda-scope]');
         if (!scopeSelect) {
             return;
@@ -133,16 +160,17 @@
 
         const agentWrap = document.querySelector('[data-agenda-agent-wrap]');
         const workerWrap = document.querySelector('[data-agenda-worker-wrap]');
-
         const toggleSpecificFields = () => {
             const scope = scopeSelect.value;
+            const showAgent = scope === 'admin_agent';
+            const showWorker = scope === 'admin_worker';
 
             if (agentWrap) {
-                agentWrap.style.display = scope === 'admin_agent' ? '' : 'none';
+                agentWrap.hidden = !showAgent;
             }
 
             if (workerWrap) {
-                workerWrap.style.display = scope === 'admin_worker' ? '' : 'none';
+                workerWrap.hidden = !showWorker;
             }
         };
 

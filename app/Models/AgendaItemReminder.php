@@ -35,4 +35,9 @@ class AgendaItemReminder extends Model
 
         return $this->agendaItem->scheduled_at->copy()->subMinutes((int) $this->offset_minutes);
     }
+
+    public function dueAtLocal(): ?CarbonInterface
+    {
+        return $this->dueAt()?->setTimezone(AgendaItem::displayTimezone());
+    }
 }

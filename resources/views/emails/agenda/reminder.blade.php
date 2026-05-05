@@ -20,12 +20,12 @@
         </tr>
         <tr>
             <td style="font-weight: bold;">Data e ora</td>
-            <td>{{ optional($agendaItem->scheduled_at)->format('d/m/Y H:i') }}</td>
+            <td>{{ $agendaItem->scheduledAtForDisplay() }}</td>
         </tr>
         @if($agendaItem->due_at)
             <tr>
                 <td style="font-weight: bold;">Scadenza</td>
-                <td>{{ $agendaItem->due_at->format('d/m/Y H:i') }}</td>
+                <td>{{ $agendaItem->dueAtForDisplay() }}</td>
             </tr>
         @endif
         @if($dueAt)

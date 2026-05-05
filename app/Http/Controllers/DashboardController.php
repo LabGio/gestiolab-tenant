@@ -150,6 +150,9 @@ class DashboardController extends Controller
         ];
 
         if (config('features.agenda')) {
+            $todayStart = AgendaItem::displayDayStartAsStorage($now->copy()->setTimezone(AgendaItem::displayTimezone())->toDateString());
+            $todayEnd = AgendaItem::displayDayEndAsStorage($now->copy()->setTimezone(AgendaItem::displayTimezone())->toDateString());
+
             $agendaItems = AgendaItem::query()
                 ->with(['customer'])
                 ->where('status', AgendaItem::STATUS_OPEN)
@@ -161,7 +164,7 @@ class DashboardController extends Controller
             $agendaSnapshot = [
                 'summary' => [
                     'open' => AgendaItem::query()->where('status', AgendaItem::STATUS_OPEN)->count(),
-                    'today' => AgendaItem::query()->where('status', AgendaItem::STATUS_OPEN)->whereDate('scheduled_at', $now->toDateString())->count(),
+                    'today' => AgendaItem::query()->where('status', AgendaItem::STATUS_OPEN)->whereBetween('scheduled_at', [$todayStart, $todayEnd])->count(),
                     'overdue' => AgendaItem::query()->where('status', AgendaItem::STATUS_OPEN)->where(function ($query) use ($now) {
                         $query->where('due_at', '<', $now)
                             ->orWhere(function ($inner) use ($now) {
