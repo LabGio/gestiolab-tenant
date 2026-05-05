@@ -92,7 +92,6 @@
                         <ul class="dropdown-menu" aria-labelledby="anagraficheDropdown">
                             <li>
                                 <a class="dropdown-item {{ request()->routeIs('customers.*') || (request()->routeIs('subjects.*') && request('role') === 'customer') ? 'active' : '' }}" href="{{ route('subjects.index', ['role' => 'customer']) }}">
-                                || request()->routeIs('notifications.*')
                                     <i class="bi bi-people me-2"></i> Clienti
                                 </a>
                             </li>
@@ -106,14 +105,7 @@
                                     <i class="bi bi-box-seam me-2"></i> Prodotti
                                 </a>
                             </li>
-                            @if(config('features.sales_agents'))
-                                <li>
-                                    <a class="dropdown-item {{ request()->routeIs('agents.*') ? 'active' : '' }}" href="{{ route('agents.index') }}">
-                                        <i class="bi bi-person-vcard me-2"></i> Agenti di vendita
-                                    </a>
-                                </li>
-                            @endif
-                        </ul>
+                           </ul>
                     </li>
 
                     @if(config('features.assistance') || config('features.workorder'))
@@ -216,6 +208,7 @@
                                 || request()->routeIs('invoices.*')
                                 || request()->routeIs('credit-notes.*')
                                 || request()->routeIs('passive-invoices.*')
+                                || request()->routeIs('notifications.*')
                                 || request()->routeIs('third-party-price-lists.*')
                                 || request()->routeIs('inbound-ddts.*')
                                 || request()->routeIs('third-party.*');
@@ -377,7 +370,6 @@
                         </li>
                     @endrole
                 </ul>
-
                 <ul class="navbar-nav ms-auto mb-2 mb-lg-0 align-items-lg-center">
                     @guest
                         <li class="nav-item">
