@@ -83,7 +83,7 @@
     </div>
 
     <div class="col-12">
-        <label for="result_reason" class="form-label">Esito / motivazione</label>
+        <label for="result_reason" class="form-label">Esito / motivazione Stato</label>
         <input type="text" name="result_reason" id="result_reason" class="form-control @error('result_reason') is-invalid @enderror" value="{{ old('result_reason', $salesCase->result_reason) }}">
         @error('result_reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>

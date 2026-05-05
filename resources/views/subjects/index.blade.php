@@ -66,7 +66,12 @@
             <table class="table table-striped mb-0">
                 <thead>
                     <tr>
-                        <th>ID</th>
+                        <th>
+                            <a href="{{ route('subjects.index', array_merge(request()->query(), ['sort' => 'id','direction' => (request('sort')=='id' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">ID</a>
+                            @if(request('sort') == 'id')
+                                @if(request('direction') == 'asc') <span class="sort-arrow">&#9650;</span> @else <span class="sort-arrow">&#9660;</span> @endif
+                            @endif
+                        </th>
                         <th>
                             <a href="{{ route('subjects.index', array_merge(request()->query(), ['sort' => 'company_name','direction' => (request('sort')=='company_name' && request('direction')=='asc') ? 'desc' : 'asc'])) }}">Ragione Sociale</a>
                             @if(request('sort') == 'company_name')

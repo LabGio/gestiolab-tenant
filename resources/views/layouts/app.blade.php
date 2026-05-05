@@ -92,6 +92,7 @@
                         <ul class="dropdown-menu" aria-labelledby="anagraficheDropdown">
                             <li>
                                 <a class="dropdown-item {{ request()->routeIs('customers.*') || (request()->routeIs('subjects.*') && request('role') === 'customer') ? 'active' : '' }}" href="{{ route('subjects.index', ['role' => 'customer']) }}">
+                                || request()->routeIs('notifications.*')
                                     <i class="bi bi-people me-2"></i> Clienti
                                 </a>
                             </li>
@@ -281,22 +282,15 @@
                                     <i class="bi bi-box-arrow-in-down me-2"></i> Fatture Passive
                                 </a>
                             </li>
+                            <li>
+                                <a class="dropdown-item {{ request()->routeIs('notifications.*') ? 'active' : '' }}" href="{{ route('notifications.index') }}">
+                                    <i class="bi bi-bell me-2"></i> Notifiche
+                                </a>
+                            </li>
                         </ul>
                     </li>
 
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('notifications.*') ? 'active' : '' }}" href="{{ route('notifications.index') }}">
-                            <i class="bi bi-bell"></i> Notifiche
-                        </a>
-                    </li>
-
                     @role('admin')
-                        <li class="nav-item">
-                            <a class="nav-link {{ request()->routeIs('statistics.*') ? 'active' : '' }}" href="{{ route('statistics.index') }}">
-                                <i class="bi bi-bar-chart"></i> Statistiche
-                            </a>
-                        </li>
-
                         @if(config('features.accounting'))
                             <li class="nav-item dropdown">
                                 @php
@@ -341,7 +335,8 @@
                                     || request()->routeIs('payment-methods.*')
                                     || request()->routeIs('ddt-options.*')
                                     || request()->routeIs('audit.*')
-                                    || request()->routeIs('users.*');
+                                    || request()->routeIs('users.*')
+                                    || request()->routeIs('statistics.*');
                             @endphp
                             <a class="nav-link dropdown-toggle {{ $opzioniActive ? 'active' : '' }}" href="#" id="opzioniDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="bi bi-gear"></i> Opzioni
@@ -365,6 +360,11 @@
                                 <li>
                                     <a class="dropdown-item {{ request()->routeIs('ddt-options.*') ? 'active' : '' }}" href="{{ route('ddt-options.index') }}">
                                         <i class="bi bi-list-check me-2"></i> Opzioni DDT
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('statistics.*') ? 'active' : '' }}" href="{{ route('statistics.index') }}">
+                                        <i class="bi bi-bar-chart me-2"></i> Statistiche
                                     </a>
                                 </li>
                                 <li><hr class="dropdown-divider"></li>
