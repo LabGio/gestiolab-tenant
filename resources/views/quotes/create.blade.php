@@ -8,6 +8,9 @@
             Pratica #{{ $salesCase->id }}: <strong>{{ $salesCase->title }}</strong><br>
             Cliente collegato: <strong>{{ $salesCase->customer?->company_name }}</strong>
         </div>
+        <div class="alert alert-info border">
+            Questo preventivo sara la versione iniziale collegata alla pratica.
+        </div>
     @endif
     <form action="{{ $formAction }}" method="POST" id="quoteForm" data-unsaved-warning="true">
         @csrf

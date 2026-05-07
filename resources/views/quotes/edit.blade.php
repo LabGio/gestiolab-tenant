@@ -9,6 +9,12 @@
             Cliente collegato: <strong>{{ $salesCase->customer?->company_name }}</strong>
         </div>
     @endif
+    @if($quote->sales_case_id)
+        <div class="alert alert-warning border">
+            Stai partendo dalla versione <strong>v{{ $quote->version_number ?? 1 }}</strong>.
+            Al salvataggio verra creata una nuova versione che diventera quella corrente della pratica.
+        </div>
+    @endif
     <form action="{{ $formAction }}" method="POST" id="quoteForm" data-unsaved-warning="true">
         @csrf
         @method($formMethod)

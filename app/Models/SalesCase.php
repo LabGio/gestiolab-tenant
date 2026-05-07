@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SalesCase extends Model
@@ -35,6 +36,7 @@ class SalesCase extends Model
         'customer_id',
         'agent_id',
         'product_id',
+        'current_quote_id',
         'title',
         'description',
         'internal_notes',
@@ -72,9 +74,19 @@ class SalesCase extends Model
         return $this->belongsTo(Product::class);
     }
 
-    public function quote(): HasOne
+    public function quote(): BelongsTo
     {
-        return $this->hasOne(Quote::class, 'sales_case_id');
+        return $this->belongsTo(Quote::class, 'current_quote_id');
+    }
+
+    public function currentQuote(): BelongsTo
+    {
+        return $this->belongsTo(Quote::class, 'current_quote_id');
+    }
+
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(Quote::class, 'sales_case_id')->orderByDesc('version_number')->orderByDesc('id');
     }
 
     public function createdBy(): BelongsTo

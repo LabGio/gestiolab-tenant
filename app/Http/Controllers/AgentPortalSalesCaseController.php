@@ -39,7 +39,7 @@ class AgentPortalSalesCaseController extends Controller
         $agent = $this->currentAgent();
         $this->assertOwnership($salesCase, $agent);
 
-        $salesCase->load(['customer', 'product', 'quote.order']);
+        $salesCase->load(['customer', 'product', 'quote.order', 'quotes.order']);
 
         return view('sa.sales_cases.show', compact('agent', 'salesCase'));
     }

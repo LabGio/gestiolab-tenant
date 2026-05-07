@@ -64,7 +64,7 @@ class AgentPortalQuoteController extends Controller
 
         return view('quotes.edit', array_merge(
             $this->quoteWorkflowService->formData($quote, $salesCase->customer_id),
-            $this->viewContext($salesCase, $quote, route('sa.sales-cases.quotes.update', [$salesCase, $quote]), 'PATCH', 'Aggiorna preventivo')
+            $this->viewContext($salesCase, $quote, route('sa.sales-cases.quotes.update', [$salesCase, $quote]), 'PATCH', 'Salva nuova versione')
         ));
     }
 
@@ -143,7 +143,7 @@ class AgentPortalQuoteController extends Controller
             'salesCase' => $salesCase,
             'customerLocked' => true,
             'layoutView' => 'sa.layouts.app',
-            'pageTitle' => $quote->exists ? 'Modifica preventivo pratica' : 'Nuovo preventivo pratica',
+            'pageTitle' => $quote->exists ? 'Nuova versione preventivo pratica' : 'Nuovo preventivo pratica',
             'formAction' => $formAction,
             'formMethod' => $formMethod,
             'cancelUrl' => route('sa.sales-cases.show', $salesCase),

@@ -11,6 +11,7 @@ use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -105,6 +106,12 @@ class QuoteWorkflowService
     public function save(array $data, ?Quote $quote = null, array $extraAttributes = []): array
     {
         $customer = Customer::where('company_name', $data['customer_name'])->firstOrFail();
+        $salesCaseId = (int) ($extraAttributes['sales_case_id'] ?? $quote?->sales_case_id ?? 0);
+
+        if ($salesCaseId > 0) {
+            return $this->saveSalesCaseQuoteVersion($data, $customer, $quote, $extraAttributes, $salesCaseId);
+        }
+
         $isUpdate = $quote !== null;
 
         $attributes = array_merge([
@@ -125,20 +132,7 @@ class QuoteWorkflowService
             $quote->saveQuietly();
         }
 
-        $quote->items()->delete();
-
-        foreach (($data['items'] ?? []) as $itemData) {
-            $product = Product::findOrFail((int) $itemData['product_id']);
-            $resolvedName = (string) ($product->name ?? '');
-            $itemData['nameproduct'] = function_exists('mb_substr')
-                ? mb_substr($resolvedName, 0, 100)
-                : substr($resolvedName, 0, 100);
-            $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
-            $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
-            $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
-            $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
-            $quote->items()->create($itemData);
-        }
+        $this->syncQuoteItems($quote, $data['items'] ?? [], true);
 
         $order = null;
         $message = $isUpdate ? 'Preventivo aggiornato con successo.' : 'Preventivo creato con successo.';
@@ -177,6 +171,81 @@ class QuoteWorkflowService
             'order' => $order,
             'message' => $message,
         ];
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     * @param array<string,mixed> $extraAttributes
+     * @return array{quote: Quote, order: mixed, message: string}
+     */
+    private function saveSalesCaseQuoteVersion(array $data, Customer $customer, ?Quote $quote, array $extraAttributes, int $salesCaseId): array
+    {
+        return DB::transaction(function () use ($data, $customer, $quote, $extraAttributes, $salesCaseId) {
+            $isUpdate = $quote !== null;
+
+            $attributes = array_merge([
+                'customer_id' => $customer->id,
+                'sales_case_id' => $salesCaseId,
+                'version_number' => $this->nextSalesCaseQuoteVersionNumber($salesCaseId),
+                'parent_quote_id' => $quote?->id,
+                'quote_date' => $data['quote_date'],
+                'total' => $data['total'],
+                'status' => $data['status'],
+            ], $extraAttributes);
+
+            unset($attributes['quote_number']);
+
+            $newQuote = Quote::create($attributes);
+
+            if (!$isUpdate && !empty($data['quote_number'])) {
+                $newQuote->quote_number = $data['quote_number'];
+                $newQuote->saveQuietly();
+            }
+
+            $this->syncQuoteItems($newQuote, $data['items'] ?? []);
+
+            $order = null;
+            $message = $isUpdate
+                ? 'Nuova versione del preventivo creata con successo.'
+                : 'Preventivo creato con successo.';
+
+            $newQuote->loadMissing('items.product');
+
+            if ($newQuote->status === 'accepted'
+                && !$newQuote->order()->exists()
+                && !$this->salesCaseQuoteOrderExists($salesCaseId)) {
+                try {
+                    $order = $this->convertQuoteToOrder->execute($newQuote);
+                    $message = $isUpdate
+                        ? 'Nuova versione del preventivo creata e ordine generato con successo.'
+                        : 'Preventivo creato e ordine generato con successo.';
+                } catch (ValidationException $e) {
+                    Log::warning('Conversione preventivo->ordine non eseguita', [
+                        'quote_id' => $newQuote->id,
+                        'errors' => $e->errors(),
+                    ]);
+                    $errors = Arr::flatten($e->errors());
+                    $message = ($isUpdate ? 'Nuova versione del preventivo creata' : 'Preventivo creato')
+                        . ', ma non e stato possibile creare l\'ordine: ' . implode(' ', $errors);
+                } catch (\Throwable $e) {
+                    Log::error('Errore durante conversione preventivo->ordine', [
+                        'quote_id' => $newQuote->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                    $message = ($isUpdate ? 'Nuova versione del preventivo creata' : 'Preventivo creato')
+                        . ', ma si e verificato un errore durante la creazione dell\'ordine.';
+                }
+            }
+
+            $newQuote->refresh()->loadMissing('salesCase', 'order');
+            $this->syncSalesCase($newQuote);
+
+            return [
+                'quote' => $newQuote,
+                'order' => $order,
+                'message' => $message,
+            ];
+        });
     }
 
     public function buildPdf(Quote $quote): mixed
@@ -274,8 +343,13 @@ class QuoteWorkflowService
         $updates = [];
         $hasOrder = (bool) $quote->order;
 
+        if ((int) $salesCase->current_quote_id !== (int) $quote->id) {
+            $updates['current_quote_id'] = $quote->id;
+        }
+
         if ($hasOrder || $quote->status === 'converted') {
             $updates = [
+                'current_quote_id' => $quote->id,
                 'status' => SalesCase::STATUS_WON,
                 'closed_at' => now(),
                 'last_outcome_at' => now(),
@@ -283,6 +357,7 @@ class QuoteWorkflowService
             ];
         } elseif ($quote->status === 'rejected') {
             $updates = [
+                'current_quote_id' => $quote->id,
                 'status' => SalesCase::STATUS_LOST,
                 'closed_at' => now(),
                 'last_outcome_at' => now(),
@@ -290,6 +365,7 @@ class QuoteWorkflowService
             ];
         } elseif (in_array($quote->status, ['draft', 'sent', 'accepted'], true) && !$salesCase->isClosed()) {
             $updates = [
+                'current_quote_id' => $quote->id,
                 'status' => SalesCase::STATUS_IN_PROGRESS,
                 'closed_at' => null,
                 'accepted_at' => $salesCase->accepted_at ?: now(),
@@ -322,5 +398,46 @@ class QuoteWorkflowService
         }
 
         return sprintf('QUO%d-%06d', $year, $seq);
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $items
+     */
+    private function syncQuoteItems(Quote $quote, array $items, bool $replaceExisting = false): void
+    {
+        if ($replaceExisting) {
+            $quote->items()->delete();
+        }
+
+        foreach ($items as $itemData) {
+            $product = Product::findOrFail((int) $itemData['product_id']);
+            $resolvedName = (string) ($product->name ?? '');
+            $itemData['nameproduct'] = function_exists('mb_substr')
+                ? mb_substr($resolvedName, 0, 100)
+                : substr($resolvedName, 0, 100);
+            $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+            $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
+            $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
+            $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
+            $quote->items()->create($itemData);
+        }
+    }
+
+    private function nextSalesCaseQuoteVersionNumber(int $salesCaseId): int
+    {
+        $currentMaxVersion = (int) Quote::query()
+            ->where('sales_case_id', $salesCaseId)
+            ->lockForUpdate()
+            ->max('version_number');
+
+        return max(1, $currentMaxVersion + 1);
+    }
+
+    private function salesCaseQuoteOrderExists(int $salesCaseId): bool
+    {
+        return Quote::query()
+            ->where('sales_case_id', $salesCaseId)
+            ->whereHas('order')
+            ->exists();
     }
 }

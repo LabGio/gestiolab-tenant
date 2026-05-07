@@ -74,7 +74,13 @@
                                 <td>{{ $salesCase->agent?->name ?? 'Non assegnato' }}</td>
                                 <td>{{ $salesCase->title }}</td>
                                 <td><span class="badge text-bg-light">{{ $salesCase->status_label }}</span></td>
-                                <td>{{ $salesCase->quote?->quote_number ?? '—' }}</td>
+                                <td>
+                                    @if($salesCase->quote)
+                                        {{ $salesCase->quote->quote_number }} (v{{ $salesCase->quote->version_number ?? 1 }})
+                                    @else
+                                        —
+                                    @endif
+                                </td>
                                 <td>{{ $salesCase->quote?->order?->order_number ?? '—' }}</td>
                                 <td>{{ $salesCase->expected_value ? number_format((float) $salesCase->expected_value, 2, ',', '.') . ' EUR' : '-' }}</td>
                                 <td>{{ $salesCase->updated_at?->format('d/m/Y H:i') }}</td>

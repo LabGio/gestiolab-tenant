@@ -16,6 +16,8 @@ class Quote extends Model
     protected $fillable = [
         'customer_id',
         'sales_case_id',
+        'version_number',
+        'parent_quote_id',
         'quote_date',
         'total',
         'status',
@@ -36,6 +38,16 @@ class Quote extends Model
     public function salesCase(): BelongsTo
     {
         return $this->belongsTo(SalesCase::class);
+    }
+
+    public function parentQuote(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_quote_id');
+    }
+
+    public function childQuotes(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_quote_id')->orderByDesc('version_number')->orderByDesc('id');
     }
 
     public function items(): HasMany
