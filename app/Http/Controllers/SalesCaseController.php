@@ -21,6 +21,7 @@ class SalesCaseController extends Controller
         $filters = $request->validate([
             'agent_id' => ['nullable', 'integer', 'exists:agents,id'],
             'status' => ['nullable', 'string'],
+            'customer_id' => ['nullable', 'integer', 'exists:subjects,id'],
             'customer' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -28,6 +29,7 @@ class SalesCaseController extends Controller
             ->with(['agent', 'customer', 'product', 'quote.order'])
             ->when(!empty($filters['agent_id']), fn ($query) => $query->where('agent_id', $filters['agent_id']))
             ->when(!empty($filters['status']), fn ($query) => $query->where('status', $filters['status']))
+            ->when(!empty($filters['customer_id']), fn ($query) => $query->where('customer_id', $filters['customer_id']))
             ->when(!empty($filters['customer']), function ($query) use ($filters) {
                 $query->whereHas('customer', function ($customerQuery) use ($filters) {
                     $customerQuery->where('company_name', 'like', '%' . $filters['customer'] . '%');
@@ -38,15 +40,16 @@ class SalesCaseController extends Controller
             ->withQueryString();
 
         $agents = Agent::query()->where('is_active', true)->orderBy('name')->get();
+        $customers = Customer::query()->orderBy('company_name')->get(['id', 'company_name']);
         $statusLabels = SalesCase::STATUS_LABELS;
 
-        return view('sales_cases.index', compact('salesCases', 'agents', 'statusLabels', 'filters'));
+        return view('sales_cases.index', compact('salesCases', 'agents', 'customers', 'statusLabels', 'filters'));
     }
 
     public function create()
     {
         return view('sales_cases.create', $this->formData(new SalesCase([
-            'status' => SalesCase::STATUS_PENDING,
+            'status' => SalesCase::STATUS_UNASSIGNED,
             'priority' => 'media',
         ])));
     }
@@ -54,6 +57,7 @@ class SalesCaseController extends Controller
     public function store(Request $request)
     {
         $data = $this->validatedData($request);
+        $data = $this->normalizeAssignmentStatus($data);
         $data['created_by'] = $request->user()->id;
         $data['updated_by'] = $request->user()->id;
         $data = $this->normalizeStatusDates($data, null);
@@ -71,6 +75,7 @@ class SalesCaseController extends Controller
     public function update(Request $request, SalesCase $salesCase)
     {
         $data = $this->validatedData($request);
+        $data = $this->normalizeAssignmentStatus($data);
         $data['updated_by'] = $request->user()->id;
         $data = $this->normalizeStatusDates($data, $salesCase);
 
@@ -119,12 +124,7 @@ class SalesCaseController extends Controller
                     'total' => $items->count(),
                     'won' => $items->where('status', SalesCase::STATUS_WON)->count(),
                     'lost' => $items->where('status', SalesCase::STATUS_LOST)->count(),
-                    'open' => $items->whereIn('status', [
-                        SalesCase::STATUS_PENDING,
-                        SalesCase::STATUS_ACCEPTED,
-                        SalesCase::STATUS_IN_PROGRESS,
-                        SalesCase::STATUS_ON_HOLD,
-                    ])->count(),
+                    'open' => $items->whereIn('status', SalesCase::openStatuses())->count(),
                 ];
             })
             ->sortBy('agent_name')
@@ -166,6 +166,19 @@ class SalesCaseController extends Controller
             'result_reason' => ['nullable', 'string', 'max:255'],
             'expected_value' => ['nullable', 'numeric', 'min:0'],
         ]);
+    }
+
+    private function normalizeAssignmentStatus(array $data): array
+    {
+        if (empty($data['agent_id']) && $data['status'] === SalesCase::STATUS_PENDING) {
+            $data['status'] = SalesCase::STATUS_UNASSIGNED;
+        }
+
+        if (!empty($data['agent_id']) && $data['status'] === SalesCase::STATUS_UNASSIGNED) {
+            $data['status'] = SalesCase::STATUS_PENDING;
+        }
+
+        return $data;
     }
 
     private function normalizeStatusDates(array $data, ?SalesCase $salesCase): array

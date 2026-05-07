@@ -11,6 +11,7 @@ class SalesCase extends Model
 {
     use HasFactory;
 
+    public const STATUS_UNASSIGNED = 'unassigned';
     public const STATUS_PENDING = 'pending';
     public const STATUS_REJECTED_BY_AGENT = 'rejected_by_agent';
     public const STATUS_ACCEPTED = 'accepted';
@@ -20,6 +21,7 @@ class SalesCase extends Model
     public const STATUS_ON_HOLD = 'on_hold';
 
     public const STATUS_LABELS = [
+        self::STATUS_UNASSIGNED => 'Non assegnata',
         self::STATUS_PENDING => 'Assegnata',
         self::STATUS_REJECTED_BY_AGENT => 'Rifiutata agente',
         self::STATUS_ACCEPTED => 'Accettata',
@@ -88,6 +90,17 @@ class SalesCase extends Model
     public function getStatusLabelAttribute(): string
     {
         return self::STATUS_LABELS[$this->status] ?? $this->status;
+    }
+
+    public static function openStatuses(): array
+    {
+        return [
+            self::STATUS_UNASSIGNED,
+            self::STATUS_PENDING,
+            self::STATUS_ACCEPTED,
+            self::STATUS_IN_PROGRESS,
+            self::STATUS_ON_HOLD,
+        ];
     }
 
     public function isClosed(): bool

@@ -141,6 +141,7 @@ class AgentPortalQuoteController extends Controller
         return [
             'quote' => $quote,
             'salesCase' => $salesCase,
+            'customerLocked' => true,
             'layoutView' => 'sa.layouts.app',
             'pageTitle' => $quote->exists ? 'Modifica preventivo pratica' : 'Nuovo preventivo pratica',
             'formAction' => $formAction,

@@ -17,12 +17,17 @@
         <div class="row g-3 align-items-end">
             <div class="col-md-6">
                 <label for="customer_name">Cliente</label>
-                <select class="form-control" id="customer_name" name="customer_name" required>
-                    <option value="">-- Seleziona un cliente --</option>
-                    @foreach($customers as $customer)
-                        <option value="{{ $customer->company_name }}" {{ old('customer_name') == $customer->company_name ? 'selected' : '' }}>{{ $customer->company_name }}</option>
-                    @endforeach
-                </select>
+                @if($customerLocked ?? false)
+                    <input type="text" class="form-control" value="{{ old('customer_name', $salesCase->customer?->company_name) }}" readonly>
+                    <input type="hidden" id="customer_name" name="customer_name" value="{{ old('customer_name', $salesCase->customer?->company_name) }}">
+                @else
+                    <select class="form-control" id="customer_name" name="customer_name" required>
+                        <option value="">-- Seleziona un cliente --</option>
+                        @foreach($customers as $customer)
+                            <option value="{{ $customer->company_name }}" {{ old('customer_name') == $customer->company_name ? 'selected' : '' }}>{{ $customer->company_name }}</option>
+                        @endforeach
+                    </select>
+                @endif
             </div>
 
             <div class="col-md-2" id="quoteNumberGroup">

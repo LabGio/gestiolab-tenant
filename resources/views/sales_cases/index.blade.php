@@ -14,8 +14,13 @@
         <div class="card-body">
             <form method="GET" action="{{ route('sales-cases.index') }}" class="row g-3 align-items-end">
                 <div class="col-md-4">
-                    <label class="form-label">Cliente</label>
-                    <input type="text" name="customer" class="form-control" value="{{ $filters['customer'] ?? '' }}">
+                    <label for="customer_id" class="form-label">Cliente</label>
+                    <select name="customer_id" id="customer_id" class="form-select">
+                        <option value="">Tutti</option>
+                        @foreach($customers as $customer)
+                            <option value="{{ $customer->id }}" @selected((string) ($filters['customer_id'] ?? '') === (string) $customer->id)>{{ $customer->company_name }}</option>
+                        @endforeach
+                    </select>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Agente</label>
@@ -91,3 +96,22 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const customerSelect = document.getElementById('customer_id');
+
+            if (!customerSelect || typeof TomSelect === 'undefined' || customerSelect.tomselect) {
+                return;
+            }
+
+            new TomSelect(customerSelect, {
+                create: false,
+                allowEmptyOption: true,
+                maxOptions: 1000,
+                placeholder: 'Tutti'
+            });
+        });
+    </script>
+@endpush

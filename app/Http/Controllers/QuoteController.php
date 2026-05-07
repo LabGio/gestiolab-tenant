@@ -85,6 +85,7 @@ class QuoteController extends Controller
             $this->quoteWorkflowService->formData(),
             [
                 'quote' => $quote,
+                'customerLocked' => false,
                 'layoutView' => 'layouts.app',
                 'pageTitle' => 'Nuovo Preventivo',
                 'formAction' => route('quotes.store'),
@@ -122,6 +123,7 @@ class QuoteController extends Controller
             $this->quoteWorkflowService->formData($quote),
             [
                 'quote' => $quote,
+                'customerLocked' => false,
                 'layoutView' => 'layouts.app',
                 'pageTitle' => 'Modifica Preventivo',
                 'formAction' => route('quotes.update', $quote),

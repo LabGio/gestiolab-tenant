@@ -83,8 +83,29 @@
     </div>
 
     <div class="col-12">
-        <label for="result_reason" class="form-label">Motivazione esito</label>
+        <label for="result_reason" class="form-label">Motivazione stato</label>
         <input type="text" name="result_reason" id="result_reason" class="form-control @error('result_reason') is-invalid @enderror" value="{{ old('result_reason', $salesCase->result_reason) }}">
         @error('result_reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 </div>
+
+@once
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const customerSelect = document.getElementById('customer_id');
+
+                if (!customerSelect || typeof TomSelect === 'undefined' || customerSelect.tomselect) {
+                    return;
+                }
+
+                new TomSelect(customerSelect, {
+                    create: false,
+                    allowEmptyOption: true,
+                    maxOptions: 1000,
+                    placeholder: 'Seleziona cliente'
+                });
+            });
+        </script>
+    @endpush
+@endonce

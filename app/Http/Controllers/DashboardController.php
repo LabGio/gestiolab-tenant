@@ -102,12 +102,7 @@ class DashboardController extends Controller
 
         if (config('features.sales_agents')) {
             $stats['sales_cases_open'] = SalesCase::query()
-                ->whereIn('status', [
-                    SalesCase::STATUS_PENDING,
-                    SalesCase::STATUS_ACCEPTED,
-                    SalesCase::STATUS_IN_PROGRESS,
-                    SalesCase::STATUS_ON_HOLD,
-                ])
+                ->whereIn('status', SalesCase::openStatuses())
                 ->count();
             $stats['sales_cases_won_month'] = SalesCase::query()
                 ->where('status', SalesCase::STATUS_WON)

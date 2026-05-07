@@ -31,7 +31,7 @@
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const custEl = document.getElementById('customer_name');
-        if (custEl && typeof TomSelect !== 'undefined') {
+        if (custEl && custEl.tagName === 'SELECT' && typeof TomSelect !== 'undefined') {
             new TomSelect(custEl, {
                 create: false,
                 allowEmptyOption: true,

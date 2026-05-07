@@ -104,7 +104,7 @@
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label">Esito / motivazione</label>
+                        <label class="form-label">Motivazione stato</label>
                         <input type="text" name="result_reason" class="form-control" value="{{ old('result_reason', $salesCase->result_reason) }}">
                     </div>
 
