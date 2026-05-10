@@ -37,9 +37,6 @@ $run = static function (string $command, array $params = []) use ($kernel, &$exi
     }
 };
 
-// Make sure config picks up env changes.
-$run('config:clear');
-
 // 1) Poll Pool notifications (no sending).
 $run('fatturapa:poll');
 

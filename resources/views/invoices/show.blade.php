@@ -373,8 +373,9 @@
             return match ($status) {
                 'sent' => 'bg-primary',
                 'accepted' => 'bg-success',
+                'discarded' => 'bg-danger',
                 'rejected' => 'bg-danger',
-                'notified' => 'bg-info text-dark',
+                'notified' => 'bg-success',
                 'error' => 'bg-danger',
                 default => 'bg-secondary',
             };
@@ -383,12 +384,50 @@
         $fatturapaStatusLabels = [
             'draft' => 'Bozza',
             'sent' => 'Inviata',
-            'accepted' => 'Accettata',
+            'accepted' => 'Ricevuta da SDI',
             'rejected' => 'Rifiutata',
-            'notified' => 'Notificata',
+            'notified' => 'Consegnata',
             'discarded' => 'Scartata',
             'error' => 'Errore',
         ];
+
+        $fpaStatus = $invoice->isSentToFatturapa() ? ($invoice->fatturapa_status ?: 'sent') : 'draft';
+        $latestFatturapaNotification = !empty($fatturapaNotifications) && $fatturapaNotifications->count()
+            ? $fatturapaNotifications->first()
+            : null;
+
+        $statusMessage = match ($fpaStatus) {
+            'accepted' => 'SDI ha ricevuto correttamente la fattura. La consegna al destinatario puo ancora arrivare come notifica successiva.',
+            'notified' => 'SDI ha confermato la consegna della fattura al destinatario.',
+            'discarded' => 'SDI ha scartato la fattura. Controlla il dettaglio dell\'errore prima di un nuovo invio.',
+            'rejected' => 'Il documento risulta rifiutato. Verifica l\'esito e gli eventuali dettagli presenti nella notifica.',
+            'error' => 'La gestione FatturaPA segnala un errore da verificare.',
+            'sent' => 'Fattura inviata a SDI. In attesa di esito o conferma di consegna.',
+            default => null,
+        };
+
+        $statusAlertClass = match ($fpaStatus) {
+            'accepted', 'notified' => 'alert-success',
+            'discarded', 'rejected', 'error' => 'alert-danger',
+            'sent' => 'alert-info',
+            default => 'alert-secondary',
+        };
+
+        $statusTimestampLabel = match ($fpaStatus) {
+            'accepted' => 'Ricevuta da SDI il',
+            'notified' => 'Consegnata il',
+            'sent' => 'Inviata il',
+            'discarded', 'rejected', 'error' => 'Ultimo esito il',
+            default => null,
+        };
+
+        $statusTimestamp = match ($fpaStatus) {
+            'accepted' => $invoice->fatturapa_accepted_at,
+            'notified' => $invoice->fatturapa_notified_at,
+            'sent' => $invoice->fatturapa_sent_at,
+            'discarded', 'rejected', 'error' => $latestFatturapaNotification?->received_at,
+            default => null,
+        };
     @endphp
 
     <div class="card mb-4">
@@ -399,16 +438,18 @@
                     <div class="text-muted small">Gestione FatturaPA (ciclo attivo)</div>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
+                    @php $canSendToFatturapa = $invoice->canSendToFatturapa(); @endphp
                     <a href="{{ route('notifications.index', ['invoice_id' => $invoice->id]) }}" class="btn btn-sm btn-outline-secondary">
                         <i class="bi bi-bell me-1"></i> Notifiche SDI
                     </a>
 
-                    @if(!$invoice->isSentToFatturapa())
+                    @if($canSendToFatturapa)
                         @if((bool) config('features.fatturapa_send'))
-                            <form method="POST" action="{{ route('fatturapa.send', $invoice) }}" onsubmit="return confirm('Inviare la fattura a FatturaPA?')">
+                            <form method="POST" action="{{ route('fatturapa.send', $invoice) }}" onsubmit="return confirm('{{ $invoice->isDiscardedByFatturapa() ? 'La fattura verra reinviata a FatturaPA con i dati aggiornati. Continuare?' : 'Inviare la fattura a FatturaPA?' }}')">
                                 @csrf
-                                <button class="btn btn-sm btn-primary" type="submit">
-                                    <i class="bi bi-send me-1"></i> Invia a FatturaPA
+                                <button class="btn btn-sm {{ $invoice->isDiscardedByFatturapa() ? 'btn-warning' : 'btn-primary' }}" type="submit">
+                                    <i class="bi {{ $invoice->isDiscardedByFatturapa() ? 'bi-arrow-repeat' : 'bi-send' }} me-1"></i>
+                                    {{ $invoice->isDiscardedByFatturapa() ? 'Correggi e reinvia' : 'Invia a FatturaPA' }}
                                 </button>
                             </form>
                         @endif
@@ -446,7 +487,6 @@
                     <div class="mb-2">
                         <div class="text-muted small">Stato FatturaPA</div>
                         @if($invoice->isSentToFatturapa())
-                            @php $fpaStatus = $invoice->fatturapa_status ?: 'sent'; @endphp
                             <span class="badge {{ $fatturapaBadgeClass($fpaStatus) }}">
                                 {{ $fatturapaStatusLabels[$fpaStatus] ?? strtoupper((string) $fpaStatus) }}
                             </span>
@@ -468,10 +508,33 @@
                             <div class="fw-semibold">{{ $invoice->fatturapa_sent_at?->format('d/m/Y H:i') ?? '-' }}</div>
                         </div>
                         <div class="col-12 col-md-6">
-                            <div class="text-muted small">Accettata il</div>
+                            <div class="text-muted small">Ricevuta da SDI il</div>
                             <div class="fw-semibold">{{ $invoice->fatturapa_accepted_at?->format('d/m/Y H:i') ?? '-' }}</div>
                         </div>
+                        <div class="col-12 col-md-6">
+                            <div class="text-muted small">Consegnata il</div>
+                            <div class="fw-semibold">{{ $invoice->fatturapa_notified_at?->format('d/m/Y H:i') ?? '-' }}</div>
+                        </div>
                     </div>
+
+                    @if($invoice->isSentToFatturapa() && $statusMessage)
+                        <div class="alert {{ $statusAlertClass }} mt-3 mb-0">
+                            <div class="fw-semibold mb-1">Esito SDI</div>
+                            <div>{{ $statusMessage }}</div>
+                            @if($statusTimestampLabel && $statusTimestamp)
+                                <div class="small mt-2 mb-0">
+                                    <strong>{{ $statusTimestampLabel }}:</strong>
+                                    {{ $statusTimestamp->format('d/m/Y H:i') }}
+                                </div>
+                            @endif
+                            @if($latestFatturapaNotification && !empty($latestFatturapaNotification->description))
+                                <div class="small mt-2 mb-0">
+                                    <strong>Ultima notifica:</strong>
+                                    {{ $latestFatturapaNotification->description }}
+                                </div>
+                            @endif
+                        </div>
+                    @endif
 
                     @if(!empty($invoice->fatturapa_error_message))
                         <div class="alert alert-danger mt-3 mb-0">

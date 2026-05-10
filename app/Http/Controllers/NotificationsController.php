@@ -327,6 +327,14 @@ class NotificationsController extends Controller
             return;
         }
 
+        if ($descrLower !== '' && (str_contains($descrLower, 'accett') || str_contains($descrLower, 'ricevut'))) {
+            ($invoice ?: $creditNote)->update([
+                'fatturapa_status' => 'accepted',
+                'fatturapa_accepted_at' => $notification->received_at ?? now(),
+            ]);
+            return;
+        }
+
         if ($descrLower !== '' && str_contains($descrLower, 'scarto')) {
             $doc = $invoice ?: $creditNote;
             $doc->update([

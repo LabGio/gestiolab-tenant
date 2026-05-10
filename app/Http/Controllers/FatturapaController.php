@@ -52,8 +52,7 @@ class FatturapaController extends Controller
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
         }
 
-        // Verifica che la fattura non sia già stata inviata
-        if ($invoice->isSentToFatturapa()) {
+        if (!$invoice->canSendToFatturapa()) {
             return redirect()
                 ->route('fatturapa.show', $invoice)
                 ->with('warning', 'Questa fattura è già stata inviata a FatturaPA');
@@ -75,7 +74,7 @@ class FatturapaController extends Controller
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
         }
 
-        if ($invoice->isSentToFatturapa()) {
+        if (!$invoice->canSendToFatturapa()) {
             return redirect()
                 ->route('invoices.show', $invoice)
                 ->with('warning', 'Questa fattura è già stata inviata a FatturaPA');
@@ -130,6 +129,10 @@ class FatturapaController extends Controller
             // Completa l'upload
             if (!$service->uploadStop($uploadStartData['Name'] ?? $fileName)) {
                 throw new \Exception('Errore nel completamento dell\'upload');
+            }
+
+            if ($invoice->isDiscardedByFatturapa()) {
+                $this->resetInvoiceFatturapaStateForResubmission($invoice);
             }
 
             // Aggiorna lo status della fattura
@@ -233,6 +236,21 @@ class FatturapaController extends Controller
         return '<div class="fw-bold mb-1">' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</div>'
             . '<div class="mb-2">Controlla questi campi prima di riprovare:</div>'
             . '<ul class="mb-0">' . $items . '</ul>';
+    }
+
+    private function resetInvoiceFatturapaStateForResubmission(Invoice $invoice): void
+    {
+        $invoice->update([
+            'fatturapa_key' => null,
+            'fatturapa_status' => null,
+            'fatturapa_sent_at' => null,
+            'fatturapa_accepted_at' => null,
+            'fatturapa_notified_at' => null,
+            'fatturapa_error_message' => null,
+            'fatturapa_error_details' => null,
+            'fatturapa_xml_path' => null,
+            'fatturapa_receipt_path' => null,
+        ]);
     }
 
     /**

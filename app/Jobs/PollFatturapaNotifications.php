@@ -432,8 +432,12 @@ class PollFatturapaNotifications implements ShouldQueue
         // Pool rows don't expose a consistent "Type" field; infer from RowKey/Descrizione.
         $data = $notification->notification_data ?? [];
         $rowKey = is_array($data) ? ($data['RowKey'] ?? null) : null;
+        $rawType = is_array($data)
+            ? (string) (($data['Tipo'] ?? $data['Type'] ?? $notification->notification_type ?? ''))
+            : (string) ($notification->notification_type ?? '');
         $descr = is_array($data) ? (string) ($data['Descrizione'] ?? '') : '';
 
+        $typeLower = mb_strtolower($rawType);
         $descrLower = mb_strtolower($descr);
 
         if ($rowKey && str_contains($rowKey, '_RC_')) {
@@ -441,8 +445,18 @@ class PollFatturapaNotifications implements ShouldQueue
             return;
         }
 
-        if ($descrLower !== '' && (str_contains($descrLower, 'scarto') || str_contains($descrLower, 'rifiut'))) {
+        if ($this->isDiscardNotification($typeLower, $descrLower)) {
+            $this->handleDiscard($notification, $invoice);
+            return;
+        }
+
+        if ($this->isRejectionNotification($typeLower, $descrLower)) {
             $this->handleRejection($notification, $invoice);
+            return;
+        }
+
+        if ($this->isAcceptanceNotification($typeLower, $descrLower)) {
+            $this->handleReceipt($notification, $invoice);
             return;
         }
 
@@ -505,7 +519,9 @@ class PollFatturapaNotifications implements ShouldQueue
     private function handleRejection(FatturapaNotification $notification, Invoice $invoice): void
     {
         $errorDetails = $notification->notification_data['ErrorCode'] ?? 'Unknown';
-        $errorMessage = $notification->notification_data['ErrorMessage'] ?? 'La fattura è stata rifiutata';
+        $errorMessage = $notification->notification_data['Descrizione']
+            ?? $notification->notification_data['ErrorMessage']
+            ?? 'La fattura è stata rifiutata';
 
         $invoice->update([
             'fatturapa_status' => 'rejected',
@@ -531,13 +547,49 @@ class PollFatturapaNotifications implements ShouldQueue
     {
         $invoice->update([
             'fatturapa_status' => 'discarded',
-            'fatturapa_error_message' => 'La fattura è stata scartata',
+            'fatturapa_error_message' => $notification->notification_data['Descrizione']
+                ?? $notification->notification_data['ErrorMessage']
+                ?? 'La fattura è stata scartata',
         ]);
 
         Log::warning('Fattura scartata da FatturaPA', [
             'invoice_id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
         ]);
+    }
+
+    private function isDiscardNotification(string $typeLower, string $descrLower): bool
+    {
+        return str_contains($typeLower, 'scarto')
+            || str_contains($descrLower, 'scarto');
+    }
+
+    private function isRejectionNotification(string $typeLower, string $descrLower): bool
+    {
+        return str_contains($typeLower, 'rifiut')
+            || str_contains($descrLower, 'rifiut');
+    }
+
+    private function isAcceptanceNotification(string $typeLower, string $descrLower): bool
+    {
+        if ($typeLower === '' && $descrLower === '') {
+            return false;
+        }
+
+        if (str_contains($typeLower, 'scarto') || str_contains($typeLower, 'rifiut')) {
+            return false;
+        }
+
+        if (str_contains($descrLower, 'scarto') || str_contains($descrLower, 'rifiut')) {
+            return false;
+        }
+
+        return str_contains($typeLower, 'ricev')
+            || str_contains($typeLower, 'receipt')
+            || str_contains($typeLower, 'accett')
+            || str_contains($descrLower, 'accett')
+            || str_contains($descrLower, 'ricevut')
+            || str_contains($descrLower, 'presa in carico');
     }
 
     /**

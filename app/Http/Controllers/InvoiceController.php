@@ -50,7 +50,10 @@ class InvoiceController extends Controller
 
 		if ($fatturapaFilter) {
 			if ($fatturapaFilter === 'to_send') {
-				$query->whereNull('fatturapa_key');
+				$query->where(function ($q) {
+					$q->whereNull('fatturapa_key')
+					  ->orWhere('fatturapa_status', 'discarded');
+				});
 			} elseif ($fatturapaFilter === 'sent_any') {
 				$query->whereNotNull('fatturapa_key');
 			} elseif ($fatturapaFilter === 'pending_notifications') {

@@ -146,6 +146,7 @@
                             };
 
                             $fpaBadge = match ($fpaStatus) {
+                                'accepted' => ['bg-success', 'SDI: RICEVUTA'],
                                 'notified' => ['bg-success', 'SDI: CONSEGNATA'],
                                 'rejected' => ['bg-danger', 'SDI: SCARTATA'],
                                 'discarded' => ['bg-danger', 'SDI: SCARTATA'],
@@ -204,12 +205,13 @@
                                 </a>
                             </li>
 
-                            @if(!$invoice->isSentToFatturapa() && (bool) config('features.fatturapa_send'))
+                            @if($invoice->canSendToFatturapa() && (bool) config('features.fatturapa_send'))
                                 <li>
-                                    <form action="{{ route('fatturapa.send', $invoice) }}" method="POST" onsubmit="return confirm('Inviare la fattura a FatturaPA?')">
+                                    <form action="{{ route('fatturapa.send', $invoice) }}" method="POST" onsubmit="return confirm('{{ $invoice->isDiscardedByFatturapa() ? 'La fattura verra reinviata a FatturaPA con i dati aggiornati. Continuare?' : 'Inviare la fattura a FatturaPA?' }}')">
                                         @csrf
                                         <button type="submit" class="dropdown-item">
-                                            <i class="bi bi-send"></i> Invia a FatturaPA
+                                            <i class="bi {{ $invoice->isDiscardedByFatturapa() ? 'bi-arrow-repeat' : 'bi-send' }}"></i>
+                                            {{ $invoice->isDiscardedByFatturapa() ? 'Correggi e reinvia' : 'Invia a FatturaPA' }}
                                         </button>
                                     </form>
                                 </li>

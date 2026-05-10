@@ -238,6 +238,16 @@ class Invoice extends Model
         return !empty($this->fatturapa_key);
     }
 
+    public function canSendToFatturapa(): bool
+    {
+        return !$this->isSentToFatturapa() || $this->isDiscardedByFatturapa();
+    }
+
+    public function isDiscardedByFatturapa(): bool
+    {
+        return (string) $this->fatturapa_status === 'discarded';
+    }
+
     /**
      * Verifica se la fattura è stata accettata da FatturaPA
      */
