@@ -4,7 +4,7 @@
 <div class="container">
     @php
         $isReadOnly = $workOrder->isClosed();
-        $editableStatuses = \\App\\Models\\WorkOrder::editableStatusLabels();
+        $editableStatuses = \App\Models\WorkOrder::editableStatusLabels();
     @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
