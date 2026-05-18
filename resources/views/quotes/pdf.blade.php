@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Preventivo PDF</title>
     <style>
-        @page { margin: 135px 25px 125px 25px; }
+        @page { margin: 170px 25px 125px 25px; }
 
         body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; font-size: 12px; color: #333; }
-        .header { text-align: center; margin-bottom: 10px; }
+        .header { text-align: left; margin-bottom: 8px; }
         .company { font-size: 16px; font-weight: 700; }
         .meta { margin-bottom: 10px; }
         .logo { margin-bottom: 10px; }
@@ -19,8 +19,16 @@
         .right { text-align: right; }
         .total-row td { border-top: 2px solid #333; font-weight: 700; }
 
-        .meta-table { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
-        .meta-table td { border: none; padding: 0; }
+        .header-layout { width: 100%; border-collapse: collapse; margin: 0 0 8px 0; table-layout: fixed; }
+        .header-layout td { border: none; padding: 0; vertical-align: top; }
+        .company-layout { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
+        .company-layout td { border: none; padding: 0; vertical-align: top; }
+        .company-logo-cell { width: 85px; padding-right: 10px; }
+        .company-logo-cell .logo { margin-bottom: 0; }
+        .company-details { padding-top: 2px; font-size: 11px; line-height: 1.25; }
+        .doc-meta { text-align: right; }
+        .doc-meta .title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+        .doc-meta .row { margin-top: 2px; }
 
         .product-name { font-weight: 700; }
         .product-meta { font-size: 10px; color: #555; margin-top: 2px; }
@@ -72,42 +80,52 @@
     @endphp
 
     <div class="page-header">
-        <div class="header">
-            @if($logoSrc)
-                <div class="logo">
-                    <img src="{{ $logoSrc }}" alt="Logo Azienda">
-                </div>
-            @endif
-                <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
-                <div>
-                    @if(!empty($company['address']) || !empty($company['tax_info']))
-                        {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
-                    @else
-                        Via Esempio 1 — CAP Città — P.IVA 0000000000
-                    @endif
-                </div>
-                @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
-                <div>
-                    @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
-                    @if(!empty($company['rea_info']) && (!empty($company['phone']) || !empty($company['email']) || !empty($company['website']))) — @endif
-                    @if(!empty($company['phone']))Tel: {{ $company['phone'] }}@endif
-                    @if(!empty($company['phone']) && (!empty($company['email']) || !empty($company['website']))) — @endif
-                    @if(!empty($company['email'])){{ $company['email'] }}@endif
-                    @if(!empty($company['email']) && !empty($company['website'])) — @endif
-                    @if(!empty($company['website'])){{ $company['website'] }}@endif
-                </div>
-                @endif
-        </div>
-
-        <div class="meta">
-            <table class="meta-table">
-                <tr>
-                    <td style="width: 34%;"><strong>Preventivo:</strong> {{ $quote->quote_number ? $quote->quote_number : $quote->id }}</td>
-                    <td style="width: 46%;"><strong>Cliente:</strong> {{ optional($quote->customer)->company_name }}</td>
-                    <td style="width: 20%;" class="right"><strong>Data:</strong> {{ $quote->quote_date ? $quote->quote_date->format('d/m/Y') : '' }}</td>
-                </tr>
-            </table>
-        </div>
+        <table class="header-layout">
+            <tr>
+                <td style="width: 68%;">
+                    <div class="header">
+                        <table class="company-layout">
+                            <tr>
+                                @if($logoSrc)
+                                    <td class="company-logo-cell">
+                                        <div class="logo">
+                                            <img src="{{ $logoSrc }}" alt="Logo Azienda">
+                                        </div>
+                                    </td>
+                                @endif
+                                <td class="company-details">
+                                    <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
+                                    <div>
+                                        @if(!empty($company['address']) || !empty($company['tax_info']))
+                                            {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
+                                        @else
+                                            Via Esempio 1 — CAP Città — P.IVA 0000000000
+                                        @endif
+                                    </div>
+                                    @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
+                                    <div>
+                                        @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
+                                        @if(!empty($company['rea_info']) && (!empty($company['phone']) || !empty($company['email']) || !empty($company['website']))) — @endif
+                                        @if(!empty($company['phone']))Tel: {{ $company['phone'] }}@endif
+                                        @if(!empty($company['phone']) && (!empty($company['email']) || !empty($company['website']))) — @endif
+                                        @if(!empty($company['email'])){{ $company['email'] }}@endif
+                                        @if(!empty($company['email']) && !empty($company['website'])) — @endif
+                                        @if(!empty($company['website'])){{ $company['website'] }}@endif
+                                    </div>
+                                    @endif
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </td>
+                <td style="width: 32%;" class="doc-meta">
+                    <div class="title">Preventivo</div>
+                    <div class="row"><strong>Numero:</strong> {{ $quote->quote_number ? $quote->quote_number : $quote->id }}</div>
+                    <div class="row"><strong>Data:</strong> {{ $quote->quote_date ? $quote->quote_date->format('d/m/Y') : '' }}</div>
+                    <div class="row"><strong>Cliente:</strong> {{ optional($quote->customer)->company_name ?: '-' }}</div>
+                </td>
+            </tr>
+        </table>
     </div>
 
     <div class="page-footer">
