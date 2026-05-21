@@ -998,11 +998,13 @@ class PassiveInvoiceController extends Controller
             ->orderByDesc('total_amount')
             ->get();
 
-        $byMonth = ReceivedInvoice::selectRaw('DATE_TRUNC(\'month\', invoice_date) as month')
+        $monthExpression = "DATE_FORMAT(invoice_date, '%Y-%m-01')";
+
+        $byMonth = ReceivedInvoice::selectRaw($monthExpression . ' as month')
             ->selectRaw('COUNT(*) as count')
             ->selectRaw('SUM(total) as total_amount')
-            ->groupByRaw('DATE_TRUNC(\'month\', invoice_date)')
-            ->orderByDesc('month')
+            ->groupByRaw($monthExpression)
+            ->orderByRaw($monthExpression . ' DESC')
             ->get();
 
         $byStatus = ReceivedInvoice::select('status')

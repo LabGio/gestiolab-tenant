@@ -332,6 +332,7 @@ Route::middleware('auth')->group(function () {
         Route::get('notifications/{notification}', [PassiveInvoiceController::class, 'notificationDetail'])->name('notification-detail');
 
         Route::get('list', [PassiveInvoiceController::class, 'index'])->name('index');
+        Route::get('statistics', [PassiveInvoiceController::class, 'statistics'])->name('statistics');
         Route::get('{invoice}', [PassiveInvoiceController::class, 'show'])->name('show');
         Route::get('{invoice}/download-xml', [PassiveInvoiceController::class, 'downloadXml'])->name('download-xml');
 
@@ -351,9 +352,6 @@ Route::middleware('auth')->group(function () {
         Route::post('{invoice}/process', [PassiveInvoiceController::class, 'process'])->name('process');
         Route::post('{invoice}/archive', [PassiveInvoiceController::class, 'archive'])->name('archive');
         Route::post('archive-all', [PassiveInvoiceController::class, 'archiveAll'])->name('archive-all');
-
-        // Statistiche
-        Route::get('statistics', [PassiveInvoiceController::class, 'statistics'])->name('statistics');
     });
 
     // Contabilità (prima nota comune; partita doppia solo in ordinaria)
