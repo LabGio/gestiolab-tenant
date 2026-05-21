@@ -269,6 +269,13 @@ class PassiveInvoiceController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'sku']);
 
+        $serialProducts = $invoice->lines
+            ->pluck('product')
+            ->filter()
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
+
         $conti = collect();
         $codiciIva = collect();
         if (config('features.accounting')) {
@@ -285,7 +292,7 @@ class PassiveInvoiceController extends Controller
                 ->get(['id', 'code', 'description', 'rate', 'nature', 'special_rule']);
         }
 
-        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'products', 'conti', 'codiciIva'));
+        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'products', 'serialProducts', 'conti', 'codiciIva'));
     }
 
     /**
@@ -702,7 +709,6 @@ class PassiveInvoiceController extends Controller
         $linesInput = (array) ($data['lines'] ?? []);
         $updated = 0;
         $createdProducts = 0;
-        $shouldApplyInventory = false;
 
         foreach ($linesInput as $lineId => $row) {
             $line = ReceivedInvoiceLine::query()->where('received_invoice_id', $invoice->id)->find($lineId);
@@ -839,7 +845,6 @@ class PassiveInvoiceController extends Controller
                 $row['inventory_enabled'] = 1;
                 $row['inventory_qty'] = $qty;
                 $row['inventory_mode'] = 'manual';
-                $shouldApplyInventory = true;
             }
 
             $line->conto_id = $row['conto_id'] ?? null;
@@ -883,17 +888,16 @@ class PassiveInvoiceController extends Controller
             $updated++;
         }
 
-        // Se è stato creato almeno un prodotto, applichiamo subito i movimenti di magazzino.
-        // È idempotente grazie al vincolo di unicità su received_invoice_line_id.
-        if ($shouldApplyInventory) {
-            try {
-                $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
-            } catch (\Throwable $e) {
-                Log::warning('Applicazione magazzino post-creazione prodotto fallita', [
-                    'invoice_id' => $invoice->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+        // Dopo il salvataggio righe applichiamo sempre i movimenti di magazzino.
+        // L'operazione è idempotente grazie al vincolo di unicità su received_invoice_line_id.
+        $inventoryReport = null;
+        try {
+            $inventoryReport = $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
+        } catch (\Throwable $e) {
+            Log::warning('Applicazione magazzino post-salvataggio righe fallita', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
         }
 
         // Se contabilità attiva, rigenera la prima nota (ordinaria) per ripartizione per conti.
@@ -914,7 +918,10 @@ class PassiveInvoiceController extends Controller
 
         $msg = 'Aggiornate ' . $updated . ' righe.';
         if ($createdProducts > 0) {
-            $msg .= ' Creati ' . $createdProducts . ' nuovi prodotti e applicato il carico di magazzino.';
+            $msg .= ' Creati ' . $createdProducts . ' nuovi prodotti.';
+        }
+        if (is_array($inventoryReport)) {
+            $msg .= ' Magazzino aggiornato: carichi ' . ($inventoryReport['created'] ?? 0) . ', saltati ' . ($inventoryReport['skipped'] ?? 0) . '.';
         }
 
         return redirect()->back()->with('success', $msg);

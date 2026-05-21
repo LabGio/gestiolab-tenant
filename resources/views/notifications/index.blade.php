@@ -9,6 +9,12 @@
         'processed' => 'Processata',
         'failed' => 'Fallita',
     ];
+
+    $statusBadgeLabels = [
+        'pending' => 'IN SOSPESO',
+        'processed' => 'PROCESSATA',
+        'failed' => 'FALLITA',
+    ];
 @endphp
 
 <div class="container">
@@ -19,14 +25,14 @@
              <form method="POST" action="{{ route('passive-invoices.download-notifications') }}">
                 @csrf
                 <button type="submit" class="btn btn-primary" onclick="return confirm('Eseguire polling e scaricare tutte le notifiche dal Pool FatturaPA?')">
-                    <i class="bi bi-bell"></i> Scarica notifiche (Pool)
+                    <i class="bi bi-bell"></i> Scarica nuove notifiche
                 </button>
             </form>
 
             <form method="POST" action="{{ route('passive-invoices.download-notification-files') }}">
                 @csrf
                 <button type="submit" class="btn btn-outline-info" onclick="return confirm('Scaricare i file collegati alle notifiche passive usando la URI del Pool? (max 10)')">
-                    <i class="bi bi-file-earmark-arrow-down"></i> Scarica file (Pool URI)
+                    <i class="bi bi-file-earmark-arrow-down"></i> Scarica XML fatture
                 </button>
             </form>
             <a href="{{ route('invoices.index') }}" class="btn btn-outline-secondary">
@@ -40,7 +46,7 @@
             <form method="GET" action="{{ route('notifications.index') }}" class="row g-2 align-items-end">
                 <div class="col-12 col-md-4">
                     <label class="form-label mb-1">Cerca</label>
-                    <input type="text" name="search" class="form-control" placeholder="ID, descrizione, file, tipo..." value="{{ $search ?? '' }}">
+                    <input type="text" name="search" class="form-control" placeholder="ID, fornitore, descrizione, file, tipo..." value="{{ $search ?? '' }}">
                 </div>
 
                 <div class="col-12 col-md-2">
@@ -63,7 +69,7 @@
                 </div>
 
                 <div class="col-12 col-md-2">
-                    <label class="form-label mb-1">Per page</label>
+                    <label class="form-label mb-1">Per pagina</label>
                     <input type="number" min="5" max="200" step="5" name="per_page" class="form-control" value="{{ (int) ($perPage ?? 50) }}">
                 </div>
 
@@ -71,14 +77,14 @@
                     <button class="btn btn-primary w-100" type="submit">
                         <i class="bi bi-search me-1"></i> Cerca
                     </button>
-                    <a class="btn btn-outline-secondary" href="{{ route('notifications.index') }}">Reset</a>
+                    <a class="btn btn-outline-secondary" href="{{ route('notifications.index') }}">Azzera</a>
                 </div>
             </form>
 
             <div class="d-flex flex-wrap gap-2 mt-3">
-                <span class="badge bg-info text-dark">Acquisto/Ricezione pending: {{ (int) data_get($stats ?? [], 'purchase_receipts_pending', 0) }}</span>
-                <span class="badge bg-primary">Vendita/MetaDati pending: {{ (int) data_get($stats ?? [], 'sale_metadata_pending', 0) }}</span>
-                <span class="badge bg-secondary">Altre pending: {{ (int) data_get($stats ?? [], 'other_pending', 0) }}</span>
+                <span class="badge bg-info text-dark">Acquisto/Ricezione in sospeso: {{ (int) data_get($stats ?? [], 'purchase_receipts_pending', 0) }}</span>
+                <span class="badge bg-primary">Vendita/Metadati in sospeso: {{ (int) data_get($stats ?? [], 'sale_metadata_pending', 0) }}</span>
+                <span class="badge bg-secondary">Altre in sospeso: {{ (int) data_get($stats ?? [], 'other_pending', 0) }}</span>
             </div>
         </div>
     </div>
@@ -110,7 +116,7 @@
 
                                     $meta = $n->purchaseMetadata;
                                     $isPurchaseReceipt = ((string) $dir === 'Acquisto' && (string) $tipo === 'Ricezione');
-                                    $tipoLabel = ($isPurchaseReceipt && $meta) ? 'Ricezione + MetaDati' : $tipo;
+                                    $tipoLabel = ($isPurchaseReceipt && $meta) ? 'Ricezione + Metadati' : $tipo;
 
                                     $ri = $n->receivedInvoice;
                                     $parsed = is_array($n->parsed_document ?? null) ? $n->parsed_document : null;
@@ -163,7 +169,7 @@
                                         @if($isPurchaseReceipt && $meta)
                                             <div class="text-muted small mt-1">
                                                 Metadati
-                                                <a class="ms-1 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio MetaDati">
+                                                <a class="ms-1 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio metadati">
                                                     Dettaglio
                                                 </a>
                                             </div>
@@ -173,7 +179,7 @@
                                     <td>{{ $tipoLabel }}</td>
                                     <td>
                                         <span class="badge {{ $n->status === 'pending' ? 'bg-warning text-dark' : ($n->status === 'processed' ? 'bg-success' : 'bg-danger') }}">
-                                            {{ strtoupper($n->status) }}
+                                            {{ $statusBadgeLabels[$n->status ?? ''] ?? strtoupper((string) $n->status) }}
                                         </span>
                                     </td>
                                     <td>{{ $n->received_at?->format('d/m/Y H:i') ?? '-' }}</td>

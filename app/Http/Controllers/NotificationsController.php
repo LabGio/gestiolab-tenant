@@ -62,7 +62,19 @@ class NotificationsController extends Controller
                     $q->where('fatturapa_notification_id', 'like', "%{$needle}%")
                         ->orWhere('file_name', 'like', "%{$needle}%")
                         ->orWhere('description', 'like', "%{$needle}%")
-                        ->orWhere('notification_type', 'like', "%{$needle}%");
+                        ->orWhere('notification_type', 'like', "%{$needle}%")
+                        ->orWhereRaw('LOWER(CAST(notification_data AS CHAR)) LIKE ?', ['%' . mb_strtolower($needle) . '%'])
+                        ->orWhereHas('receivedInvoice', function ($receivedInvoiceQuery) use ($needle) {
+                            $receivedInvoiceQuery
+                                ->where('supplier_name', 'like', "%{$needle}%")
+                                ->orWhere('supplier_vat', 'like', "%{$needle}%")
+                                ->orWhere('invoice_number', 'like', "%{$needle}%")
+                                ->orWhereHas('supplier', function ($supplierQuery) use ($needle) {
+                                    $supplierQuery
+                                        ->where('company_name', 'like', "%{$needle}%")
+                                        ->orWhere('vat_number', 'like', "%{$needle}%");
+                                });
+                        });
                 });
             }
 

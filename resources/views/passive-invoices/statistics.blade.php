@@ -2,10 +2,17 @@
 
 @section('content')
 <div class="container">
+    @php
+        $statusLabels = [
+            'received' => 'RICEVUTA',
+            'processed' => 'PROCESSATA',
+            'archived' => 'ARCHIVIATA',
+        ];
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-bar-chart me-2"></i>Statistiche fatture ricevute</h1>
         <a href="{{ route('passive-invoices.dashboard') }}" class="btn btn-outline-secondary">
-            <i class="bi bi-speedometer2"></i> Dashboard
+            <i class="bi bi-speedometer2"></i> Panoramica
         </a>
     </div>
 
@@ -59,7 +66,7 @@
                             <tbody>
                                 @forelse($byStatus as $row)
                                     <tr>
-                                        <td class="fw-semibold">{{ strtoupper($row->status) }}</td>
+                                        <td class="fw-semibold">{{ $statusLabels[$row->status ?? ''] ?? strtoupper((string) $row->status) }}</td>
                                         <td>{{ $row->count }}</td>
                                         <td>€ {{ number_format((float)$row->total_amount, 2, ',', '.') }}</td>
                                     </tr>

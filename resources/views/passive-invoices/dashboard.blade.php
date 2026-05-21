@@ -2,6 +2,13 @@
 
 @section('content')
 <div class="container">
+    @php
+        $statusLabels = [
+            'received' => 'RICEVUTA',
+            'processed' => 'PROCESSATA',
+            'archived' => 'ARCHIVIATA',
+        ];
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h1><i class="bi bi-box-arrow-in-down me-2"></i>Fatture passive (FatturaPA)</h1>
@@ -76,9 +83,9 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
-                            <div class="text-muted">Notifiche Pool (pending)</div>
+                            <div class="text-muted">Notifiche del pool in sospeso</div>
                             <div class="fs-3 fw-bold">{{ $stats['pool_passive_pending'] ?? 0 }}</div>
-                            <div class="text-muted small">solo passive</div>
+                            <div class="text-muted small">solo fatture passive</div>
                             <div class="mt-1">
                                 <a class="small text-decoration-none" href="{{ route('notifications.index', ['category' => 'ricezione']) }}">
                                     Apri elenco
@@ -97,28 +104,14 @@
             <form method="POST" action="{{ route('passive-invoices.download-notifications') }}">
                 @csrf
                 <button type="submit" class="btn btn-primary" onclick="return confirm('Eseguire polling e scaricare tutte le notifiche dal Pool FatturaPA?')">
-                    <i class="bi bi-bell"></i> Scarica notifiche (Pool)
+                    <i class="bi bi-bell"></i> Scarica nuove notifiche
                 </button>
             </form>
 
             <form method="POST" action="{{ route('passive-invoices.download-notification-files') }}">
                 @csrf
                 <button type="submit" class="btn btn-outline-info" onclick="return confirm('Scaricare i file collegati alle notifiche passive usando la URI del Pool? (max 10)')">
-                    <i class="bi bi-file-earmark-arrow-down"></i> Scarica file (Pool URI)
-                </button>
-            </form>
-
-            <form method="POST" action="{{ route('passive-invoices.process-all') }}">
-                @csrf
-                <button type="submit" class="btn btn-outline-success" onclick="return confirm('Processare tutte le fatture in stato RECEIVED?')">
-                    <i class="bi bi-gear"></i> Processa in sospeso
-                </button>
-            </form>
-
-            <form method="POST" action="{{ route('passive-invoices.archive-all') }}">
-                @csrf
-                <button type="submit" class="btn btn-outline-secondary" onclick="return confirm('Archiviare le fatture processate (criterio: service->archiveOldReceivedInvoices(0))?')">
-                    <i class="bi bi-archive"></i> Archivia processate
+                    <i class="bi bi-file-earmark-arrow-down"></i> Scarica XML fatture
                 </button>
             </form>
         </div>
@@ -162,7 +155,7 @@
                                                 default => 'bg-light text-dark'
                                             };
                                         @endphp
-                                        <span class="badge {{ $badge }}">{{ strtoupper($invoice->status ?? 'N/A') }}</span>
+                                        <span class="badge {{ $badge }}">{{ $statusLabels[$invoice->status ?? ''] ?? 'N/D' }}</span>
                                     </td>
                                     <td class="text-end">
                                         <a href="{{ route('passive-invoices.show', $invoice) }}" class="btn btn-sm btn-outline-primary">

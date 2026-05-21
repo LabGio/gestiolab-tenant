@@ -7,6 +7,12 @@
     $meta = $notification->purchaseMetadata;
     $parent = $notification->parentNotification;
 
+    $statusLabels = [
+        'pending' => 'IN SOSPESO',
+        'processed' => 'PROCESSATA',
+        'failed' => 'FALLITA',
+    ];
+
     $metaNomeFile = $meta ? (data_get($meta->notification_data, 'NomeFile') ?? data_get($meta->notification_data, 'nome_file') ?? $meta->file_name) : null;
     $metaFormato = $meta ? (data_get($meta->notification_data, 'Formato') ?? data_get($meta->notification_data, 'formato')) : null;
     $metaHash = $meta ? (data_get($meta->notification_data, 'Hash') ?? data_get($meta->notification_data, 'hash')) : null;
@@ -24,7 +30,7 @@
 
             @if($parent)
                 <div class="mt-1">
-                    <span class="badge bg-light text-dark border">Dettaglio MetaDati</span>
+                    <span class="badge bg-light text-dark border">Dettaglio metadati</span>
                     <span class="text-muted small">collegato a</span>
                     <a class="text-decoration-none" href="{{ route('notifications.show', $parent) }}">Ricezione</a>
                 </div>
@@ -108,9 +114,9 @@
                     @if($meta)
                         <hr>
                         <div class="mb-2">
-                            <div class="text-muted small">MetaDati collegati</div>
+                            <div class="text-muted small">Metadati collegati</div>
                             <div class="fw-semibold">
-                                <span class="badge bg-light text-dark border">MetaDati</span>
+                                <span class="badge bg-light text-dark border">Metadati</span>
                                 @if(!empty($metaNomeFile))
                                     <span class="ms-1">{{ $metaNomeFile }}</span>
                                 @endif
@@ -120,7 +126,7 @@
                                 @if(!empty($metaHash))
                                     <span class="ms-2">Hash: {{ \Illuminate\Support\Str::limit(preg_replace('/\s+/', '', (string) $metaHash), 24, '…') }}</span>
                                 @endif
-                                <a class="ms-2 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio MetaDati">
+                                <a class="ms-2 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio metadati">
                                     Dettaglio
                                 </a>
                             </div>
@@ -138,7 +144,7 @@
                     @endif
                     <div class="mb-2">
                         <div class="text-muted small">Stato</div>
-                        <div class="fw-semibold">{{ strtoupper($notification->status ?? '-') }}</div>
+                        <div class="fw-semibold">{{ $statusLabels[$notification->status ?? ''] ?? strtoupper((string) $notification->status) }}</div>
                     </div>
                     <div class="mb-2">
                         <div class="text-muted small">Ricevuta il</div>

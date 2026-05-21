@@ -2,6 +2,18 @@
 
 @section('content')
 <div class="container">
+    @php
+        $statusLabels = [
+            'received' => 'RICEVUTA',
+            'processed' => 'PROCESSATA',
+            'archived' => 'ARCHIVIATA',
+        ];
+
+        $modeLabels = [
+            'auto' => 'Automatica',
+            'manual' => 'Manuale',
+        ];
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h1><i class="bi bi-file-earmark-text me-2"></i>Fattura ricevuta</h1>
@@ -31,7 +43,7 @@
             <div class="card shadow-sm">
                 <div class="card-header bg-white d-flex justify-content-between align-items-center">
                     <span class="fw-semibold">Dati principali</span>
-                    <span class="badge {{ $badge }}">{{ strtoupper($invoice->status ?? 'N/A') }}</span>
+                    <span class="badge {{ $badge }}">{{ $statusLabels[$invoice->status ?? ''] ?? 'N/D' }}</span>
                 </div>
                 <div class="card-body">
                     <div class="row g-3">
@@ -164,18 +176,12 @@
 
     <div class="card shadow-sm mb-3">
         <div class="card-header bg-white d-flex justify-content-between align-items-center">
-            <span class="fw-semibold">Righe fattura (ibrido: auto + manuale)</span>
+            <span class="fw-semibold">Righe fattura (ibrido: automatico + manuale)</span>
             <div class="d-flex" style="gap: .5rem; flex-wrap: wrap;">
                 <form method="POST" action="{{ route('passive-invoices.lines.sync', $invoice) }}">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-secondary" onclick="return confirm('Risincronizzare le righe da XML? Le righe in MANUAL non verranno sovrascritte nelle classificazioni.')">
-                        <i class="bi bi-arrow-repeat"></i> Sync da XML
-                    </button>
-                </form>
-                <form method="POST" action="{{ route('passive-invoices.inventory.apply', $invoice) }}">
-                    @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-primary" onclick="return confirm('Applicare i movimenti di magazzino per le righe abilitate?')">
-                        <i class="bi bi-box-seam"></i> Applica magazzino
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" onclick="return confirm('Risincronizzare le righe da XML? Le righe in modalità manuale non verranno sovrascritte nelle classificazioni.')">
+                        <i class="bi bi-arrow-repeat"></i> Sincronizza da XML
                     </button>
                 </form>
             </div>
@@ -184,7 +190,7 @@
             @php($lines = ($invoice->lines ?? collect())->filter(fn($l) => abs((float)($l->imponibile ?? 0)) >= 0.00001))
 
             @if($lines->isEmpty())
-                <div class="text-muted">Nessuna riga salvata. Usa “Sync da XML” per importare DettaglioLinee.</div>
+                <div class="text-muted">Nessuna riga salvata. Usa “Sincronizza da XML” per importare il dettaglio linee.</div>
             @else
                 <form method="POST" action="{{ route('passive-invoices.lines.update', $invoice) }}">
                     @csrf
@@ -202,7 +208,7 @@
                                     @if(config('features.accounting'))
                                         <th style="width: 260px;">Conto (costo)</th>
                                         <th style="width: 260px;">Codice IVA</th>
-                                        <th style="width: 130px;">Mode</th>
+                                        <th style="width: 130px;">Modalita</th>
                                     @endif
                                 </tr>
                             </thead>
@@ -222,7 +228,7 @@
                                         <td>
                                             <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select" data-line-id="{{ $line->id }}">
                                                 <option value="">-- Seleziona un prodotto --</option>
-                                                <option value="__new__">+ Nuovo prodotto (auto)</option>
+                                                <option value="__new__">+ Nuovo prodotto (automatico)</option>
                                                 @foreach(($products ?? []) as $p)
                                                     <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
                                                         {{ $p->name }}{{ $p->sku ? ' · ' . $p->sku : '' }}
@@ -230,25 +236,30 @@
                                                 @endforeach
                                             </select>
                                             <div class="mt-1 js-new-product-badge" data-line-id="{{ $line->id }}" style="display:none;">
-                                                <span class="badge bg-warning text-dark">NEW</span>
+                                                <span class="badge bg-warning text-dark">NUOVO</span>
                                                 <span class="text-muted small">Verrà creato un prodotto e caricato a magazzino</span>
                                             </div>
                                             <div class="mt-1 js-new-product-wrap" data-line-id="{{ $line->id }}" style="display:none;">
                                                 <input type="text" class="form-control form-control-sm js-new-product-name" name="lines[{{ $line->id }}][new_product_name]" value="" placeholder="Nome nuovo prodotto">
                                             </div>
-                                            <div class="form-text">Auto se match su codice. Se scegli “Nuovo prodotto”, puoi inserire il nome.</div>
+                                            <div class="form-text">Automatico se il codice coincide. Se scegli “Nuovo prodotto”, puoi inserire il nome.</div>
                                         </td>
                                         <td>
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="checkbox" name="lines[{{ $line->id }}][inventory_enabled]" value="1" {{ $line->inventory_enabled ? 'checked' : '' }}>
-                                                <label class="form-check-label">Carico</label>
+                                            <input type="hidden" name="lines[{{ $line->id }}][inventory_enabled]" value="0">
+                                            <div class="form-check form-switch">
+                                                <input
+                                                    class="form-check-input"
+                                                    type="checkbox"
+                                                    role="switch"
+                                                    id="inventory-enabled-{{ $line->id }}"
+                                                    name="lines[{{ $line->id }}][inventory_enabled]"
+                                                    value="1"
+                                                    {{ $line->inventory_enabled ? 'checked' : '' }}
+                                                >
+                                                <label class="form-check-label" for="inventory-enabled-{{ $line->id }}">Carico</label>
                                             </div>
                                             <div class="text-muted small">
-                                                <div class="d-flex align-items-center" style="gap: .5rem;">
-                                                    <span class="text-muted">Qty</span>
-                                                    <input type="number" min="0.001" step="0.001" class="form-control form-control-sm" style="width: 90px;" name="lines[{{ $line->id }}][inventory_qty]" value="{{ $line->inventory_qty ?? '' }}" placeholder="auto">
-                                                </div>
-                                                <div class="text-muted">Mode: {{ strtoupper($line->inventory_mode ?? 'AUTO') }}</div>
+                                                <div class="text-muted">Quantita presa automaticamente dalla fattura</div>
                                             </div>
                                         </td>
                                         @if(config('features.accounting'))
@@ -277,15 +288,15 @@
                                             <td>
                                                 <select name="lines[{{ $line->id }}][accounting_mode]" class="form-select form-select-sm mb-1"
                                                     data-bs-toggle="tooltip" data-bs-placement="left"
-                                                    title="Contabilità — AUTO: il sistema può aggiornare automaticamente il conto durante ‘Sync da XML’. MANUAL: mantiene il conto scelto da te e non lo sovrascrive.">
-                                                    <option value="auto" {{ ($line->accounting_mode ?? 'auto') === 'auto' ? 'selected' : '' }}>AUTO</option>
-                                                    <option value="manual" {{ ($line->accounting_mode ?? 'auto') === 'manual' ? 'selected' : '' }}>MANUAL</option>
+                                                    title="Contabilità — Automatica: il sistema può aggiornare automaticamente il conto durante ‘Sincronizza da XML’. Manuale: mantiene il conto scelto da te e non lo sovrascrive.">
+                                                    <option value="auto" {{ ($line->accounting_mode ?? 'auto') === 'auto' ? 'selected' : '' }}>Automatica</option>
+                                                    <option value="manual" {{ ($line->accounting_mode ?? 'auto') === 'manual' ? 'selected' : '' }}>Manuale</option>
                                                 </select>
                                                 <select name="lines[{{ $line->id }}][inventory_mode]" class="form-select form-select-sm"
                                                     data-bs-toggle="tooltip" data-bs-placement="left"
-                                                    title="Magazzino — AUTO: prova ad agganciare prodotto/qty (se quantità intera) durante ‘Sync da XML’. MANUAL: mantiene prodotto, carico e quantità impostati da te.">
-                                                    <option value="auto" {{ ($line->inventory_mode ?? 'auto') === 'auto' ? 'selected' : '' }}>AUTO</option>
-                                                    <option value="manual" {{ ($line->inventory_mode ?? 'auto') === 'manual' ? 'selected' : '' }}>MANUAL</option>
+                                                    title="Magazzino — Automatica: prova ad agganciare prodotto/quantità (se intera) durante ‘Sincronizza da XML’. Manuale: mantiene prodotto, carico e quantità impostati da te.">
+                                                    <option value="auto" {{ ($line->inventory_mode ?? 'auto') === 'auto' ? 'selected' : '' }}>Automatica</option>
+                                                    <option value="manual" {{ ($line->inventory_mode ?? 'auto') === 'manual' ? 'selected' : '' }}>Manuale</option>
                                                 </select>
                                             </td>
                                         @endif
@@ -295,8 +306,8 @@
                         </table>
                     </div>
 
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-save"></i> Salva righe
+                    <button type="submit" class="btn btn-primary" onclick="return confirm('Salvare le righe e aggiornare il magazzino per quelle abilitate?')">
+                        <i class="bi bi-save"></i> Salva righe e aggiorna magazzino
                     </button>
                 </form>
             @endif
@@ -370,7 +381,7 @@
     </div>
 
     <div class="card shadow-sm mt-3">
-        <div class="card-header bg-white fw-semibold">Serial number (carico da fattura ricevuta)</div>
+        <div class="card-header bg-white fw-semibold">Numeri di serie (carico da fattura ricevuta)</div>
         <div class="card-body">
             <form method="POST" action="{{ route('passive-invoices.serials.store', $invoice) }}" class="row g-2 align-items-end">
                 @csrf
@@ -378,13 +389,13 @@
                     <label class="form-label mb-0">Prodotto</label>
                     <select name="product_id" class="form-select" required>
                         <option value="" disabled selected>Seleziona...</option>
-                        @foreach(($products ?? []) as $p)
+                        @foreach(($serialProducts ?? collect()) as $p)
                             <option value="{{ $p->id }}">{{ $p->name }}{{ $p->sku ? ' — ' . $p->sku : '' }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div class="col-12 col-md-6">
-                    <label class="form-label mb-0">Serial number (uno per riga)</label>
+                    <label class="form-label mb-0">Numero di serie (uno per riga)</label>
                     <textarea name="serial_numbers" class="form-control" rows="3" placeholder="SN001\nSN002\nSN003" required></textarea>
                 </div>
                 <div class="col-12 col-md-2 d-grid">
@@ -403,7 +414,7 @@
                     <thead>
                         <tr>
                             <th>Prodotto</th>
-                            <th style="width: 220px;">Serial</th>
+                            <th style="width: 220px;">Numero di serie</th>
                             <th style="width: 160px;">Stato</th>
                             <th>Note</th>
                             <th style="width: 140px; text-align:right;">Azioni</th>
@@ -426,7 +437,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="text-muted">Nessun serial number collegato a questa fattura ricevuta.</td>
+                                <td colspan="5" class="text-muted">Nessun numero di serie collegato a questa fattura ricevuta.</td>
                             </tr>
                         @endforelse
                     </tbody>

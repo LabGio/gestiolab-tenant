@@ -2,11 +2,24 @@
 
 @section('content')
 <div class="container">
+    @php
+        $statusLabels = [
+            'received' => 'Ricevuta',
+            'processed' => 'Processata',
+            'archived' => 'Archiviata',
+        ];
+
+        $statusBadgeLabels = [
+            'received' => 'RICEVUTA',
+            'processed' => 'PROCESSATA',
+            'archived' => 'ARCHIVIATA',
+        ];
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-box-arrow-in-down me-2"></i>Fatture ricevute</h1>
         <div class="d-flex" style="gap: .5rem;">
             <a href="{{ route('passive-invoices.dashboard') }}" class="btn btn-outline-secondary">
-                <i class="bi bi-speedometer2"></i> Dashboard
+                <i class="bi bi-speedometer2"></i> Panoramica
             </a>
             <form method="POST" action="{{ route('passive-invoices.download-all') }}">
                 @csrf
@@ -28,9 +41,9 @@
                     <label class="form-label">Stato</label>
                     <select name="status" class="form-select">
                         <option value="">Tutti</option>
-                        <option value="received" {{ $status === 'received' ? 'selected' : '' }}>Received</option>
-                        <option value="processed" {{ $status === 'processed' ? 'selected' : '' }}>Processed</option>
-                        <option value="archived" {{ $status === 'archived' ? 'selected' : '' }}>Archived</option>
+                        <option value="received" {{ $status === 'received' ? 'selected' : '' }}>Ricevuta</option>
+                        <option value="processed" {{ $status === 'processed' ? 'selected' : '' }}>Processata</option>
+                        <option value="archived" {{ $status === 'archived' ? 'selected' : '' }}>Archiviata</option>
                     </select>
                 </div>
                 <div class="col-12 col-md-3">
@@ -61,7 +74,7 @@
                         <i class="bi bi-search"></i> Cerca
                     </button>
                     <a href="{{ route('passive-invoices.index') }}" class="btn btn-outline-secondary w-100">
-                        <i class="bi bi-x-circle"></i> Reset
+                        <i class="bi bi-x-circle"></i> Azzera
                     </a>
                 </div>
             </form>
@@ -109,7 +122,7 @@
                                             default => 'bg-light text-dark'
                                         };
                                     @endphp
-                                    <span class="badge {{ $badge }}">{{ strtoupper($invoice->status ?? 'N/A') }}</span>
+                                    <span class="badge {{ $badge }}">{{ $statusBadgeLabels[$invoice->status ?? ''] ?? 'N/D' }}</span>
                                 </td>
                                 <td class="text-end">
                                     <a href="{{ route('passive-invoices.show', $invoice) }}" class="btn btn-sm btn-outline-primary">
