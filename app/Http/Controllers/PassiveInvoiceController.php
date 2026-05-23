@@ -592,50 +592,50 @@ class PassiveInvoiceController extends Controller
         return ltrim($fileName, '.');
     }
 
+    private function buildPostableAccountsForSelect(PianoDeiConti $piano)
+    {
+        $allConti = $piano->conti()
+            ->orderBy('code')
+            ->get(['id', 'parent_id', 'code', 'name', 'is_postable']);
+
+        $contiById = $allConti->keyBy('id');
+        $pathCache = [];
+
+        $buildPath = function (int $contoId) use (&$buildPath, &$pathCache, $contiById): array {
+            if (isset($pathCache[$contoId])) {
+                return $pathCache[$contoId];
+            }
+
+            $conto = $contiById->get($contoId);
+            if (! $conto) {
+                return [];
+            }
+
+            $path = [];
+            if ($conto->parent_id && $contiById->has($conto->parent_id)) {
+                $path = $buildPath((int) $conto->parent_id);
+            }
+
+            $path[] = $conto->code . ' ' . $conto->name;
+
+            return $pathCache[$contoId] = $path;
+        };
+
+        return $allConti
+            ->filter(fn ($conto) => $conto->is_postable)
+            ->map(function ($conto) use ($buildPath) {
+                $path = $buildPath((int) $conto->id);
+                $parentPath = array_slice($path, 0, -1);
+
+                $conto->select_label = $conto->code . ' — ' . $conto->name;
+                $conto->select_hint = empty($parentPath) ? null : implode(' > ', $parentPath);
+
+                return $conto;
+            })
+            ->values();
+    }
+
     /**
-
-        private function buildPostableAccountsForSelect(PianoDeiConti $piano)
-        {
-            $allConti = $piano->conti()
-                ->orderBy('code')
-                ->get(['id', 'parent_id', 'code', 'name', 'is_postable']);
-
-            $contiById = $allConti->keyBy('id');
-            $pathCache = [];
-
-            $buildPath = function (int $contoId) use (&$buildPath, &$pathCache, $contiById): array {
-                if (isset($pathCache[$contoId])) {
-                    return $pathCache[$contoId];
-                }
-
-                $conto = $contiById->get($contoId);
-                if (! $conto) {
-                    return [];
-                }
-
-                $path = [];
-                if ($conto->parent_id && $contiById->has($conto->parent_id)) {
-                    $path = $buildPath((int) $conto->parent_id);
-                }
-
-                $path[] = $conto->code . ' ' . $conto->name;
-
-                return $pathCache[$contoId] = $path;
-            };
-
-            return $allConti
-                ->filter(fn ($conto) => $conto->is_postable)
-                ->map(function ($conto) use ($buildPath) {
-                    $path = $buildPath((int) $conto->id);
-                    $parentPath = array_slice($path, 0, -1);
-
-                    $conto->select_label = $conto->code . ' — ' . $conto->name;
-                    $conto->select_hint = empty($parentPath) ? null : implode(' > ', $parentPath);
-
-                    return $conto;
-                })
-                ->values();
-        }
      * Processa tutte le fatture ricevute in sospeso
      */
     public function processAll(): RedirectResponse
