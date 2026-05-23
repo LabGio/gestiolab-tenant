@@ -264,15 +264,15 @@
                                         </td>
                                         @if(config('features.accounting'))
                                             <td>
-                                                <select name="lines[{{ $line->id }}][conto_id]" class="form-select form-select-sm">
+                                                <select name="lines[{{ $line->id }}][conto_id]" class="form-select form-select-sm js-conto-select">
                                                     <option value="">—</option>
                                                     @foreach(($conti ?? collect()) as $c)
                                                         <option value="{{ $c->id }}" {{ (int)$line->conto_id === (int)$c->id ? 'selected' : '' }}>
-                                                            {{ $c->code }} — {{ $c->name }}
+                                                            {{ $c->select_label ?? ($c->code . ' — ' . $c->name) }}{{ !empty($c->select_hint) ? ' | ' . $c->select_hint : '' }}
                                                         </option>
                                                     @endforeach
                                                 </select>
-                                                <div class="form-text">Se ordinaria, ripartisce i costi per conto.</div>
+                                                <div class="form-text">Selezionabili solo conti finali movimentabili. La ricerca include anche il percorso del conto.</div>
                                             </td>
                                             <td>
                                                 <select name="lines[{{ $line->id }}][codice_iva_id]" class="form-select form-select-sm">
@@ -487,6 +487,43 @@
                         allowEmptyOption: true,
                         maxOptions: 1000,
                         placeholder: '-- Seleziona un prodotto --'
+                    });
+                });
+
+                document.querySelectorAll('.js-conto-select').forEach(function (sel) {
+                    if (sel.tomselect) {
+                        return;
+                    }
+
+                    new TomSelect(sel, {
+                        create: false,
+                        allowEmptyOption: true,
+                        maxOptions: 2000,
+                        placeholder: 'Cerca conto finale...',
+                        render: {
+                            option: function (data, escape) {
+                                if (!data.value) {
+                                    return '<div>' + escape(data.text) + '</div>';
+                                }
+
+                                var parts = data.text.split(' | ');
+                                var label = parts[0] || '';
+                                var hint = parts.slice(1).join(' | ');
+
+                                return '<div>' +
+                                    '<div class="fw-semibold">' + escape(label) + '</div>' +
+                                    (hint ? '<div class="small text-muted">' + escape(hint) + '</div>' : '') +
+                                '</div>';
+                            },
+                            item: function (data, escape) {
+                                if (!data.value) {
+                                    return '<div>' + escape(data.text) + '</div>';
+                                }
+
+                                var parts = data.text.split(' | ');
+                                return '<div>' + escape(parts[0] || data.text) + '</div>';
+                            }
+                        }
                     });
                 });
             }

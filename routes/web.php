@@ -377,6 +377,7 @@ Route::middleware('auth')->group(function () {
             Route::post('conti', [ContoController::class, 'store'])->name('conti.store');
             Route::get('conti/{conto}/edit', [ContoController::class, 'edit'])->name('conti.edit');
             Route::put('conti/{conto}', [ContoController::class, 'update'])->name('conti.update');
+            Route::patch('conti/{conto}/toggle-active', [ContoController::class, 'toggleActive'])->name('conti.toggle-active');
         });
     }
 

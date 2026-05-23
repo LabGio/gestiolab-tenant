@@ -7,6 +7,7 @@ use App\Models\CodiceIva;
 use App\Models\CompanySetting;
 use App\Models\Conto;
 use App\Models\PianoDeiConti;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -115,5 +116,35 @@ class ContoController extends Controller
 
         return redirect()->route('accounting.piano-dei-conti.index')
             ->with('success', 'Conto aggiornato: ' . $conto->code . ' - ' . $conto->name);
+    }
+
+    public function toggleActive(Request $request, Conto $conto): RedirectResponse|JsonResponse
+    {
+        $company = CompanySetting::active();
+        $piano = PianoDeiConti::defaultFor($company);
+
+        abort_unless($conto->piano_dei_conti_id === $piano->id, 404);
+
+        $conto->update([
+            'is_active' => ! $conto->is_active,
+        ]);
+
+        $redirectParams = [];
+
+        if ($request->boolean('solo_attivi')) {
+            $redirectParams['solo_attivi'] = 1;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'is_active' => $conto->is_active,
+                'label' => $conto->is_active ? 'SI' : 'NO',
+                'message' => 'Stato aggiornato per il conto: ' . $conto->code . ' - ' . $conto->name,
+            ]);
+        }
+
+        return redirect()->route('accounting.piano-dei-conti.index', $redirectParams)
+            ->with('success', 'Stato aggiornato per il conto: ' . $conto->code . ' - ' . $conto->name);
     }
 }

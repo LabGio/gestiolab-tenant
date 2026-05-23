@@ -20,8 +20,42 @@
         </div>
     </div>
 
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form method="GET" action="{{ route('accounting.piano-dei-conti.index') }}" class="d-flex align-items-center" style="gap: .75rem;">
+                <div class="form-check mb-0">
+                    <input
+                        class="form-check-input"
+                        type="checkbox"
+                        id="solo_attivi"
+                        name="solo_attivi"
+                        value="1"
+                        {{ $showOnlyActive ? 'checked' : '' }}
+                    >
+                    <label class="form-check-label" for="solo_attivi">
+                        Visualizza solo attivi
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-funnel"></i> Applica
+                </button>
+                @if($showOnlyActive)
+                    <a href="{{ route('accounting.piano-dei-conti.index') }}" class="btn btn-link btn-sm text-decoration-none">Azzera filtro</a>
+                @endif
+            </form>
+        </div>
+    </div>
+
     <div class="card shadow-sm">
         <div class="card-body p-0">
+            @php
+                $visibleContoIds = $conti->pluck('id');
+                $contiByParent = $conti->groupBy(fn ($conto) => $conto->parent_id ?? 0);
+                $rootConti = $conti
+                    ->filter(fn ($conto) => ! $conto->parent_id || ! $visibleContoIds->contains($conto->parent_id))
+                    ->sortBy('code')
+                    ->values();
+            @endphp
             <div class="table-responsive">
                 <table class="table table-striped mb-0 align-middle">
                     <thead>
@@ -37,53 +71,26 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($conti as $c)
-                            <tr>
-                                <td class="fw-semibold">{{ $c->code }}</td>
-                                <td>
-                                    <div class="fw-semibold">{{ $c->name }}</div>
-                                    @if($c->description && $c->description !== $c->name)
-                                        <div class="text-muted small">{{ $c->description }}</div>
-                                    @endif
-                                    @if($c->parent)
-                                        <div class="text-muted small">Parent: {{ $c->parent->code }} - {{ $c->parent->name }}</div>
-                                    @endif
-                                </td>
-                                <td><span class="badge bg-light text-dark text-capitalize">{{ $c->type }}</span></td>
-                                <td>
-                                    @if($c->system_key)
-                                        <span class="badge bg-info text-dark">{{ $c->system_key }}</span>
-                                    @else
-                                        <span class="text-muted">—</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    @if($c->defaultCodiceIva)
-                                        <div class="fw-semibold">{{ $c->defaultCodiceIva->code }}</div>
-                                        <div class="text-muted small">{{ $c->defaultCodiceIva->description }}</div>
-                                    @else
-                                        <span class="text-muted">—</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <span class="badge {{ $c->is_postable ? 'bg-success' : 'bg-secondary' }}">
-                                        {{ $c->is_postable ? 'SI' : 'NO' }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="badge {{ $c->is_active ? 'bg-success' : 'bg-secondary' }}">
-                                        {{ $c->is_active ? 'SI' : 'NO' }}
-                                    </span>
-                                </td>
-                                <td class="text-end">
-                                    <a href="{{ route('accounting.conti.edit', $c) }}" class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-pencil"></i> Modifica
-                                    </a>
+                        @if($conti->isNotEmpty())
+                            <tr class="table-light">
+                                <td colspan="8">
+                                    <div class="d-flex justify-content-end" style="gap: .5rem;">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary js-expand-all">Espandi tutti</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary js-collapse-all">Collassa tutti</button>
+                                    </div>
                                 </td>
                             </tr>
-                        @empty
+                            @include('accounting.piano-dei-conti._conto_rows', [
+                                'contiByParent' => $contiByParent,
+                                'parentId' => 0,
+                                'depth' => 0,
+                                'ancestorIds' => [],
+                                'showOnlyActive' => $showOnlyActive,
+                                'contiAtLevel' => $rootConti,
+                            ])
+                        @else
                             <tr><td colspan="8" class="text-center text-muted py-4">Nessun conto</td></tr>
-                        @endforelse
+                        @endif
                     </tbody>
                 </table>
             </div>
@@ -91,3 +98,171 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const collapsedIds = new Set();
+    const storageKey = 'accounting.piano-dei-conti.collapsed.{{ $piano->id }}';
+
+    function getVisibleToggleIds() {
+        return Array.from(document.querySelectorAll('.js-tree-toggle')).map(function (button) {
+            return button.dataset.contoId;
+        });
+    }
+
+    function persistCollapsedIds() {
+        try {
+            const visibleToggleIds = new Set(getVisibleToggleIds());
+            const persistedIds = Array.from(collapsedIds).filter(function (contoId) {
+                return visibleToggleIds.has(contoId);
+            });
+
+            window.localStorage.setItem(storageKey, JSON.stringify(persistedIds));
+        } catch (error) {
+            // Ignore storage failures and keep the tree functional.
+        }
+    }
+
+    function hydrateCollapsedIds() {
+        try {
+            const storedValue = window.localStorage.getItem(storageKey);
+            if (!storedValue) {
+                return;
+            }
+
+            const visibleToggleIds = new Set(getVisibleToggleIds());
+
+            JSON.parse(storedValue).forEach(function (contoId) {
+                const normalizedId = String(contoId);
+
+                if (visibleToggleIds.has(normalizedId)) {
+                    collapsedIds.add(normalizedId);
+                }
+            });
+        } catch (error) {
+            // Ignore invalid persisted state and keep the tree functional.
+        }
+    }
+
+    function updateTreeVisibility() {
+        document.querySelectorAll('tr[data-conto-id]').forEach(function (row) {
+            const ancestors = (row.dataset.ancestorIds || '')
+                .split(',')
+                .filter(Boolean);
+
+            const isHidden = ancestors.some(function (ancestorId) {
+                return collapsedIds.has(ancestorId);
+            });
+
+            row.classList.toggle('d-none', isHidden);
+        });
+
+        document.querySelectorAll('.js-tree-toggle').forEach(function (button) {
+            const contoId = button.dataset.contoId;
+            const expanded = !collapsedIds.has(contoId);
+            const icon = button.querySelector('.js-tree-toggle-icon');
+
+            button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            if (icon) {
+                icon.classList.toggle('bi-chevron-down', expanded);
+                icon.classList.toggle('bi-chevron-right', !expanded);
+            }
+        });
+
+        persistCollapsedIds();
+    }
+
+    document.querySelectorAll('.js-tree-toggle').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const contoId = button.dataset.contoId;
+
+            if (collapsedIds.has(contoId)) {
+                collapsedIds.delete(contoId);
+            } else {
+                collapsedIds.add(contoId);
+            }
+
+            updateTreeVisibility();
+        });
+    });
+
+    document.querySelector('.js-expand-all')?.addEventListener('click', function () {
+        collapsedIds.clear();
+        updateTreeVisibility();
+    });
+
+    document.querySelector('.js-collapse-all')?.addEventListener('click', function () {
+        document.querySelectorAll('.js-tree-toggle').forEach(function (button) {
+            collapsedIds.add(button.dataset.contoId);
+        });
+        updateTreeVisibility();
+    });
+
+    hydrateCollapsedIds();
+    updateTreeVisibility();
+
+    document.querySelectorAll('.js-active-toggle-form').forEach(function (form) {
+        form.addEventListener('submit', async function (event) {
+            event.preventDefault();
+
+            const button = form.querySelector('.js-active-toggle-button');
+
+            if (!button || button.disabled) {
+                return;
+            }
+
+            const originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = '...';
+
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: new URLSearchParams(new FormData(form)),
+                });
+
+                if (!response.ok) {
+                    throw new Error('Errore durante l\'aggiornamento dello stato.');
+                }
+
+                const data = await response.json();
+
+                button.textContent = data.label;
+                button.classList.remove(button.dataset.activeClass, button.dataset.inactiveClass);
+                button.classList.add(data.is_active ? button.dataset.activeClass : button.dataset.inactiveClass);
+
+                const onlyActiveFilter = form.querySelector('input[name="solo_attivi"]');
+                if (onlyActiveFilter && !data.is_active) {
+                    const row = form.closest('tr');
+                    const contoId = row?.dataset.contoId;
+
+                    if (row) {
+                        row.remove();
+                    }
+
+                    if (contoId) {
+                        document.querySelectorAll('tr[data-ancestor-ids]').forEach(function (candidateRow) {
+                            const ancestors = (candidateRow.dataset.ancestorIds || '').split(',').filter(Boolean);
+
+                            if (ancestors.includes(contoId)) {
+                                candidateRow.remove();
+                            }
+                        });
+                    }
+                }
+            } catch (error) {
+                button.textContent = originalText;
+                window.alert(error.message || 'Errore durante l\'aggiornamento dello stato.');
+            } finally {
+                button.disabled = false;
+            }
+        });
+    });
+});
+</script>
+@endpush
