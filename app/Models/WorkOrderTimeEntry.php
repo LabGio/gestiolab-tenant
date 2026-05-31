@@ -5,10 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class WorkOrderTimeEntry extends Model
 {
     use HasFactory;
+    use SoftDeletes;
 
     protected $fillable = [
         'work_order_id',
@@ -29,6 +31,7 @@ class WorkOrderTimeEntry extends Model
         'included_minutes' => 'integer',
         'extra_minutes' => 'integer',
         'deferred_minutes' => 'integer',
+        'deleted_at' => 'datetime',
     ];
 
     public function workOrder(): BelongsTo
@@ -39,5 +42,10 @@ class WorkOrderTimeEntry extends Model
     public function worker(): BelongsTo
     {
         return $this->belongsTo(Worker::class);
+    }
+
+    public function isOwnedByWorker(Worker $worker): bool
+    {
+        return (int) $this->worker_id === (int) $worker->getKey();
     }
 }

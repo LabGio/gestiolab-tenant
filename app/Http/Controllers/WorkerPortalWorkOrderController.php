@@ -7,6 +7,7 @@ use App\Models\WorkOrderSignature;
 use App\Models\WorkOrderTimeEntry;
 use App\Models\Worker;
 use App\Services\SubscriptionHourService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -78,38 +79,38 @@ class WorkerPortalWorkOrderController extends Controller
             return $response;
         }
 
-        $data = $request->validate([
-            'started_time' => 'required|date_format:H:i',
-            'duration_hours' => 'required|numeric|min:0.5|multiple_of:0.5',
-            'note' => 'nullable|string|max:255',
-        ]);
+        $data = $this->validateTimeEntryRequest($request);
+        $entryPayload = $this->buildTimeEntryPayload($data);
 
         try {
-            DB::transaction(function () use ($data, $workOrder, $worker, $subscriptionHourService) {
-                $minutes = (int) round(((float) $data['duration_hours']) * 60);
-                $startedAt = now()->setTimeFromTimeString($data['started_time']);
-                $endedAt = (clone $startedAt)->addMinutes($minutes);
-
+            DB::transaction(function () use ($workOrder, $worker, $subscriptionHourService, $entryPayload) {
                 $entry = WorkOrderTimeEntry::create([
                     'work_order_id' => $workOrder->id,
                     'worker_id' => $worker->id,
-                    'started_at' => $startedAt,
-                    'ended_at' => $endedAt,
-                    'minutes' => $minutes,
-                    'note' => $data['note'] ?? null,
+                    'started_at' => $entryPayload['started_at'],
+                    'ended_at' => $entryPayload['ended_at'],
+                    'minutes' => $entryPayload['minutes'],
+                    'note' => $entryPayload['note'],
                 ]);
 
-                if (empty($workOrder->started_at)) {
-                    $workOrder->forceFill(['started_at' => $startedAt])->saveQuietly();
-                }
+                $this->refreshWorkOrderStartedAt($workOrder);
 
                 if ($workOrder->status === WorkOrder::STATUS_OPEN) {
                     $workOrder->forceFill(['status' => WorkOrder::STATUS_IN_PROGRESS])->saveQuietly();
                 }
 
                 if ($workOrder->workOrderable instanceof \App\Models\Ticket) {
-                    $subscriptionHourService->allocateWorkOrderTimeEntry($workOrder->workOrderable, $entry);
+                    $subscriptionHourService->syncWorkOrderTimeEntry($workOrder, $entry);
                 }
+
+                $this->logTimeEntryAction('workorder.time_entry.created', $workOrder, $entry, $worker, [
+                    'changes' => [
+                        'started_at' => ['old' => null, 'new' => optional($entry->started_at)->toIso8601String()],
+                        'ended_at' => ['old' => null, 'new' => optional($entry->ended_at)->toIso8601String()],
+                        'minutes' => ['old' => null, 'new' => $entry->minutes],
+                        'note' => ['old' => null, 'new' => $entry->note],
+                    ],
+                ]);
             });
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
@@ -119,6 +120,109 @@ class WorkerPortalWorkOrderController extends Controller
             ->route('wo.work-orders.show', $workOrder)
             ->with('success', 'Tempo registrato correttamente.')
             ->with('clear_time_draft', true);
+    }
+
+    public function updateTime(Request $request, WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry, SubscriptionHourService $subscriptionHourService): RedirectResponse
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+        $this->authorizeTimeEntry($workOrder, $timeEntry, $worker);
+
+        if ($response = $this->lockedWorkOrderResponse($workOrder)) {
+            return $response;
+        }
+
+        $data = $this->validateTimeEntryRequest($request, [
+            'edit_entry_id' => ['required', 'integer'],
+        ]);
+        $entryPayload = $this->buildTimeEntryPayload($data);
+        $before = [
+            'started_at' => optional($timeEntry->started_at)->toIso8601String(),
+            'ended_at' => optional($timeEntry->ended_at)->toIso8601String(),
+            'minutes' => $timeEntry->minutes,
+            'note' => $timeEntry->note,
+        ];
+
+        try {
+            DB::transaction(function () use ($workOrder, $worker, $timeEntry, $entryPayload, $subscriptionHourService, $before) {
+                if ($workOrder->workOrderable instanceof \App\Models\Ticket) {
+                    $subscriptionHourService->releaseWorkOrderTimeEntry($workOrder->workOrderable, $timeEntry);
+                }
+
+                $timeEntry->forceFill($entryPayload)->save();
+                $this->refreshWorkOrderStartedAt($workOrder);
+
+                if ($workOrder->workOrderable instanceof \App\Models\Ticket) {
+                    $subscriptionHourService->allocateWorkOrderTimeEntry($workOrder->workOrderable, $timeEntry);
+                }
+
+                $this->logTimeEntryAction('workorder.time_entry.updated', $workOrder, $timeEntry, $worker, [
+                    'changes' => [
+                        'started_at' => ['old' => $before['started_at'], 'new' => optional($timeEntry->started_at)->toIso8601String()],
+                        'ended_at' => ['old' => $before['ended_at'], 'new' => optional($timeEntry->ended_at)->toIso8601String()],
+                        'minutes' => ['old' => $before['minutes'], 'new' => $timeEntry->minutes],
+                        'note' => ['old' => $before['note'], 'new' => $timeEntry->note],
+                    ],
+                ]);
+            });
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('wo.work-orders.show', $workOrder)
+            ->with('success', 'Registrazione aggiornata correttamente.');
+    }
+
+    public function destroyTime(WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry, SubscriptionHourService $subscriptionHourService): RedirectResponse
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+        $this->authorizeTimeEntry($workOrder, $timeEntry, $worker);
+
+        if ($response = $this->lockedWorkOrderResponse($workOrder)) {
+            return $response;
+        }
+
+        $before = [
+            'started_at' => optional($timeEntry->started_at)->toIso8601String(),
+            'ended_at' => optional($timeEntry->ended_at)->toIso8601String(),
+            'minutes' => $timeEntry->minutes,
+            'note' => $timeEntry->note,
+            'included_minutes' => $timeEntry->included_minutes,
+            'extra_minutes' => $timeEntry->extra_minutes,
+            'deferred_minutes' => $timeEntry->deferred_minutes,
+        ];
+
+        try {
+            DB::transaction(function () use ($workOrder, $worker, $timeEntry, $subscriptionHourService, $before) {
+                if ($workOrder->workOrderable instanceof \App\Models\Ticket) {
+                    $subscriptionHourService->releaseWorkOrderTimeEntry($workOrder->workOrderable, $timeEntry);
+                }
+
+                $timeEntry->delete();
+                $this->refreshWorkOrderStartedAt($workOrder);
+
+                if ($workOrder->workOrderable instanceof \App\Models\Ticket) {
+                    $workOrder->workOrderable->recalculateWorkedMinutes();
+                }
+
+                $this->logTimeEntryAction('workorder.time_entry.deleted', $workOrder, $timeEntry, $worker, [
+                    'before' => $before,
+                    'deleted_at' => optional($timeEntry->deleted_at)->toIso8601String(),
+                ]);
+            });
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('wo.work-orders.show', $workOrder)
+            ->with('success', 'Registrazione eliminata.');
     }
 
     public function updateStatus(Request $request, WorkOrder $workOrder)
@@ -296,6 +400,42 @@ class WorkerPortalWorkOrderController extends Controller
         return ltrim($relativePath, '/');
     }
 
+    private function validateTimeEntryRequest(Request $request, array $extraRules = []): array
+    {
+        return $request->validate(array_merge([
+            'started_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            'duration_hours' => ['required', 'numeric', 'min:0.5', 'multiple_of:0.5'],
+            'note' => ['nullable', 'string', 'max:5000'],
+        ], $extraRules));
+    }
+
+    private function buildTimeEntryPayload(array $data): array
+    {
+        $startedAt = Carbon::createFromFormat('Y-m-d\TH:i', (string) $data['started_at'], config('app.timezone'));
+        $minutes = (int) round(((float) $data['duration_hours']) * 60);
+        $endedAt = (clone $startedAt)->addMinutes($minutes);
+
+        return [
+            'started_at' => $startedAt,
+            'ended_at' => $endedAt,
+            'minutes' => $minutes,
+            'note' => filled($data['note'] ?? null) ? trim((string) $data['note']) : null,
+        ];
+    }
+
+    private function authorizeTimeEntry(WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry, Worker $worker): void
+    {
+        abort_unless((int) $timeEntry->work_order_id === (int) $workOrder->id, 404);
+        abort_unless($timeEntry->isOwnedByWorker($worker), 403);
+    }
+
+    private function refreshWorkOrderStartedAt(WorkOrder $workOrder): void
+    {
+        $workOrder->forceFill([
+            'started_at' => $workOrder->timeEntries()->min('started_at') ?: null,
+        ])->saveQuietly();
+    }
+
     private function lockedWorkOrderResponse(WorkOrder $workOrder): ?RedirectResponse
     {
         if (!$workOrder->isClosed()) {
@@ -331,6 +471,43 @@ class WorkerPortalWorkOrderController extends Controller
                 'work_order_status' => $workOrder->status,
                 'work_order_context_type' => $workOrder->work_orderable_type,
                 'work_order_context_id' => $workOrder->work_orderable_id,
+            ], $data),
+        ]);
+    }
+
+    private function logTimeEntryAction(string $message, WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry, Worker $actor, array $data = []): void
+    {
+        Log::channel(config('audit.channel', 'audit'))->warning($message, [
+            'actor' => [
+                'type' => $actor::class,
+                'id' => (string) $actor->getKey(),
+                'email' => $actor->email,
+                'name' => $actor->name,
+            ],
+            'model' => [
+                'type' => WorkOrderTimeEntry::class,
+                'id' => (string) $timeEntry->getKey(),
+            ],
+            'request' => [
+                'ip' => request()->ip(),
+                'method' => request()->method(),
+                'url' => request()->fullUrl(),
+                'user_agent' => request()->userAgent(),
+                'request_id' => request()->headers->get('X-Request-Id'),
+            ],
+            'data' => array_merge([
+                'work_order_id' => (string) $workOrder->id,
+                'worker_id' => (string) $actor->getKey(),
+                'entry' => [
+                    'started_at' => optional($timeEntry->started_at)->toIso8601String(),
+                    'ended_at' => optional($timeEntry->ended_at)->toIso8601String(),
+                    'minutes' => $timeEntry->minutes,
+                    'included_minutes' => $timeEntry->included_minutes,
+                    'extra_minutes' => $timeEntry->extra_minutes,
+                    'deferred_minutes' => $timeEntry->deferred_minutes,
+                    'note' => $timeEntry->note,
+                    'deleted_at' => optional($timeEntry->deleted_at)->toIso8601String(),
+                ],
             ], $data),
         ]);
     }

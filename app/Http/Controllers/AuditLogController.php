@@ -7,6 +7,7 @@ use App\Models\Ddt;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Quote;
+use App\Models\WorkOrderTimeEntry;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -64,6 +65,32 @@ class AuditLogController extends Controller
         }
 
         $query = AuditLog::query();
+
+        $modelType = $request->string('model_type')->toString();
+        if ($modelType !== '') {
+            $query->where('model_type', $modelType);
+        }
+
+        $actorType = $request->string('actor_type')->toString();
+        if ($actorType !== '') {
+            $query->where('actor_type', $actorType);
+        }
+
+        $workOrderId = $request->integer('work_order_id');
+        if ($workOrderId > 0) {
+            $timeEntryIds = WorkOrderTimeEntry::withTrashed()
+                ->where('work_order_id', $workOrderId)
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->all();
+
+            if (empty($timeEntryIds)) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->where('model_type', WorkOrderTimeEntry::class)
+                    ->whereIn('model_id', $timeEntryIds);
+            }
+        }
 
         if (!$includeQueryLogs) {
             $query->where('message', '!=', 'db.query');

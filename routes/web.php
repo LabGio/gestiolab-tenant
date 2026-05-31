@@ -108,6 +108,8 @@ if (config('features.workorder')) {
             Route::patch('work-orders/{workOrder}/status', [WorkerPortalWorkOrderController::class, 'updateStatus'])->name('work-orders.status.update');
             Route::post('work-orders/{workOrder}/reopen', [WorkerPortalWorkOrderController::class, 'reopen'])->name('work-orders.reopen');
             Route::post('work-orders/{workOrder}/time', [WorkerPortalWorkOrderController::class, 'storeTime'])->name('work-orders.time.store');
+            Route::patch('work-orders/{workOrder}/time/{timeEntry}', [WorkerPortalWorkOrderController::class, 'updateTime'])->name('work-orders.time.update');
+            Route::delete('work-orders/{workOrder}/time/{timeEntry}', [WorkerPortalWorkOrderController::class, 'destroyTime'])->name('work-orders.time.destroy');
             Route::get('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'signatureForm'])->name('work-orders.signature');
             Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
             Route::get('work-orders/{workOrder}/signature-image', [WorkerPortalWorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');

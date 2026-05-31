@@ -20,6 +20,16 @@
         </div>
     </div>
 
+    @if(request('model_type') || request('actor_type') || request('work_order_id'))
+        <div class="alert alert-info py-2">
+            Filtri attivi:
+            modello {{ request('model_type') ?: 'tutti' }},
+            attore {{ request('actor_type') ?: 'tutti' }},
+            WorkOrder {{ request('work_order_id') ?: 'tutte' }}.
+            <a href="{{ route('audit.detailed') }}" class="alert-link">Rimuovi filtri</a>
+        </div>
+    @endif
+
     <div class="card shadow-sm">
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -48,9 +58,10 @@
                                         $actorType = $log->actor_type ?? ($actor['type'] ?? null);
                                         $actorId = $log->actor_id ?? ($actor['id'] ?? null);
                                         $actorEmail = $log->actor_email ?? ($actor['email'] ?? null);
+                                        $actorTypeLabel = is_string($actorType) ? class_basename($actorType) : 'n/a';
                                     @endphp
                                     <div class="small">
-                                        <div><strong>{{ $actorType ?? 'n/a' }}</strong>@if($actorId) #{{ $actorId }}@endif</div>
+                                        <div><strong>{{ $actorTypeLabel }}</strong>@if($actorId) #{{ $actorId }}@endif</div>
                                         @if($actorEmail)
                                             <div class="text-muted">{{ $actorEmail }}</div>
                                         @endif
@@ -73,6 +84,7 @@
                                             'Invoice' => 'Fattura',
                                             'Order' => 'Ordine',
                                             'Quote' => 'Preventivo',
+                                            'WorkOrderTimeEntry' => 'Registrazione ore WO',
                                             'DdtItem' => 'DdtRiga',
                                             'InvoiceItem' => 'FatturaRiga',
                                             'OrderItem' => 'OrdineRiga',

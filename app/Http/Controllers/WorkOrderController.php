@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Ddt;
 use App\Models\Ticket;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderTimeEntry;
 use App\Models\WorkTeam;
 use App\Models\Worker;
 use Illuminate\Database\Eloquent\Builder;
@@ -287,12 +289,34 @@ class WorkOrderController extends Controller
         $totalMinutes = (int) $workOrder->timeEntries()->sum('minutes');
         $workOrder->loadMissing(['closedBy', 'reopenedBy']);
 
+        $timeEntries = $workOrder->timeEntries()
+            ->withTrashed()
+            ->with('worker')
+            ->orderByDesc('started_at')
+            ->get();
+
+        $activeTimeEntries = $timeEntries->reject(fn (WorkOrderTimeEntry $entry) => $entry->trashed())->values();
+        $deletedTimeEntries = $timeEntries->filter(fn (WorkOrderTimeEntry $entry) => $entry->trashed())->values();
+        $timeEntryIds = $timeEntries->pluck('id')->map(fn ($id) => (string) $id)->all();
+
+        $timeEntryAuditLogs = empty($timeEntryIds)
+            ? collect()
+            : AuditLog::query()
+                ->where('model_type', WorkOrderTimeEntry::class)
+                ->whereIn('model_id', $timeEntryIds)
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get();
+
         return view('work_orders.edit', compact(
             'owner',
             'workOrder',
             'teams',
             'workers',
             'totalMinutes',
+            'activeTimeEntries',
+            'deletedTimeEntries',
+            'timeEntryAuditLogs',
             'ownerTypeLabel',
             'ownerReference',
             'ownerTitle',

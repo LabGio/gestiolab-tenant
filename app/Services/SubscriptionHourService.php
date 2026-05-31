@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CustomerSubscription;
 use App\Models\Ticket;
+use App\Models\WorkOrder;
 use App\Models\WorkOrderTimeEntry;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -177,5 +178,46 @@ class SubscriptionHourService
 
             $ticket->recalculateWorkedMinutes();
         });
+    }
+
+    public function releaseWorkOrderTimeEntry(Ticket $ticket, WorkOrderTimeEntry $timeEntry): void
+    {
+        $ticket->loadMissing('subscription');
+
+        DB::transaction(function () use ($ticket, $timeEntry): void {
+            $subscription = $ticket->subscription;
+
+            if ($subscription && $subscription->tracksHours()) {
+                $subscription->remaining_minutes = (int) $subscription->remaining_minutes + (int) ($timeEntry->included_minutes ?? 0);
+                $subscription->deferred_minutes = max(
+                    0,
+                    (int) ($subscription->deferred_minutes ?? 0) - (int) ($timeEntry->deferred_minutes ?? 0)
+                );
+                $subscription->save();
+            }
+
+            $timeEntry->forceFill([
+                'included_minutes' => 0,
+                'extra_minutes' => 0,
+                'deferred_minutes' => 0,
+            ])->saveQuietly();
+
+            $ticket->recalculateWorkedMinutes();
+        });
+    }
+
+    public function syncWorkOrderTimeEntry(WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry): void
+    {
+        $owner = $workOrder->workOrderable;
+
+        if (!$owner instanceof Ticket) {
+            return;
+        }
+
+        $this->releaseWorkOrderTimeEntry($owner, $timeEntry);
+
+        if (!$timeEntry->trashed()) {
+            $this->allocateWorkOrderTimeEntry($owner, $timeEntry);
+        }
     }
 }

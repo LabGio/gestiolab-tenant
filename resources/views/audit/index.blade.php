@@ -20,6 +20,16 @@
         </div>
     </div>
 
+    @if(request('model_type') || request('actor_type') || request('work_order_id'))
+        <div class="alert alert-info py-2">
+            Filtri attivi:
+            modello {{ request('model_type') ?: 'tutti' }},
+            attore {{ request('actor_type') ?: 'tutti' }},
+            WorkOrder {{ request('work_order_id') ?: 'tutte' }}.
+            <a href="{{ route('audit.index') }}" class="alert-link">Rimuovi filtri</a>
+        </div>
+    @endif
+
     <div class="card shadow-sm">
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -62,6 +72,7 @@
                                             'Invoice' => 'Fattura',
                                             'Order' => 'Ordine',
                                             'Quote' => 'Preventivo',
+                                            'WorkOrderTimeEntry' => 'Registrazione ore WO',
                                             'DdtItem' => 'DdtRiga',
                                             'InvoiceItem' => 'FatturaRiga',
                                             'OrderItem' => 'OrdineRiga',

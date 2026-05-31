@@ -10,6 +10,8 @@
     $signatureUrl = $workOrder->signature?->signature_path ? route('wo.work-orders.signature-image', $workOrder) : null;
     $draftKey = 'wo-time-draft-' . $workOrder->id;
     $isClosed = $workOrder->isClosed();
+    $editingEntryId = (int) old('edit_entry_id', 0);
+    $timeEntryColspan = $workOrder->workOrderable instanceof \App\Models\Ticket ? 7 : 5;
 @endphp
 
 <div class="wo-page-intro mb-4">
@@ -134,14 +136,15 @@
                     </div>
                 @else
                     @php
-                        $defaultStartedTime = old('started_time', now()->startOfMinute()->format('H:i'));
+                        $defaultStartedAt = old('started_at', now()->startOfMinute()->format('Y-m-d\TH:i'));
                     @endphp
 
                     <form method="POST" action="{{ route('wo.work-orders.time.store', $workOrder) }}" id="timeEntryForm" data-draft-key="{{ $draftKey }}" data-clear-draft="{{ session('clear_time_draft') ? '1' : '0' }}">
                         @csrf
                         <div class="mb-3">
-                            <label class="form-label wo-form-label">Ora inizio</label>
-                            <input type="time" name="started_time" class="form-control" value="{{ $defaultStartedTime }}" step="300" required>
+                            <label class="form-label wo-form-label">Data e ora inizio</label>
+                            <input type="datetime-local" name="started_at" class="form-control" value="{{ $defaultStartedAt }}" step="300" required>
+                            <div class="form-text">Usa data e orario in formato italiano 24h.</div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label wo-form-label">Durata (ore)</label>
@@ -150,7 +153,7 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label wo-form-label">Nota</label>
-                            <input type="text" name="note" class="form-control" value="{{ old('note') }}" placeholder="es. installazione, sopralluogo...">
+                            <textarea name="note" class="form-control" rows="4" placeholder="es. installazione, sopralluogo, materiali usati, anomalia rilevata...">{{ old('note') }}</textarea>
                         </div>
                         <div class="wo-actions">
                             <button class="btn btn-primary w-100" type="submit">Salva registrazione</button>
@@ -185,19 +188,80 @@
                                         <th class="text-end">Extra</th>
                                         <th class="text-end">Differiti</th>
                                     @endif
+                                    <th class="text-end">Azioni</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($workOrder->timeEntries as $e)
                                     <tr>
                                         <td>{{ $e->worker?->name ?: 'Backoffice / import' }}</td>
-                                        <td>{{ $e->started_at ? $e->started_at->format('d/m H:i') : '-' }}</td>
-                                        <td>{{ $e->ended_at ? $e->ended_at->format('d/m H:i') : '-' }}</td>
+                                        <td>{{ $e->started_at ? $e->started_at->format('d/m/Y H:i') : '-' }}</td>
+                                        <td>{{ $e->ended_at ? $e->ended_at->format('d/m/Y H:i') : '-' }}</td>
                                         <td class="text-end">{{ $e->minutes ?? '-' }}</td>
                                         @if($workOrder->workOrderable instanceof \App\Models\Ticket)
                                             <td class="text-end">{{ $e->extra_minutes ?? 0 }}</td>
                                             <td class="text-end">{{ $e->deferred_minutes ?? 0 }}</td>
                                         @endif
+                                        <td class="text-end">
+                                            <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                                <button class="btn btn-outline-secondary btn-sm" type="button" data-edit-entry="{{ $e->id }}">
+                                                    Modifica
+                                                </button>
+                                                <form method="POST" action="{{ route('wo.work-orders.time.destroy', [$workOrder, $e]) }}" onsubmit="return confirm('Eliminare questa registrazione ore? L\'operazione verra tracciata nel log admin.')">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button class="btn btn-outline-danger btn-sm" type="submit">Elimina</button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    @if($e->note)
+                                        <tr>
+                                            <td colspan="{{ $timeEntryColspan }}" class="text-muted small">{{ $e->note }}</td>
+                                        </tr>
+                                    @endif
+                                    <tr id="edit-entry-{{ $e->id }}" class="{{ $editingEntryId === (int) $e->id ? '' : 'd-none' }}">
+                                        <td colspan="{{ $timeEntryColspan }}">
+                                            <form method="POST" action="{{ route('wo.work-orders.time.update', [$workOrder, $e]) }}" class="border rounded-3 p-3 bg-light">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="edit_entry_id" value="{{ $e->id }}">
+                                                <div class="row g-3">
+                                                    <div class="col-md-4">
+                                                        <label class="form-label wo-form-label">Data e ora</label>
+                                                        <input
+                                                            type="datetime-local"
+                                                            name="started_at"
+                                                            class="form-control"
+                                                            value="{{ $editingEntryId === (int) $e->id ? old('started_at', optional($e->started_at)->format('Y-m-d\TH:i')) : optional($e->started_at)->format('Y-m-d\TH:i') }}"
+                                                            step="300"
+                                                            required
+                                                        >
+                                                    </div>
+                                                    <div class="col-md-2">
+                                                        <label class="form-label wo-form-label">Ore</label>
+                                                        <input
+                                                            type="number"
+                                                            name="duration_hours"
+                                                            class="form-control"
+                                                            value="{{ $editingEntryId === (int) $e->id ? old('duration_hours', number_format(((int) ($e->minutes ?? 0)) / 60, 2, '.', '')) : number_format(((int) ($e->minutes ?? 0)) / 60, 2, '.', '') }}"
+                                                            min="0.5"
+                                                            step="0.5"
+                                                            inputmode="decimal"
+                                                            required
+                                                        >
+                                                    </div>
+                                                    <div class="col-md-6">
+                                                        <label class="form-label wo-form-label">Nota</label>
+                                                        <textarea name="note" class="form-control" rows="3">{{ $editingEntryId === (int) $e->id ? old('note', $e->note) : $e->note }}</textarea>
+                                                    </div>
+                                                    <div class="col-12 d-flex flex-wrap gap-2 justify-content-end">
+                                                        <button class="btn btn-primary btn-sm" type="submit">Salva modifica</button>
+                                                        <button class="btn btn-outline-secondary btn-sm" type="button" data-cancel-edit="{{ $e->id }}">Annulla</button>
+                                                    </div>
+                                                </div>
+                                            </form>
+                                        </td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -309,8 +373,8 @@
 
         const key = form.dataset.draftKey;
         const shouldClearDraft = form.dataset.clearDraft === '1';
-        const fields = Array.from(form.querySelectorAll('input[name="started_time"], input[name="duration_hours"], input[name="note"]'));
-        const hasOldInput = {{ ($errors->any() || old('started_time') || old('duration_hours') || old('note')) ? 'true' : 'false' }};
+        const fields = Array.from(form.querySelectorAll('input[name="started_at"], input[name="duration_hours"], textarea[name="note"]'));
+        const hasOldInput = {{ ($errors->any() || old('started_at') || old('duration_hours') || old('note')) ? 'true' : 'false' }};
 
         if (shouldClearDraft) {
             localStorage.removeItem(key);
@@ -344,6 +408,28 @@
 
         form.addEventListener('submit', function() {
             persistDraft();
+        });
+
+        document.querySelectorAll('[data-edit-entry]').forEach(function(button) {
+            button.addEventListener('click', function() {
+                const entryId = button.dataset.editEntry;
+                document.querySelectorAll('[id^="edit-entry-"]').forEach(function(row) {
+                    row.classList.add('d-none');
+                });
+                const row = document.getElementById('edit-entry-' + entryId);
+                if (row) {
+                    row.classList.remove('d-none');
+                }
+            });
+        });
+
+        document.querySelectorAll('[data-cancel-edit]').forEach(function(button) {
+            button.addEventListener('click', function() {
+                const row = document.getElementById('edit-entry-' + button.dataset.cancelEdit);
+                if (row) {
+                    row.classList.add('d-none');
+                }
+            });
         });
     })();
 </script>
