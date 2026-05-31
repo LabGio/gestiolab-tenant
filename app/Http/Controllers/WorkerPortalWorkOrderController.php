@@ -6,7 +6,9 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderSignature;
 use App\Models\WorkOrderTimeEntry;
 use App\Models\Worker;
+use App\Services\CompanyService;
 use App\Services\SubscriptionHourService;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ use Illuminate\Support\Str;
 
 class WorkerPortalWorkOrderController extends Controller
 {
-    public function __construct()
+    public function __construct(private readonly CompanyService $companyService)
     {
         $this->middleware('auth:worker');
     }
@@ -66,6 +68,39 @@ class WorkerPortalWorkOrderController extends Controller
         $totalMinutes = (int) $workOrder->timeEntries()->sum('minutes');
 
         return view('wo.work_orders.show', compact('workOrder', 'worker', 'totalMinutes'));
+    }
+
+    public function pdf(WorkOrder $workOrder)
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+
+        $workOrder->load([
+            'workOrderable',
+            'team',
+            'workers',
+            'timeEntries' => function ($query) use ($worker) {
+                $query->where('worker_id', $worker->id)->orderBy('started_at');
+            },
+            'timeEntries.worker',
+            'signature',
+            'closedBy',
+            'reopenedBy',
+        ]);
+        $workOrder->loadMorph('workOrderable', [
+            \App\Models\Ddt::class => ['customer'],
+            \App\Models\Ticket::class => ['customer'],
+        ]);
+
+        $totalMinutes = (int) $workOrder->timeEntries->sum('minutes');
+        $companyData = $this->companyService->getCompanyDataForPdf();
+
+        return PDF::loadView('wo.work_orders.pdf', compact('workOrder', 'worker', 'totalMinutes', 'companyData'))
+            ->setOption('enable_php', true)
+            ->setPaper('a4', 'portrait')
+            ->stream('workorder_' . $workOrder->id . '.pdf');
     }
 
     public function storeTime(Request $request, WorkOrder $workOrder, SubscriptionHourService $subscriptionHourService)

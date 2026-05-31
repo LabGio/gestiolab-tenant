@@ -29,6 +29,7 @@
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('wo.work-orders.index') }}" class="btn btn-outline-secondary btn-sm">Indietro</a>
+            <a href="{{ route('wo.work-orders.pdf', $workOrder) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">Stampa PDF</a>
             @if($isClosed)
                 <form method="POST" action="{{ route('wo.work-orders.reopen', $workOrder) }}">
                     @csrf
