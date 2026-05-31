@@ -79,10 +79,7 @@ class CsvChartOfAccountsSeeder extends Seeder
                 'type' => $this->resolveType($code),
                 'level' => substr_count($code, '/') + 1,
                 'is_postable' => !str_contains($sourceCode, '***'),
-                'is_active' => $this->isCurrentlyActive(
-                    (string) ($data['Dt.Ini.Val.'] ?? ''),
-                    (string) ($data['Dt.Fin.Val.'] ?? '')
-                ),
+                'is_active' => false,
                 'line' => $lineNumber + 1,
             ];
         }
