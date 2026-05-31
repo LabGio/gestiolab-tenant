@@ -258,7 +258,7 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
                         <h5 class="card-title mb-0">Log modifiche operai</h5>
-                        <a href="{{ route('audit.detailed', ['model_type' => \\App\\Models\\WorkOrderTimeEntry::class, 'actor_type' => \\App\\Models\\Worker::class, 'work_order_id' => $workOrder->id]) }}" class="btn btn-outline-secondary btn-sm">Apri audit completo</a>
+                        <a href="{{ route('audit.detailed', ['model_type' => \App\Models\WorkOrderTimeEntry::class, 'actor_type' => \App\Models\Worker::class, 'work_order_id' => $workOrder->id]) }}" class="btn btn-outline-secondary btn-sm">Apri audit completo</a>
                     </div>
 
                     @if($timeEntryAuditLogs->count())

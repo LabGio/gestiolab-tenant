@@ -136,14 +136,14 @@
                     </div>
                 @else
                     @php
-                        $defaultStartedAt = old('started_at', now()->startOfMinute()->format('Y-m-d\TH:i'));
+                        $defaultStartedAt = str_replace('T', ' ', old('started_at', now()->startOfMinute()->format('Y-m-d H:i')));
                     @endphp
 
                     <form method="POST" action="{{ route('wo.work-orders.time.store', $workOrder) }}" id="timeEntryForm" data-draft-key="{{ $draftKey }}" data-clear-draft="{{ session('clear_time_draft') ? '1' : '0' }}">
                         @csrf
                         <div class="mb-3">
                             <label class="form-label wo-form-label">Data e ora inizio</label>
-                            <input type="datetime-local" name="started_at" class="form-control" value="{{ $defaultStartedAt }}" step="300" required>
+                            <input type="text" name="started_at" class="form-control js-wo-datetime-picker" value="{{ $defaultStartedAt }}" autocomplete="off" required>
                             <div class="form-text">Usa data e orario in formato italiano 24h.</div>
                         </div>
                         <div class="mb-3">
@@ -230,11 +230,11 @@
                                                     <div class="col-md-4">
                                                         <label class="form-label wo-form-label">Data e ora</label>
                                                         <input
-                                                            type="datetime-local"
+                                                            type="text"
                                                             name="started_at"
-                                                            class="form-control"
-                                                            value="{{ $editingEntryId === (int) $e->id ? old('started_at', optional($e->started_at)->format('Y-m-d\TH:i')) : optional($e->started_at)->format('Y-m-d\TH:i') }}"
-                                                            step="300"
+                                                            class="form-control js-wo-datetime-picker"
+                                                            value="{{ $editingEntryId === (int) $e->id ? str_replace('T', ' ', old('started_at', optional($e->started_at)->format('Y-m-d H:i'))) : optional($e->started_at)->format('Y-m-d H:i') }}"
+                                                            autocomplete="off"
                                                             required
                                                         >
                                                     </div>
@@ -364,8 +364,33 @@
 @endsection
 
 @push('scripts')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
 <script>
     (function() {
+        if (typeof flatpickr === 'function') {
+            document.querySelectorAll('.js-wo-datetime-picker').forEach(function(element) {
+                if (element.dataset.flatpickrInitialized === 'true') {
+                    return;
+                }
+
+                flatpickr(element, {
+                    enableTime: true,
+                    time_24hr: true,
+                    minuteIncrement: 5,
+                    altInput: true,
+                    altFormat: 'd/m/Y H:i',
+                    dateFormat: 'Y-m-d H:i',
+                    allowInput: true,
+                    locale: 'it',
+                    defaultDate: element.value || null,
+                });
+
+                element.dataset.flatpickrInitialized = 'true';
+            });
+        }
+
         const form = document.getElementById('timeEntryForm');
         if (!form || !window.localStorage) {
             return;

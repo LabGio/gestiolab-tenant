@@ -403,7 +403,15 @@ class WorkerPortalWorkOrderController extends Controller
     private function validateTimeEntryRequest(Request $request, array $extraRules = []): array
     {
         return $request->validate(array_merge([
-            'started_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            'started_at' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($this->parseStartedAtValue($value) === null) {
+                        $fail('Il campo ' . $attribute . ' deve contenere una data e ora valide.');
+                    }
+                },
+            ],
             'duration_hours' => ['required', 'numeric', 'min:0.5', 'multiple_of:0.5'],
             'note' => ['nullable', 'string', 'max:5000'],
         ], $extraRules));
@@ -411,7 +419,7 @@ class WorkerPortalWorkOrderController extends Controller
 
     private function buildTimeEntryPayload(array $data): array
     {
-        $startedAt = Carbon::createFromFormat('Y-m-d\TH:i', (string) $data['started_at'], config('app.timezone'));
+        $startedAt = $this->parseStartedAtValue($data['started_at']);
         $minutes = (int) round(((float) $data['duration_hours']) * 60);
         $endedAt = (clone $startedAt)->addMinutes($minutes);
 
@@ -421,6 +429,23 @@ class WorkerPortalWorkOrderController extends Controller
             'minutes' => $minutes,
             'note' => filled($data['note'] ?? null) ? trim((string) $data['note']) : null,
         ];
+    }
+
+    private function parseStartedAtValue(mixed $value): ?Carbon
+    {
+        if (!is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        foreach (['Y-m-d H:i', 'Y-m-d\TH:i'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, trim($value), config('app.timezone'));
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return null;
     }
 
     private function authorizeTimeEntry(WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry, Worker $worker): void
