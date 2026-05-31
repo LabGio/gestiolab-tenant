@@ -205,6 +205,9 @@
                                         @endif
                                         <td class="text-end">
                                             <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                                <a href="{{ route('wo.work-orders.time.pdf', [$workOrder, $e]) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                                                    PDF
+                                                </a>
                                                 <button class="btn btn-outline-secondary btn-sm" type="button" data-edit-entry="{{ $e->id }}">
                                                     Modifica
                                                 </button>

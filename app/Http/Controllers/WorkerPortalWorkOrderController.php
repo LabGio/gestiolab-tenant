@@ -103,6 +103,29 @@ class WorkerPortalWorkOrderController extends Controller
             ->stream('workorder_' . $workOrder->id . '.pdf');
     }
 
+    public function timeEntryPdf(WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry)
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+        $this->authorizeTimeEntry($workOrder, $timeEntry, $worker);
+
+        $workOrder->load(['workOrderable', 'team', 'signature']);
+        $workOrder->loadMorph('workOrderable', [
+            \App\Models\Ddt::class => ['customer'],
+            \App\Models\Ticket::class => ['customer'],
+        ]);
+        $timeEntry->loadMissing('worker');
+
+        $companyData = $this->companyService->getCompanyDataForPdf();
+
+        return PDF::loadView('wo.work_orders.time_entry_pdf', compact('workOrder', 'timeEntry', 'worker', 'companyData'))
+            ->setOption('enable_php', true)
+            ->setPaper('a4', 'portrait')
+            ->stream('workorder_' . $workOrder->id . '_registrazione_' . $timeEntry->id . '.pdf');
+    }
+
     public function storeTime(Request $request, WorkOrder $workOrder, SubscriptionHourService $subscriptionHourService)
     {
         /** @var Worker $worker */
