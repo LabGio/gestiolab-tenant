@@ -595,6 +595,7 @@ class PassiveInvoiceController extends Controller
     private function buildPostableAccountsForSelect(PianoDeiConti $piano)
     {
         $allConti = $piano->conti()
+            ->where('is_active', true)
             ->orderBy('code')
             ->get(['id', 'parent_id', 'code', 'name', 'is_postable']);
 
