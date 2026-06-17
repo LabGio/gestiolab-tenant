@@ -76,11 +76,20 @@ Route::get('login', function (Request $request) {
 })->name('login')->middleware('guest');
 Route::post('login', [AuthController::class, 'login'])->middleware('guest');
 
-Route::prefix('cron')->name('cron.')->group(function () {
-    Route::match(['GET', 'POST'], 'schedule', ['App\Http\Controllers\CronController', 'schedule'])->name('schedule');
-    Route::match(['GET', 'POST'], 'queue-worker', ['App\Http\Controllers\CronController', 'queueWorker'])->name('queue-worker');
-    Route::match(['GET', 'POST'], 'fatturapa', ['App\Http\Controllers\CronController', 'fatturapa'])->name('fatturapa');
-});
+$registerCronRoutes = static function (string $prefix): void {
+    Route::prefix($prefix)->name('cron.')->group(function () {
+        Route::match(['GET', 'POST'], 'schedule', ['App\Http\Controllers\CronController', 'schedule'])->name('schedule');
+        Route::match(['GET', 'POST'], 'queue-worker', ['App\Http\Controllers\CronController', 'queueWorker'])->name('queue-worker');
+        Route::match(['GET', 'POST'], 'fatturapa', ['App\Http\Controllers\CronController', 'fatturapa'])->name('fatturapa');
+    });
+};
+
+$registerCronRoutes('cron');
+
+$cronBasePath = trim((string) config('cron.base_path', ''), '/');
+if ($cronBasePath !== '') {
+    $registerCronRoutes($cronBasePath . '/cron');
+}
 
 // Password reset (guest)
 Route::get('forgot-password', [PasswordResetController::class, 'create'])->name('password.request')->middleware('guest');
