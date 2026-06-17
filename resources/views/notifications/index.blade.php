@@ -17,6 +17,90 @@
     ];
 @endphp
 
+<style>
+    .notifications-table {
+        min-width: 980px;
+    }
+
+    .notifications-table thead th {
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #5c6b7a;
+        background: #f8fafc;
+        vertical-align: middle;
+    }
+
+    .notifications-table .description-heading {
+        font-size: 0.82rem;
+        letter-spacing: 0.06em;
+        color: #486581;
+        background: #eef6ff;
+    }
+
+    .notifications-table .description-cell {
+        padding: 0.85rem 1.25rem;
+        background: linear-gradient(180deg, #fbfdff 0%, #f4f8fc 100%);
+        color: #243b53;
+    }
+
+    .notifications-table .description-summary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem 1rem;
+        line-height: 1.45;
+    }
+
+    .notifications-table .description-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #102a43;
+    }
+
+    .notifications-table .description-item {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.35rem;
+        font-size: 0.95rem;
+    }
+
+    .notifications-table .description-item-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #7b8794;
+    }
+
+    .notifications-table .description-item-value {
+        font-weight: 600;
+        color: #243b53;
+    }
+
+    .notifications-table .description-note {
+        display: inline-flex;
+        align-items: center;
+        margin-left: 0.15rem;
+        color: #7b8794;
+    }
+
+    .notifications-table .cell-label {
+        display: block;
+        margin-bottom: 0.3rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #7b8794;
+    }
+
+    .notifications-table td {
+        vertical-align: middle;
+    }
+</style>
+
 <div class="container">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
 
@@ -95,21 +179,7 @@
 
             @if(($notifications ?? collect())->count())
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th colspan="7" class="border-bottom-0">Descrizione</th>
-                            </tr>
-                            <tr>
-                                <th style="width: 130px;">Direzione</th>
-                                <th style="width: 140px;">Tipo</th>
-                                <th style="width: 110px;">Stato</th>
-                                <th style="width: 170px;">Ricevuta</th>
-                                <th style="width: 90px;">File</th>
-                                <th style="width: 220px;">Documento</th>
-                                <th style="width: 1%; white-space: nowrap;">Azioni</th>
-                            </tr>
-                        </thead>
+                    <table class="table align-middle mb-0 notifications-table">
                         <tbody>
                             @foreach($notifications as $n)
                                 @php
@@ -156,38 +226,51 @@
                                     $hasSummary = ($hasSupplier && $numeroDocumento !== '-' && $totaleDocumento !== '-');
                                 @endphp
                                 <tr class="table-light">
-                                    <td colspan="7" class="py-3">
-                                        <div class="fw-semibold">
-                                            {{ $isPurchaseReceipt ? 'Documento Ricevuto' : ($n->description ?: 'Notifica') }}
+                                    <td colspan="7" class="description-cell">
+                                        <div class="description-summary">
+                                            <span class="description-title">{{ $isPurchaseReceipt ? 'Documento Ricevuto' : ($n->description ?: 'Notifica') }}</span>
+                                            <span class="description-item">
+                                                <span class="description-item-label">Fornitore</span>
+                                                <span class="description-item-value">{{ $fornitore }}</span>
+                                            </span>
+                                            <span class="description-item">
+                                                <span class="description-item-label">N.</span>
+                                                <span class="description-item-value">{{ $numeroDocumento }}</span>
+                                            </span>
+                                            <span class="description-item">
+                                                <span class="description-item-label">Totale</span>
+                                                <span class="description-item-value">{{ $totaleDocumento }}</span>
+                                            </span>
                                             @if($isPurchaseReceipt && !$hasSummary)
-                                                <i class="bi bi-info-circle ms-2 text-muted"
-                                                   title="Il fornitore viene mostrato appena disponibile nei dati della notifica. Numero documento e totale vengono letti dal file della fattura dopo lo scaricamento dal Pool (URI). Se il file è .p7m viene convertito in XML automaticamente."></i>
+                                                <span class="description-note">
+                                                    <i class="bi bi-info-circle"
+                                                       title="Il fornitore viene mostrato appena disponibile nei dati della notifica. Numero documento e totale vengono letti dal file della fattura dopo lo scaricamento dal Pool (URI). Se il file è .p7m viene convertito in XML automaticamente."></i>
+                                                </span>
                                             @endif
                                         </div>
-                                        <div class="text-muted small">Fornitore: {{ $fornitore }}</div>
-                                        <div class="text-muted small">N. documento: {{ $numeroDocumento }}</div>
-                                        <div class="text-muted small">Totale Documento: {{ $totaleDocumento }}</div>
-
-                                        @if($isPurchaseReceipt && $meta)
-                                            <div class="text-muted small mt-1">
-                                                Metadati
-                                                <a class="ms-1 text-decoration-none" href="{{ route('notifications.show', $meta) }}" title="Apri dettaglio metadati">
-                                                    Dettaglio
-                                                </a>
-                                            </div>
-                                        @endif
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td>{{ $dir }}</td>
-                                    <td>{{ $tipoLabel }}</td>
                                     <td>
+                                        <span class="cell-label">Direzione</span>
+                                        {{ $dir }}
+                                    </td>
+                                    <td>
+                                        <span class="cell-label">Tipo</span>
+                                        {{ $tipoLabel }}
+                                    </td>
+                                    <td>
+                                        <span class="cell-label">Stato</span>
                                         <span class="badge {{ $n->status === 'pending' ? 'bg-warning text-dark' : ($n->status === 'processed' ? 'bg-success' : 'bg-danger') }}">
                                             {{ $statusBadgeLabels[$n->status ?? ''] ?? strtoupper((string) $n->status) }}
                                         </span>
                                     </td>
-                                    <td>{{ $n->received_at?->format('d/m/Y H:i') ?? '-' }}</td>
                                     <td>
+                                        <span class="cell-label">Ricevuta</span>
+                                        {{ $n->received_at?->format('d/m/Y H:i') ?? '-' }}
+                                    </td>
+                                    <td>
+                                        <span class="cell-label">File</span>
                                         @if($hasFilePath)
                                             <span class="badge bg-success">OK</span>
                                         @else
@@ -195,6 +278,7 @@
                                         @endif
                                     </td>
                                     <td>
+                                        <span class="cell-label">Documento</span>
                                         @if($n->receivedInvoice)
                                             <div>
                                                 <span class="badge bg-success">Passiva</span>
@@ -224,6 +308,7 @@
                                         @endif
                                     </td>
                                     <td class="text-nowrap">
+                                        <span class="cell-label">Azioni</span>
                                         <a href="{{ route('notifications.show', $n) }}" class="btn btn-sm btn-outline-primary" title="Dettaglio">
                                             <i class="bi bi-eye"></i>
                                         </a>
