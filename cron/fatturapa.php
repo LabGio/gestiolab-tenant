@@ -5,8 +5,22 @@ declare(strict_types=1);
 // Single-entry cron runner for shared hosting.
 // Runs safe (read-only) FatturaPA workflows: Pool poll + Pool URI file downloads.
 
+$writeError = static function (string $message): void {
+    if (defined('STDERR')) {
+        fwrite(STDERR, $message);
+        return;
+    }
+
+    if (!headers_sent()) {
+        http_response_code(403);
+        header('Content-Type: text/plain; charset=UTF-8');
+    }
+
+    echo $message;
+};
+
 if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "CLI only\n");
+    $writeError("CLI only\n");
     exit(1);
 }
 
@@ -27,7 +41,7 @@ $run = static function (string $command, array $params = []) use ($kernel, &$exi
     echo "\n==== {$command} ====\n";
     if ($out !== '') {
         echo $out;
-        if (!str_ends_with($out, "\n")) {
+        if (substr($out, -1) !== "\n") {
             echo "\n";
         }
     }

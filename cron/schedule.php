@@ -2,8 +2,22 @@
 
 declare(strict_types=1);
 
+$writeError = static function (string $message): void {
+    if (defined('STDERR')) {
+        fwrite(STDERR, $message);
+        return;
+    }
+
+    if (!headers_sent()) {
+        http_response_code(403);
+        header('Content-Type: text/plain; charset=UTF-8');
+    }
+
+    echo $message;
+};
+
 if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "CLI only\n");
+    $writeError("CLI only\n");
     exit(1);
 }
 
@@ -22,7 +36,7 @@ $exitCode = (int) $kernel->call('schedule:run', [
 $output = trim((string) $kernel->output());
 if ($output !== '') {
     echo $output;
-    if (!str_ends_with($output, "\n")) {
+    if (substr($output, -1) !== "\n") {
         echo "\n";
     }
 }
