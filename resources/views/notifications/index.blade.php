@@ -95,10 +95,12 @@
 
             @if(($notifications ?? collect())->count())
                 <div class="table-responsive">
-                    <table class="table table-striped align-middle mb-0">
+                    <table class="table align-middle mb-0">
                         <thead>
                             <tr>
-                                <th>Descrizione</th>
+                                <th colspan="7" class="border-bottom-0">Descrizione</th>
+                            </tr>
+                            <tr>
                                 <th style="width: 130px;">Direzione</th>
                                 <th style="width: 140px;">Tipo</th>
                                 <th style="width: 110px;">Stato</th>
@@ -153,8 +155,8 @@
                                     $hasSupplier = ($fornitore !== '-');
                                     $hasSummary = ($hasSupplier && $numeroDocumento !== '-' && $totaleDocumento !== '-');
                                 @endphp
-                                <tr>
-                                    <td>
+                                <tr class="table-light">
+                                    <td colspan="7" class="py-3">
                                         <div class="fw-semibold">
                                             {{ $isPurchaseReceipt ? 'Documento Ricevuto' : ($n->description ?: 'Notifica') }}
                                             @if($isPurchaseReceipt && !$hasSummary)
@@ -175,6 +177,8 @@
                                             </div>
                                         @endif
                                     </td>
+                                </tr>
+                                <tr>
                                     <td>{{ $dir }}</td>
                                     <td>{{ $tipoLabel }}</td>
                                     <td>
