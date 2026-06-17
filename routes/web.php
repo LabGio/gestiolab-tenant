@@ -76,6 +76,12 @@ Route::get('login', function (Request $request) {
 })->name('login')->middleware('guest');
 Route::post('login', [AuthController::class, 'login'])->middleware('guest');
 
+Route::prefix('cron')->name('cron.')->group(function () {
+    Route::match(['GET', 'POST'], 'schedule', ['App\Http\Controllers\CronController', 'schedule'])->name('schedule');
+    Route::match(['GET', 'POST'], 'queue-worker', ['App\Http\Controllers\CronController', 'queueWorker'])->name('queue-worker');
+    Route::match(['GET', 'POST'], 'fatturapa', ['App\Http\Controllers\CronController', 'fatturapa'])->name('fatturapa');
+});
+
 // Password reset (guest)
 Route::get('forgot-password', [PasswordResetController::class, 'create'])->name('password.request')->middleware('guest');
 Route::post('forgot-password', [PasswordResetController::class, 'store'])->name('password.email')->middleware('guest');
