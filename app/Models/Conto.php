@@ -23,12 +23,14 @@ class Conto extends Model
         'level',
         'system_key',
         'default_codice_iva_id',
+        'deducibilita_percentuale',
         'is_postable',
         'is_active',
     ];
 
     protected $casts = [
         'level' => 'integer',
+        'deducibilita_percentuale' => 'decimal:2',
         'is_postable' => 'boolean',
         'is_active' => 'boolean',
     ];
@@ -61,5 +63,57 @@ class Conto extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    public function getMastroCodeAttribute(): ?string
+    {
+        $code = preg_replace('/\D/', '', (string) $this->code);
+
+        if (strlen($code) < 2) {
+            return null;
+        }
+
+        return substr($code, 0, 2);
+    }
+
+    public function getContoCodeAttribute(): ?string
+    {
+        $code = preg_replace('/\D/', '', (string) $this->code);
+
+        if (strlen($code) < 5) {
+            return null;
+        }
+
+        return substr($code, 2, 3);
+    }
+
+    public function getSottocontoCodeAttribute(): ?string
+    {
+        $code = preg_replace('/\D/', '', (string) $this->code);
+
+        if (strlen($code) < 10) {
+            return null;
+        }
+
+        return substr($code, 5, 5);
+    }
+
+    public function getFormattedCodeAttribute(): string
+    {
+        $code = preg_replace('/\D/', '', (string) $this->code);
+
+        if (strlen($code) === 2) {
+            return $code;
+        }
+
+        if (strlen($code) === 5) {
+            return sprintf('%s.%02d', substr($code, 0, 2), (int) substr($code, 2, 3));
+        }
+
+        if (strlen($code) !== 10) {
+            return (string) $this->code;
+        }
+
+        return sprintf('%s.%02d.%s', substr($code, 0, 2), (int) substr($code, 2, 3), substr($code, 5, 5));
     }
 }

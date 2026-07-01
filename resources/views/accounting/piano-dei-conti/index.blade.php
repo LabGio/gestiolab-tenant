@@ -65,6 +65,7 @@
                             <th style="width: 150px;">Tipo</th>
                             <th style="width: 150px;">Sistema</th>
                             <th style="width: 180px;">IVA default</th>
+                            <th style="width: 130px;">Deducibilità</th>
                             <th style="width: 150px;">Movimentabile</th>
                             <th style="width: 120px;">Attivo</th>
                             <th style="width: 140px;" class="text-end">Azioni</th>
@@ -73,7 +74,7 @@
                     <tbody>
                         @if($conti->isNotEmpty())
                             <tr class="table-light">
-                                <td colspan="8">
+                                <td colspan="9">
                                     <div class="d-flex justify-content-end" style="gap: .5rem;">
                                         <button type="button" class="btn btn-sm btn-outline-secondary js-expand-all">Espandi tutti</button>
                                         <button type="button" class="btn btn-sm btn-outline-secondary js-collapse-all">Collassa tutti</button>
@@ -89,7 +90,7 @@
                                 'contiAtLevel' => $rootConti,
                             ])
                         @else
-                            <tr><td colspan="8" class="text-center text-muted py-4">Nessun conto</td></tr>
+                            <tr><td colspan="9" class="text-center text-muted py-4">Nessun conto</td></tr>
                         @endif
                     </tbody>
                 </table>

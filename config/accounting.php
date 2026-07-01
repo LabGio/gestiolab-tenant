@@ -50,47 +50,47 @@ return [
     */
     'system_accounts' => [
         'supplier_payable' => [
-            'code' => '2000',
+            'code' => '0200100001',
             'name' => 'Debiti v/fornitori',
             'type' => 'liability',
         ],
         'vat_credit' => [
-            'code' => '1400',
+            'code' => '0100300001',
             'name' => 'IVA a credito',
             'type' => 'asset',
         ],
         'split_payment_vat' => [
-            'code' => '1410',
+            'code' => '0100300002',
             'name' => 'IVA split payment da stornare',
             'type' => 'asset',
         ],
         'vat_debit' => [
-            'code' => '2200',
+            'code' => '0200200001',
             'name' => 'IVA a debito',
             'type' => 'liability',
         ],
         'customer_receivable' => [
-            'code' => '1300',
+            'code' => '0100200001',
             'name' => 'Crediti v/clienti',
             'type' => 'asset',
         ],
         'sales_revenue' => [
-            'code' => '7000',
+            'code' => '0400100001',
             'name' => 'Ricavi da vendite',
             'type' => 'revenue',
         ],
         'purchases_expense' => [
-            'code' => '6000',
+            'code' => '0300100001',
             'name' => 'Acquisti / Costi merci',
             'type' => 'expense',
         ],
         'bank' => [
-            'code' => '1000',
+            'code' => '0100100001',
             'name' => 'Banca c/c',
             'type' => 'asset',
         ],
         'cash' => [
-            'code' => '1010',
+            'code' => '0100100002',
             'name' => 'Cassa',
             'type' => 'asset',
         ],

@@ -73,7 +73,7 @@
                                     @endphp
                                     <tr>
                                         <td>
-                                            <div class="fw-semibold">{{ $m->conto?->code ?? '—' }} - {{ $m->conto?->name ?? '—' }}</div>
+                                            <div class="fw-semibold">{{ $m->conto?->formatted_code ?? '—' }} - {{ $m->conto?->name ?? '—' }}</div>
                                             <div class="text-muted small">{{ $m->descrizione ?? '—' }}</div>
                                         </td>
                                         <td>

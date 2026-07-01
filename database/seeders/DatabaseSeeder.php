@@ -48,7 +48,7 @@ class DatabaseSeeder extends Seeder
             DdtSeeder::class,
             InvoiceSeeder::class,
             CompanySettingSeeder::class,
-            CsvChartOfAccountsSeeder::class,
+            SmallBusinessChartOfAccountsSeeder::class,
             ItalianCitiesSeeder::class,
         ]);
     }

@@ -25,43 +25,15 @@ class ContoController extends Controller
         $company = CompanySetting::active();
         $piano = PianoDeiConti::defaultFor($company);
 
-        $parents = Conto::query()
-            ->where('piano_dei_conti_id', $piano->id)
-            ->orderBy('code')
-            ->get();
-
-        $codiciIva = CodiceIva::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'description']);
-        $systemKeys = array_keys((array) config('accounting.system_accounts', []));
-
-        return view('accounting.conti.create', compact('company', 'piano', 'parents', 'codiciIva', 'systemKeys'));
+        return view('accounting.conti.create', $this->buildFormViewData($company, $piano));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(\App\Http\Requests\StoreContoRequest $request): RedirectResponse
     {
         $company = CompanySetting::active();
         $piano = PianoDeiConti::defaultFor($company);
 
-        $data = $request->validate([
-            'code' => 'required|string|max:50',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:255',
-            'type' => 'required|string|in:asset,liability,equity,revenue,expense',
-            'parent_id' => 'nullable|exists:conti,id',
-            'level' => 'nullable|integer|min:1|max:9',
-            'system_key' => 'nullable|string|max:100',
-            'default_codice_iva_id' => 'nullable|integer|exists:codici_iva,id',
-            'is_postable' => 'sometimes|boolean',
-            'is_active' => 'sometimes|boolean',
-        ]);
-
-        $data['piano_dei_conti_id'] = $piano->id;
-        $data['description'] = $data['description'] ?? $data['name'];
-        $data['level'] = $data['level'] ?? ($data['parent_id'] ? 5 : 4);
-        $data['system_key'] = isset($data['system_key']) && trim((string) $data['system_key']) !== '' ? trim((string) $data['system_key']) : null;
-        $data['is_postable'] = (bool) ($data['is_postable'] ?? true);
-        $data['is_active'] = (bool) ($data['is_active'] ?? true);
-
-        $conto = Conto::create($data);
+        $conto = Conto::create($this->buildPayload($request->validated(), $piano));
 
         return redirect()->route('accounting.piano-dei-conti.index')
             ->with('success', 'Conto creato: ' . $conto->code . ' - ' . $conto->name);
@@ -74,48 +46,49 @@ class ContoController extends Controller
 
         abort_unless($conto->piano_dei_conti_id === $piano->id, 404);
 
-        $parents = Conto::query()
-            ->where('piano_dei_conti_id', $piano->id)
-            ->where('id', '!=', $conto->id)
-            ->orderBy('code')
-            ->get();
+        abort_unless($conto->is_postable && (int) $conto->level >= 3, 404);
 
-        $codiciIva = CodiceIva::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'description']);
-        $systemKeys = array_keys((array) config('accounting.system_accounts', []));
+        $conto->loadMissing(['parent.parent']);
 
-        return view('accounting.conti.edit', compact('company', 'piano', 'conto', 'parents', 'codiciIva', 'systemKeys'));
+        return view('accounting.conti.edit', array_merge(
+            $this->buildFormViewData($company, $piano),
+            ['conto' => $conto]
+        ));
     }
 
-    public function update(Request $request, Conto $conto): RedirectResponse
+    public function update(\App\Http\Requests\UpdateContoRequest $request, Conto $conto): RedirectResponse
     {
         $company = CompanySetting::active();
         $piano = PianoDeiConti::defaultFor($company);
 
         abort_unless($conto->piano_dei_conti_id === $piano->id, 404);
 
-        $data = $request->validate([
-            'code' => 'required|string|max:50',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:255',
-            'type' => 'required|string|in:asset,liability,equity,revenue,expense',
-            'parent_id' => 'nullable|exists:conti,id',
-            'level' => 'nullable|integer|min:1|max:9',
-            'system_key' => 'nullable|string|max:100',
-            'default_codice_iva_id' => 'nullable|integer|exists:codici_iva,id',
-            'is_postable' => 'sometimes|boolean',
-            'is_active' => 'sometimes|boolean',
-        ]);
+        abort_unless($conto->is_postable && (int) $conto->level >= 3, 404);
 
-        $data['description'] = $data['description'] ?? $data['name'];
-        $data['level'] = $data['level'] ?? ($data['parent_id'] ? 5 : 4);
-        $data['system_key'] = isset($data['system_key']) && trim((string) $data['system_key']) !== '' ? trim((string) $data['system_key']) : null;
-        $data['is_postable'] = (bool) ($data['is_postable'] ?? false);
-        $data['is_active'] = (bool) ($data['is_active'] ?? false);
-
-        $conto->update($data);
+        $conto->update($this->buildPayload($request->validated(), $piano));
 
         return redirect()->route('accounting.piano-dei-conti.index')
             ->with('success', 'Conto aggiornato: ' . $conto->code . ' - ' . $conto->name);
+    }
+
+    public function children(Conto $mastro): JsonResponse
+    {
+        $company = CompanySetting::active();
+        $piano = PianoDeiConti::defaultFor($company);
+
+        abort_unless($mastro->piano_dei_conti_id === $piano->id, 404);
+        abort_unless((int) $mastro->level === 1 && $mastro->parent_id === null, 404);
+
+        $children = Conto::query()
+            ->where('piano_dei_conti_id', $piano->id)
+            ->where('parent_id', $mastro->id)
+            ->where('level', 2)
+            ->orderBy('code')
+            ->get(['id', 'code', 'name', 'type']);
+
+        return response()->json([
+            'data' => $children,
+        ]);
     }
 
     public function toggleActive(Request $request, Conto $conto): RedirectResponse|JsonResponse
@@ -146,5 +119,47 @@ class ContoController extends Controller
 
         return redirect()->route('accounting.piano-dei-conti.index', $redirectParams)
             ->with('success', 'Stato aggiornato per il conto: ' . $conto->code . ' - ' . $conto->name);
+    }
+
+    private function buildFormViewData(?CompanySetting $company, PianoDeiConti $piano): array
+    {
+        $mastri = Conto::query()
+            ->where('piano_dei_conti_id', $piano->id)
+            ->where('level', 1)
+            ->whereNull('parent_id')
+            ->orderBy('code')
+            ->get(['id', 'code', 'name']);
+
+        $codiciIva = CodiceIva::query()
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->get(['id', 'code', 'description']);
+
+        $systemKeys = array_keys((array) config('accounting.system_accounts', []));
+        $childrenUrlTemplate = route('accounting.conti.children', ['mastro' => 0]);
+
+        return compact('company', 'piano', 'mastri', 'codiciIva', 'systemKeys', 'childrenUrlTemplate');
+    }
+
+    private function buildPayload(array $data, PianoDeiConti $piano): array
+    {
+        $contoParent = Conto::query()
+            ->where('piano_dei_conti_id', $piano->id)
+            ->findOrFail($data['conto_parent_id']);
+
+        return [
+            'piano_dei_conti_id' => $piano->id,
+            'parent_id' => $contoParent->id,
+            'code' => $data['code'],
+            'name' => $data['name'],
+            'description' => $data['description'] ?: $data['name'],
+            'type' => $data['type'],
+            'level' => 3,
+            'system_key' => $data['system_key'] !== '' ? $data['system_key'] : null,
+            'default_codice_iva_id' => $data['default_codice_iva_id'] ?? null,
+            'deducibilita_percentuale' => round((float) $data['deducibilita_percentuale'], 2),
+            'is_postable' => true,
+            'is_active' => (bool) ($data['is_active'] ?? false),
+        ];
     }
 }

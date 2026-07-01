@@ -16,7 +16,7 @@
             <form method="POST" action="{{ route('accounting.conti.store') }}">
                 @csrf
 
-                @include('accounting.conti._form', ['conto' => null, 'parents' => $parents])
+                @include('accounting.conti._form', ['conto' => null])
 
                 <div class="mt-3 d-flex" style="gap: .5rem;">
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Salva</button>

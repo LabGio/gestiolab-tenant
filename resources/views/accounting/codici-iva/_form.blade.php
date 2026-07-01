@@ -42,7 +42,7 @@
         <select name="conto_vendite_id" class="form-select">
             <option value="">—</option>
             @foreach($conti as $conto)
-                <option value="{{ $conto->id }}" {{ (string) old('conto_vendite_id', $codiceIva?->conto_vendite_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->code }} — {{ $conto->name }}</option>
+                <option value="{{ $conto->id }}" {{ (string) old('conto_vendite_id', $codiceIva?->conto_vendite_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->formatted_code }} — {{ $conto->name }}</option>
             @endforeach
         </select>
     </div>
@@ -51,7 +51,7 @@
         <select name="conto_acquisti_id" class="form-select">
             <option value="">—</option>
             @foreach($conti as $conto)
-                <option value="{{ $conto->id }}" {{ (string) old('conto_acquisti_id', $codiceIva?->conto_acquisti_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->code }} — {{ $conto->name }}</option>
+                <option value="{{ $conto->id }}" {{ (string) old('conto_acquisti_id', $codiceIva?->conto_acquisti_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->formatted_code }} — {{ $conto->name }}</option>
             @endforeach
         </select>
     </div>
@@ -61,7 +61,7 @@
         <select name="conto_iva_debito_id" class="form-select">
             <option value="">—</option>
             @foreach($conti as $conto)
-                <option value="{{ $conto->id }}" {{ (string) old('conto_iva_debito_id', $codiceIva?->conto_iva_debito_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->code }} — {{ $conto->name }}</option>
+                <option value="{{ $conto->id }}" {{ (string) old('conto_iva_debito_id', $codiceIva?->conto_iva_debito_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->formatted_code }} — {{ $conto->name }}</option>
             @endforeach
         </select>
     </div>
@@ -70,7 +70,7 @@
         <select name="conto_iva_credito_id" class="form-select">
             <option value="">—</option>
             @foreach($conti as $conto)
-                <option value="{{ $conto->id }}" {{ (string) old('conto_iva_credito_id', $codiceIva?->conto_iva_credito_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->code }} — {{ $conto->name }}</option>
+                <option value="{{ $conto->id }}" {{ (string) old('conto_iva_credito_id', $codiceIva?->conto_iva_credito_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->formatted_code }} — {{ $conto->name }}</option>
             @endforeach
         </select>
     </div>
@@ -79,7 +79,7 @@
         <select name="conto_indetraibile_id" class="form-select">
             <option value="">—</option>
             @foreach($conti as $conto)
-                <option value="{{ $conto->id }}" {{ (string) old('conto_indetraibile_id', $codiceIva?->conto_indetraibile_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->code }} — {{ $conto->name }}</option>
+                <option value="{{ $conto->id }}" {{ (string) old('conto_indetraibile_id', $codiceIva?->conto_indetraibile_id ?? '') === (string) $conto->id ? 'selected' : '' }}>{{ $conto->formatted_code }} — {{ $conto->name }}</option>
             @endforeach
         </select>
     </div>

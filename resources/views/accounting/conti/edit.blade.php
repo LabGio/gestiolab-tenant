@@ -17,7 +17,7 @@
                 @csrf
                 @method('PUT')
 
-                @include('accounting.conti._form', ['conto' => $conto, 'parents' => $parents])
+                @include('accounting.conti._form', ['conto' => $conto])
 
                 <div class="mt-3 d-flex" style="gap: .5rem;">
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Aggiorna</button>

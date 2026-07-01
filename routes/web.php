@@ -393,6 +393,7 @@ Route::middleware('auth')->group(function () {
             Route::get('codici-iva/{codiceIva}/edit', [CodiceIvaController::class, 'edit'])->name('codici-iva.edit');
             Route::put('codici-iva/{codiceIva}', [CodiceIvaController::class, 'update'])->name('codici-iva.update');
             Route::get('conti/create', [ContoController::class, 'create'])->name('conti.create');
+            Route::get('conti/mastri/{mastro}/children', [ContoController::class, 'children'])->name('conti.children');
             Route::post('conti', [ContoController::class, 'store'])->name('conti.store');
             Route::get('conti/{conto}/edit', [ContoController::class, 'edit'])->name('conti.edit');
             Route::put('conti/{conto}', [ContoController::class, 'update'])->name('conti.update');

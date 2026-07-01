@@ -6,7 +6,7 @@
         $indent = $depth * 1.25;
     @endphp
     <tr data-conto-id="{{ $c->id }}" data-ancestor-ids="{{ $ancestorPath }}">
-        <td class="fw-semibold">{{ $c->code }}</td>
+        <td class="fw-semibold">{{ $c->formatted_code }}</td>
         <td>
             <div class="d-flex align-items-start" style="gap: .5rem; padding-left: {{ $indent }}rem;">
                 @if($hasChildren)
@@ -28,7 +28,7 @@
                         <div class="text-muted small">{{ $c->description }}</div>
                     @endif
                     @if($c->parent)
-                        <div class="text-muted small">Parent: {{ $c->parent->code }} - {{ $c->parent->name }}</div>
+                        <div class="text-muted small">Parent: {{ $c->parent->formatted_code }} - {{ $c->parent->name }}</div>
                     @endif
                 </div>
             </div>
@@ -48,6 +48,9 @@
             @else
                 <span class="text-muted">—</span>
             @endif
+        </td>
+        <td>
+            <span class="badge bg-light text-dark">{{ number_format((float) ($c->deducibilita_percentuale ?? 0), 2, ',', '.') }}%</span>
         </td>
         <td>
             <span class="badge {{ $c->is_postable ? 'bg-success' : 'bg-secondary' }}">
@@ -72,9 +75,13 @@
             </form>
         </td>
         <td class="text-end">
-            <a href="{{ route('accounting.conti.edit', $c) }}" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-pencil"></i> Modifica
-            </a>
+            @if($c->is_postable && (int) $c->level >= 3)
+                <a href="{{ route('accounting.conti.edit', $c) }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-pencil"></i> Modifica
+                </a>
+            @else
+                <span class="text-muted small">Nodo struttura</span>
+            @endif
         </td>
     </tr>
 

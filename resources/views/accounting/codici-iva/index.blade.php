@@ -42,10 +42,10 @@
                                     <div class="text-muted small">
                                         Natura: {{ $codiceIva->nature ?: '—' }}
                                         @if($codiceIva->contoVendite)
-                                            · Vendite: {{ $codiceIva->contoVendite->code }}
+                                            · Vendite: {{ $codiceIva->contoVendite->formatted_code }}
                                         @endif
                                         @if($codiceIva->contoAcquisti)
-                                            · Acquisti: {{ $codiceIva->contoAcquisti->code }}
+                                            · Acquisti: {{ $codiceIva->contoAcquisti->formatted_code }}
                                         @endif
                                     </div>
                                 </td>
