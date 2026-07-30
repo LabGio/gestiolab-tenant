@@ -1042,6 +1042,135 @@ class PassiveInvoiceService
         ];
     }
 
+    public function reopenReceivedInvoice(ReceivedInvoice $invoice): array
+    {
+        $analysis = $this->analyzeReopenReceivedInvoice($invoice);
+        if (! empty($analysis['blockers'])) {
+            throw new Exception((string) ($analysis['blockers'][0] ?? 'Storno non consentito.'));
+        }
+
+        $movements = $analysis['movements'];
+
+        return DB::transaction(function () use ($invoice, $movements, $analysis): array {
+            $revertedMovements = 0;
+
+            foreach ($movements as $movement) {
+                $product = $movement->product;
+                if ($product) {
+                    $product->stock = round((float) $product->stock - (float) $movement->quantity, 3);
+                    $product->save();
+                }
+
+                $movement->delete();
+                $revertedMovements++;
+            }
+
+            $deletedPaymentLinks = 0;
+            $payments = $invoice->pagamenti()->with('scadenze')->get();
+            foreach ($payments as $payment) {
+                $deletedPaymentLinks += $payment->scadenze()->count();
+                $payment->scadenze()->detach();
+                $payment->delete();
+            }
+
+            $deletedPaymentPrimaNote = 0;
+            $paymentPrimaNote = $invoice->primaNote()
+                ->where('tipo', 'pagamento_fornitore')
+                ->get();
+
+            foreach ($paymentPrimaNote as $primaNota) {
+                $primaNota->movimenti()->delete();
+                $primaNota->delete();
+                $deletedPaymentPrimaNote++;
+            }
+
+            $deletedPrimaNote = 0;
+            $primaNote = $invoice->primaNote()
+                ->whereIn('tipo', ['ricezione_fattura_passiva', 'system_fix_scadenza'])
+                ->get();
+
+            foreach ($primaNote as $primaNota) {
+                $primaNota->movimenti()->delete();
+                $primaNota->delete();
+                $deletedPrimaNote++;
+            }
+
+            $deletedScadenze = $invoice->scadenze()->count();
+            $invoice->scadenze()->delete();
+
+            $resetLines = $invoice->lines()->update([
+                'product_id' => null,
+                'conto_id' => null,
+                'codice_iva_id' => null,
+                'accounting_mode' => 'auto',
+                'inventory_enabled' => false,
+                'inventory_mode' => 'auto',
+                'inventory_qty' => null,
+            ]);
+
+            $invoice->markAsReceived();
+
+            return [
+                'reverted_movements' => $revertedMovements,
+                'deleted_payments' => $analysis['payments_count'] ?? 0,
+                'deleted_payment_links' => $deletedPaymentLinks,
+                'deleted_payment_prima_nota' => $deletedPaymentPrimaNote,
+                'deleted_prima_nota' => $deletedPrimaNote,
+                'deleted_scadenze' => $deletedScadenze,
+                'reset_lines' => $resetLines,
+            ];
+        });
+    }
+
+    public function analyzeReopenReceivedInvoice(ReceivedInvoice $invoice): array
+    {
+        $invoice->loadMissing([
+            'lines',
+            'pagamenti.scadenze',
+            'scadenze',
+            'primaNote.movimenti',
+            'serials',
+        ]);
+
+        $movements = StockMovement::query()
+            ->with('product')
+            ->where('received_invoice_id', $invoice->id)
+            ->get();
+
+        $blockers = [];
+
+        if (! $invoice->canBeReopened()) {
+            $blockers[] = 'La fattura non e in uno stato riapribile.';
+        }
+
+        if ($invoice->serials->isNotEmpty()) {
+            $blockers[] = 'Sono presenti numeri di serie collegati alla fattura.';
+        }
+
+        foreach ($movements as $movement) {
+            $product = $movement->product;
+            if (! $product) {
+                continue;
+            }
+
+            if ((float) $product->stock < (float) $movement->quantity) {
+                $label = trim((string) ($product->name ?? 'prodotto ID ' . $movement->product_id));
+                $blockers[] = 'Giacenza insufficiente per annullare il carico di ' . $label . '.';
+            }
+        }
+
+        return [
+            'can_reopen' => empty($blockers),
+            'blockers' => array_values(array_unique($blockers)),
+            'movements' => $movements,
+            'movements_count' => $movements->count(),
+            'payments_count' => $invoice->pagamenti->count(),
+            'payments_total' => round((float) $invoice->pagamenti->sum('importo'), 2),
+            'payment_prima_note_count' => $invoice->primaNote->where('tipo', 'pagamento_fornitore')->count(),
+            'serials_count' => $invoice->serials->count(),
+        ];
+    }
+
     private function xpathFirstText(SimpleXMLElement $xml, string $expression): ?string
     {
         $nodes = $xml->xpath($expression);

@@ -370,6 +370,7 @@ Route::middleware('auth')->group(function () {
         Route::post('process-all', [PassiveInvoiceController::class, 'processAll'])->name('process-all');
         Route::post('{invoice}/process', [PassiveInvoiceController::class, 'process'])->name('process');
         Route::post('{invoice}/archive', [PassiveInvoiceController::class, 'archive'])->name('archive');
+        Route::post('{invoice}/reopen', [PassiveInvoiceController::class, 'reopen'])->name('reopen');
         Route::post('archive-all', [PassiveInvoiceController::class, 'archiveAll'])->name('archive-all');
     });
 

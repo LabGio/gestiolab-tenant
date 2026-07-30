@@ -548,12 +548,28 @@ class AccountingService
             $scadenza->stato = $residuo <= 0.00001 ? 'paid' : 'partial';
             $scadenza->save();
 
+            $this->syncReceivedInvoiceArchiveStatus($invoice);
+
             // 3) Sempre: scrittura pagamento (debiti fornitori -> banca/cassa)
             $this->generateDoubleEntryForSupplierPayment($primaNotaPagamento, $invoice, $amount, $paymentData, $company);
             $this->assertBalanced($primaNotaPagamento);
 
             return $pagamento;
         });
+    }
+
+    public function syncReceivedInvoiceArchiveStatus(ReceivedInvoice $invoice): bool
+    {
+        $invoice->unsetRelation('scadenze');
+        $invoice->load('scadenze');
+
+        if (! $invoice->shouldBeArchived()) {
+            return false;
+        }
+
+        $invoice->markAsArchived();
+
+        return true;
     }
 
     public function registerReceiptForInvoice(

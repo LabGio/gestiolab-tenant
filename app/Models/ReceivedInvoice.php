@@ -13,6 +13,10 @@ class ReceivedInvoice extends Model
 {
     use HasFactory;
 
+    public const STATUS_RECEIVED = 'received';
+    public const STATUS_PROCESSED = 'processed';
+    public const STATUS_ARCHIVED = 'archived';
+
     protected $fillable = [
         'supplier_id',
         'fatturapa_key',
@@ -87,7 +91,7 @@ class ReceivedInvoice extends Model
      */
     public function scopeReceived($query)
     {
-        return $query->where('status', 'received');
+        return $query->where('status', self::STATUS_RECEIVED);
     }
 
     /**
@@ -95,7 +99,7 @@ class ReceivedInvoice extends Model
      */
     public function scopeProcessed($query)
     {
-        return $query->where('status', 'processed');
+        return $query->where('status', self::STATUS_PROCESSED);
     }
 
     /**
@@ -111,12 +115,41 @@ class ReceivedInvoice extends Model
      */
     public function markAsProcessed(): self
     {
+        if (! $this->canBeMarkedAsProcessed()) {
+            return $this;
+        }
+
         $this->update([
-            'status' => 'processed',
+            'status' => self::STATUS_PROCESSED,
             'processed_at' => now(),
         ]);
 
         return $this;
+    }
+
+    public function canBeMarkedAsProcessed(): bool
+    {
+        return $this->status === self::STATUS_RECEIVED;
+    }
+
+    public function canBeReopened(): bool
+    {
+        return in_array($this->status, [self::STATUS_PROCESSED, self::STATUS_ARCHIVED], true);
+    }
+
+    public function shouldBeArchived(): bool
+    {
+        $scadenze = $this->relationLoaded('scadenze')
+            ? $this->scadenze
+            : $this->scadenze()->get();
+
+        if ($scadenze->isEmpty()) {
+            return false;
+        }
+
+        return $scadenze->every(function (Scadenza $scadenza): bool {
+            return $scadenza->stato === 'paid' && (float) $scadenza->residuo <= 0.00001;
+        });
     }
 
     /**
@@ -124,7 +157,17 @@ class ReceivedInvoice extends Model
      */
     public function markAsArchived(): self
     {
-        $this->update(['status' => 'archived']);
+        $this->update(['status' => self::STATUS_ARCHIVED]);
+        return $this;
+    }
+
+    public function markAsReceived(): self
+    {
+        $this->update([
+            'status' => self::STATUS_RECEIVED,
+            'processed_at' => null,
+        ]);
+
         return $this;
     }
 }

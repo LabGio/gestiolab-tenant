@@ -31,10 +31,15 @@ class PassiveInvoiceController extends Controller
 {
     private PassiveInvoiceService $service;
 
-    public function __construct()
+    public function __construct(PassiveInvoiceService $service)
     {
         $this->middleware('auth');
-        $this->service = new PassiveInvoiceService();
+        $this->service = $service;
+    }
+
+    protected function accountingService(): AccountingService
+    {
+        return app(AccountingService::class);
     }
 
     /**
@@ -289,7 +294,9 @@ class PassiveInvoiceController extends Controller
                 ->get(['id', 'code', 'description', 'rate', 'nature', 'special_rule']);
         }
 
-        return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'products', 'serialProducts', 'conti', 'codiciIva'));
+            $reopenAnalysis = $this->service->analyzeReopenReceivedInvoice($invoice);
+
+            return view('passive-invoices.show', compact('invoice', 'attachments', 'notifications', 'products', 'serialProducts', 'conti', 'codiciIva', 'reopenAnalysis'));
     }
 
     /**
@@ -932,9 +939,11 @@ class PassiveInvoiceController extends Controller
         // Dopo il salvataggio righe applichiamo sempre i movimenti di magazzino.
         // L'operazione è idempotente grazie al vincolo di unicità su received_invoice_line_id.
         $inventoryReport = null;
+        $inventorySucceeded = true;
         try {
             $inventoryReport = $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
         } catch (\Throwable $e) {
+            $inventorySucceeded = false;
             Log::warning('Applicazione magazzino post-salvataggio righe fallita', [
                 'invoice_id' => $invoice->id,
                 'error' => $e->getMessage(),
@@ -942,19 +951,27 @@ class PassiveInvoiceController extends Controller
         }
 
         // Se contabilità attiva, rigenera la prima nota (ordinaria) per ripartizione per conti.
+        $accountingSucceeded = true;
         if (config('features.accounting')) {
             try {
-                $svc = new AccountingService();
+                $svc = $this->accountingService();
                 $company = CompanySetting::active();
                 $primaNota = $svc->registerPrimaNotaFromReceivedInvoice($invoice, $company);
                 $svc->generateDoubleEntryForReceivedInvoice($primaNota, $invoice, $company);
                 $svc->assertBalanced($primaNota);
             } catch (\Throwable $e) {
+                $accountingSucceeded = false;
                 Log::warning('Rigenerazione contabilità da righe fallita', [
                     'invoice_id' => $invoice->id,
                     'error' => $e->getMessage(),
                 ]);
             }
+        }
+
+        $statusUpdated = false;
+        if ($inventorySucceeded && $accountingSucceeded && $invoice->canBeMarkedAsProcessed()) {
+            $invoice->markAsProcessed();
+            $statusUpdated = true;
         }
 
         $msg = 'Aggiornate ' . $updated . ' righe.';
@@ -963,6 +980,11 @@ class PassiveInvoiceController extends Controller
         }
         if (is_array($inventoryReport)) {
             $msg .= ' Magazzino aggiornato: carichi ' . ($inventoryReport['created'] ?? 0) . ', saltati ' . ($inventoryReport['skipped'] ?? 0) . '.';
+        }
+        if ($statusUpdated) {
+            $msg .= ' Stato fattura aggiornato a PROCESSATA.';
+        } elseif ($invoice->status === ReceivedInvoice::STATUS_RECEIVED && (! $inventorySucceeded || ! $accountingSucceeded)) {
+            $msg .= ' Stato fattura lasciato su RICEVUTA per errori nelle elaborazioni automatiche.';
         }
 
         return redirect()->back()->with('success', $msg);
@@ -1009,6 +1031,78 @@ class PassiveInvoiceController extends Controller
                 ->back()
                 ->with('error', 'Errore nell\'archiviazione della fattura');
         }
+    }
+
+    public function reopen(ReceivedInvoice $invoice): RedirectResponse
+    {
+        $originalStatus = (string) $invoice->status;
+
+        try {
+            $analysis = $this->service->analyzeReopenReceivedInvoice($invoice);
+            $report = $this->service->reopenReceivedInvoice($invoice);
+
+            $this->auditWorkflowAction('Passive invoice reopened', $invoice->fresh(), [
+                'original_status' => $originalStatus,
+                'new_status' => ReceivedInvoice::STATUS_RECEIVED,
+                'analysis' => [
+                    'payments_count' => $analysis['payments_count'] ?? 0,
+                    'payments_total' => $analysis['payments_total'] ?? 0,
+                    'payment_prima_note_count' => $analysis['payment_prima_note_count'] ?? 0,
+                    'movements_count' => $analysis['movements_count'] ?? 0,
+                    'serials_count' => $analysis['serials_count'] ?? 0,
+                ],
+                'report' => $report,
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('success', 'Fattura riportata a RICEVUTA. Magazzino annullato: ' . ($report['reverted_movements'] ?? 0) . ' movimenti. Pagamenti rimossi: ' . ($report['deleted_payments'] ?? 0) . '. Scadenze eliminate: ' . ($report['deleted_scadenze'] ?? 0) . '. Righe da riclassificare: ' . ($report['reset_lines'] ?? 0) . '.');
+        } catch (\Throwable $e) {
+            Log::warning('Riapertura fattura ricevuta fallita', [
+                'invoice_id' => $invoice->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $this->auditWorkflowAction('Passive invoice reopen blocked', $invoice, [
+                'original_status' => $originalStatus,
+                'error' => $e->getMessage(),
+            ], 'warning');
+
+            return redirect()
+                ->back()
+                ->with('error', 'Riapertura non eseguita: ' . $e->getMessage());
+        }
+    }
+
+    private function auditWorkflowAction(string $message, ReceivedInvoice $invoice, array $data = [], string $level = 'info'): void
+    {
+        $actor = request()->user();
+
+        Log::channel(config('audit.channel', 'audit'))->{$level}($message, [
+            'actor' => $actor ? [
+                'type' => $actor::class,
+                'id' => (string) $actor->getKey(),
+                'email' => $actor->email ?? null,
+                'name' => $actor->name ?? null,
+            ] : null,
+            'model' => [
+                'type' => ReceivedInvoice::class,
+                'id' => (string) $invoice->getKey(),
+            ],
+            'request' => [
+                'ip' => request()->ip(),
+                'method' => request()->method(),
+                'url' => request()->fullUrl(),
+                'user_agent' => request()->userAgent(),
+                'request_id' => request()->headers->get('X-Request-Id'),
+            ],
+            'data' => array_merge([
+                'invoice_number' => $invoice->invoice_number,
+                'supplier_name' => $invoice->supplier_name,
+                'supplier_vat' => $invoice->supplier_vat,
+                'invoice_status' => $invoice->status,
+            ], $data),
+        ]);
     }
 
     /**
