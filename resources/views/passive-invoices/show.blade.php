@@ -179,7 +179,9 @@
                 <div class="card shadow-sm mb-3">
                     <div class="card-header bg-white fw-semibold">Contabilità</div>
                     <div class="card-body">
-                        @php($pnRicezione = $invoice->primaNote?->firstWhere('tipo', 'ricezione_fattura_passiva'))
+                        @php
+                            $pnRicezione = $invoice->primaNote?->firstWhere('tipo', 'ricezione_fattura_passiva');
+                        @endphp
 
                         <div class="mb-2">
                             <div class="text-muted small">Prima nota (ricezione)</div>
