@@ -33,6 +33,11 @@
         $reopenAnalysis = $reopenAnalysis ?? ['can_reopen' => false, 'blockers' => [], 'payments_count' => 0, 'payments_total' => 0.0, 'payment_prima_note_count' => 0, 'movements_count' => 0, 'serials_count' => 0];
         $canReopen = (bool) ($reopenAnalysis['can_reopen'] ?? false);
         $reopenBlockers = $reopenAnalysis['blockers'] ?? [];
+        $scadenzePassive = ($invoice->scadenze ?? collect())->sortBy('data_scadenza')->values();
+        $scadenza = $scadenzePassive->sortByDesc('id')->first();
+        $residuo = $scadenza ? (float)($scadenza->residuo ?? 0) : null;
+        $residuoTotale = $scadenzePassive->sum(fn ($item) => (float) ($item->residuo ?? 0));
+        $pnRicezione = $invoice->primaNote?->firstWhere('tipo', 'ricezione_fattura_passiva');
     @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
@@ -170,19 +175,9 @@
             </div>
 
             @if(config('features.accounting'))
-                @php
-                    $scadenzePassive = ($invoice->scadenze ?? collect())->sortBy('data_scadenza')->values();
-                    $scadenza = $scadenzePassive->sortByDesc('id')->first();
-                    $residuo = $scadenza ? (float)($scadenza->residuo ?? 0) : null;
-                    $residuoTotale = $scadenzePassive->sum(fn ($item) => (float) ($item->residuo ?? 0));
-                @endphp
                 <div class="card shadow-sm mb-3">
                     <div class="card-header bg-white fw-semibold">Contabilità</div>
                     <div class="card-body">
-                        @php
-                            $pnRicezione = $invoice->primaNote?->firstWhere('tipo', 'ricezione_fattura_passiva');
-                        @endphp
-
                         <div class="mb-2">
                             <div class="text-muted small">Prima nota (ricezione)</div>
                             @if($pnRicezione)
