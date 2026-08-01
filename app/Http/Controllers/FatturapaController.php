@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 
 class FatturapaController extends Controller
 {
@@ -39,6 +40,44 @@ class FatturapaController extends Controller
     public function dashboard(): RedirectResponse
     {
         return redirect()->route('invoices.index', ['fatturapa' => 'sent_any']);
+    }
+
+    public function jsonTest(Request $request): JsonResponse
+    {
+        $source = strtolower(trim((string) $request->query('source', 'anagrafiche')));
+        $apiKey = trim((string) ($request->headers->get('X-Fatturapa-Api-Key') ?? $request->query('api_key', '')));
+
+        try {
+            $service = new FatturapaService($apiKey);
+
+            $payload = match ($source) {
+                'anagrafiche' => $service->getAnagrafiche(),
+                'pool' => $service->getPool(),
+                'paal' => $service->getPaal(),
+                default => null,
+            };
+
+            if ($payload === null && !in_array($source, ['anagrafiche', 'pool', 'paal'], true)) {
+                return response()->json([
+                    'error' => 'Source non supportata.',
+                    'supported' => ['anagrafiche', 'pool', 'paal'],
+                ], 422, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+
+            if ($payload === null) {
+                return response()->json([
+                    'error' => 'Nessun dato restituito da FatturaPA.',
+                    'source' => $source,
+                ], 502, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+
+            return response()->json($payload, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'error' => $e->getMessage(),
+                'source' => $source,
+            ], 500, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
     }
 
     /**

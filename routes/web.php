@@ -299,6 +299,7 @@ Route::middleware('auth')->group(function () {
     // FatturaPA - Gestione dell'invio delle fatture
     Route::prefix('fatturapa')->name('fatturapa.')->group(function () {
         Route::get('/', [FatturapaController::class, 'dashboard'])->name('dashboard');
+        Route::get('json-test', [FatturapaController::class, 'jsonTest'])->name('json-test');
         Route::get('to-send', [FatturapaController::class, 'toSend'])->name('to-send');
         Route::get('list', [FatturapaController::class, 'list'])->name('list');
 

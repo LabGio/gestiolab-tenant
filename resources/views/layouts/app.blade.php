@@ -330,7 +330,8 @@
                                     || request()->routeIs('ddt-options.*')
                                     || request()->routeIs('audit.*')
                                     || request()->routeIs('users.*')
-                                    || request()->routeIs('statistics.*');
+                                    || request()->routeIs('statistics.*')
+                                    || request()->routeIs('fatturapa.json-test');
                             @endphp
                             <a class="nav-link dropdown-toggle {{ $opzioniActive ? 'active' : '' }}" href="#" id="opzioniDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="bi bi-gear"></i> Opzioni
@@ -359,6 +360,11 @@
                                 <li>
                                     <a class="dropdown-item {{ request()->routeIs('statistics.*') ? 'active' : '' }}" href="{{ route('statistics.index') }}">
                                         <i class="bi bi-bar-chart me-2"></i> Statistiche
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item {{ request()->routeIs('fatturapa.json-test') ? 'active' : '' }}" href="{{ route('fatturapa.json-test', ['source' => 'pool']) }}" target="_blank" rel="noopener">
+                                        <i class="bi bi-code-square me-2"></i> Test JSON
                                     </a>
                                 </li>
                                 <li><hr class="dropdown-divider"></li>
