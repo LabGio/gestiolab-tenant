@@ -3,6 +3,8 @@
 @section('content')
 <div class="container">
     <h1>Modifica Prodotto</h1>
+    @php($skuMaxLength = \App\Models\Product::SKU_MAX_LENGTH)
+    @php($skuPattern = '[A-Za-z0-9-]{1,' . $skuMaxLength . '}')
 
     @if ($errors->any())
         <div class="alert alert-danger">
@@ -20,7 +22,7 @@
         <div class="row g-3 mb-3">
             <div class="col-md-3">
                 <label for="sku" class="form-label">Codice interno</label>
-                <input type="text" class="form-control" id="sku" name="sku" value="{{ $product->sku }}" maxlength="10" pattern="[A-Za-z0-9]{1,10}" title="Inserisci massimo 10 caratteri alfanumerici" required>
+                <input type="text" class="form-control" id="sku" name="sku" value="{{ old('sku', $product->sku) }}" maxlength="{{ $skuMaxLength }}" pattern="{{ $skuPattern }}" title="Inserisci massimo {{ $skuMaxLength }} caratteri usando lettere, numeri o trattini" required>
             </div>
             <div class="col-md-3">
                 <label for="barcode" class="form-label">Barcode</label>

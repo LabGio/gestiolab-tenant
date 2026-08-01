@@ -63,8 +63,8 @@ class ProductController extends Controller
     public function store(Request $request)
     {
         $messages = [
-            'sku.regex' => 'Il codice interno può contenere solo caratteri alfanumerici.',
-            'sku.max' => 'Il codice interno non può superare 10 caratteri.',
+            'sku.regex' => 'Il codice interno può contenere solo lettere, numeri e trattini.',
+            'sku.max' => 'Il codice interno non può superare ' . Product::SKU_MAX_LENGTH . ' caratteri.',
         ];
 
         $attributes = [
@@ -73,7 +73,7 @@ class ProductController extends Controller
         ];
 
         $request->validate([
-            'sku' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9]+$/', 'unique:products,sku'],
+            'sku' => ['required', 'string', 'max:' . Product::SKU_MAX_LENGTH, 'regex:' . Product::SKU_PATTERN, 'unique:products,sku'],
             'barcode' => 'nullable|string|max:255|unique:products,barcode',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
@@ -174,8 +174,8 @@ class ProductController extends Controller
         $product = Product::findOrFail($id);
 
         $messages = [
-            'sku.regex' => 'Il codice interno può contenere solo caratteri alfanumerici.',
-            'sku.max' => 'Il codice interno non può superare 10 caratteri.',
+            'sku.regex' => 'Il codice interno può contenere solo lettere, numeri e trattini.',
+            'sku.max' => 'Il codice interno non può superare ' . Product::SKU_MAX_LENGTH . ' caratteri.',
         ];
 
         $attributes = [
@@ -184,7 +184,7 @@ class ProductController extends Controller
         ];
 
         $request->validate([
-            'sku' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9]+$/', "unique:products,sku,{$product->id}"],
+            'sku' => ['required', 'string', 'max:' . Product::SKU_MAX_LENGTH, 'regex:' . Product::SKU_PATTERN, "unique:products,sku,{$product->id}"],
             'barcode' => "nullable|string|max:255|unique:products,barcode,{$product->id}",
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
