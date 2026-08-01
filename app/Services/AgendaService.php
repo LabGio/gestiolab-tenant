@@ -42,6 +42,48 @@ class AgendaService
         $agendaItem->reminders()->when(!empty($keepIds), fn ($query) => $query->whereNotIn('id', $keepIds), fn ($query) => $query)->delete();
     }
 
+    public function createNextRecurringItem(AgendaItem $agendaItem): ?AgendaItem
+    {
+        if (!$agendaItem->repeats() || $agendaItem->status !== AgendaItem::STATUS_COMPLETED) {
+            return null;
+        }
+
+        if ($agendaItem->recurrenceChild()->exists()) {
+            return null;
+        }
+
+        $nextScheduledAt = $agendaItem->nextOccurrenceScheduledAt();
+        if (!$nextScheduledAt) {
+            return null;
+        }
+
+        $nextAgendaItem = new AgendaItem([
+            'subject_id' => $agendaItem->subject_id,
+            'customer_name' => $agendaItem->customer_name,
+            'reason' => $agendaItem->reason,
+            'notes' => $agendaItem->notes,
+            'scheduled_at' => $nextScheduledAt,
+            'due_at' => $agendaItem->nextOccurrenceDueAt(),
+            'status' => AgendaItem::STATUS_OPEN,
+            'recurrence_frequency' => $agendaItem->recurrence_frequency,
+            'visibility_scope' => $agendaItem->visibility_scope,
+            'assigned_agent_id' => $agendaItem->assigned_agent_id,
+            'assigned_worker_id' => $agendaItem->assigned_worker_id,
+            'send_login_alert' => $agendaItem->send_login_alert,
+            'send_email' => $agendaItem->send_email,
+            'created_by_type' => $agendaItem->created_by_type,
+            'created_by_id' => $agendaItem->created_by_id,
+            'updated_by_type' => $agendaItem->updated_by_type,
+            'updated_by_id' => $agendaItem->updated_by_id,
+            'recurrence_parent_id' => $agendaItem->id,
+        ]);
+        $nextAgendaItem->save();
+
+        $this->syncReminders($nextAgendaItem, $agendaItem->reminders()->pluck('offset_minutes')->all());
+
+        return $nextAgendaItem;
+    }
+
     public function buildLoginAlertForAdmin(User $user): ?string
     {
         if (!$user->hasRole('admin')) {

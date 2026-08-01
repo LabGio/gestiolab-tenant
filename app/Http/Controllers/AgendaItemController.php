@@ -58,6 +58,7 @@ class AgendaItemController extends Controller
             'agendaSummary' => $agendaSummary,
             'filters' => $filters,
             'reminderPresets' => AgendaItem::REMINDER_PRESETS,
+            'recurrenceLabels' => AgendaItem::RECURRENCE_LABELS,
             'statusLabels' => AgendaItem::STATUS_LABELS,
             'visibilityLabels' => AgendaItem::VISIBILITY_LABELS,
         ]);
@@ -67,6 +68,7 @@ class AgendaItemController extends Controller
     {
         return view('agenda_items.create', $this->formData(new AgendaItem([
             'status' => AgendaItem::STATUS_OPEN,
+            'recurrence_frequency' => AgendaItem::RECURRENCE_NONE,
             'visibility_scope' => AgendaItem::VISIBILITY_ADMIN_ONLY,
             'send_login_alert' => true,
         ])));
@@ -92,11 +94,17 @@ class AgendaItemController extends Controller
 
     public function update(Request $request, AgendaItem $agendaItem): RedirectResponse
     {
+        $wasCompleted = $agendaItem->status === AgendaItem::STATUS_COMPLETED;
+
         $agendaItem->fill($this->validatedData($request));
         $agendaItem->markUpdatedBy($request->user());
         $agendaItem->save();
 
         $this->agendaService->syncReminders($agendaItem, $request->input('reminder_offsets', []));
+
+        if (!$wasCompleted && $agendaItem->status === AgendaItem::STATUS_COMPLETED) {
+            $this->agendaService->createNextRecurringItem($agendaItem);
+        }
 
         return redirect()->route('agenda-items.index')->with('success', 'Impegno aggiornato con successo.');
     }
@@ -116,6 +124,7 @@ class AgendaItemController extends Controller
             'agents' => Agent::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'workers' => Worker::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'statusLabels' => AgendaItem::STATUS_LABELS,
+            'recurrenceLabels' => AgendaItem::RECURRENCE_LABELS,
             'visibilityLabels' => AgendaItem::VISIBILITY_LABELS,
             'reminderPresets' => AgendaItem::REMINDER_PRESETS,
         ];
@@ -131,6 +140,7 @@ class AgendaItemController extends Controller
             'scheduled_at' => ['required', 'date'],
             'due_at' => ['nullable', 'date'],
             'status' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::STATUS_LABELS))],
+            'recurrence_frequency' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::RECURRENCE_LABELS))],
             'visibility_scope' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::VISIBILITY_LABELS))],
             'assigned_agent_id' => ['nullable', 'integer', 'exists:agents,id'],
             'assigned_worker_id' => ['nullable', 'integer', 'exists:workers,id'],

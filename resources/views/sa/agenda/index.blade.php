@@ -37,6 +37,7 @@
                                 <span class="badge {{ $agendaItem->status_badge_class }}">{{ $agendaItem->status_label }}</span>
                                 <span class="badge {{ $agendaItem->urgencyBadgeClass() }}">{{ $agendaItem->urgencyLabel() }}</span>
                                 <span class="badge text-bg-light">{{ $agendaItem->visibility_label }}</span>
+                                <span class="badge text-bg-light">{{ $agendaItem->recurrence_label }}</span>
                             </div>
                             @if($agendaItem->notes)
                                 <div class="mt-2 text-muted">{{ \Illuminate\Support\Str::limit($agendaItem->notes, 140) }}</div>

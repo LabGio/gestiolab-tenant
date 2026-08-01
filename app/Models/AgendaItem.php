@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
@@ -15,6 +16,12 @@ use Illuminate\Support\Carbon;
 class AgendaItem extends Model
 {
     use HasFactory;
+
+    public const RECURRENCE_NONE = 'none';
+    public const RECURRENCE_DAILY = 'daily';
+    public const RECURRENCE_WEEKLY = 'weekly';
+    public const RECURRENCE_MONTHLY = 'monthly';
+    public const RECURRENCE_YEARLY = 'yearly';
 
     public const STATUS_OPEN = 'open';
     public const STATUS_COMPLETED = 'completed';
@@ -56,6 +63,14 @@ class AgendaItem extends Model
         2880 => '2 giorni prima',
     ];
 
+    public const RECURRENCE_LABELS = [
+        self::RECURRENCE_NONE => 'No',
+        self::RECURRENCE_DAILY => 'Ogni giorno',
+        self::RECURRENCE_WEEKLY => 'Ogni settimana',
+        self::RECURRENCE_MONTHLY => 'Ogni mese',
+        self::RECURRENCE_YEARLY => 'Ogni anno',
+    ];
+
     protected $fillable = [
         'subject_id',
         'customer_name',
@@ -64,11 +79,13 @@ class AgendaItem extends Model
         'scheduled_at',
         'due_at',
         'status',
+        'recurrence_frequency',
         'visibility_scope',
         'assigned_agent_id',
         'assigned_worker_id',
         'send_login_alert',
         'send_email',
+        'recurrence_parent_id',
         'created_by_type',
         'created_by_id',
         'updated_by_type',
@@ -110,6 +127,16 @@ class AgendaItem extends Model
     public function reminders(): HasMany
     {
         return $this->hasMany(AgendaItemReminder::class);
+    }
+
+    public function recurrenceParent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'recurrence_parent_id');
+    }
+
+    public function recurrenceChild(): HasOne
+    {
+        return $this->hasOne(self::class, 'recurrence_parent_id');
     }
 
     public function scopeVisibleToAdmin(Builder $query): Builder
@@ -256,6 +283,22 @@ class AgendaItem extends Model
         return $this->status === self::STATUS_OPEN;
     }
 
+    public function repeats(): bool
+    {
+        return $this->recurrence_frequency !== null
+            && $this->recurrence_frequency !== self::RECURRENCE_NONE;
+    }
+
+    public function nextOccurrenceScheduledAt(): ?Carbon
+    {
+        return $this->shiftRecurrenceDate($this->scheduled_at);
+    }
+
+    public function nextOccurrenceDueAt(): ?Carbon
+    {
+        return $this->shiftRecurrenceDate($this->due_at);
+    }
+
     public function isOverdue(): bool
     {
         if (!$this->isOpen()) {
@@ -399,6 +442,11 @@ class AgendaItem extends Model
         return self::VISIBILITY_LABELS[$this->visibility_scope] ?? $this->visibility_scope;
     }
 
+    public function getRecurrenceLabelAttribute(): string
+    {
+        return self::RECURRENCE_LABELS[$this->recurrence_frequency] ?? self::RECURRENCE_LABELS[self::RECURRENCE_NONE];
+    }
+
     public function getCustomerDisplayNameAttribute(): ?string
     {
         return $this->customer?->company_name ?: $this->customer_name;
@@ -416,6 +464,25 @@ class AgendaItem extends Model
         }
 
         return Carbon::instance($value)->setTimezone(static::displayTimezone());
+    }
+
+    protected function shiftRecurrenceDate(string|CarbonInterface|null $value): ?Carbon
+    {
+        if (!$this->repeats() || !$value) {
+            return null;
+        }
+
+        $date = $value instanceof CarbonInterface
+            ? Carbon::instance($value)
+            : Carbon::parse($value, (string) config('app.timezone', 'UTC'));
+
+        return match ($this->recurrence_frequency) {
+            self::RECURRENCE_DAILY => $date->addDay(),
+            self::RECURRENCE_WEEKLY => $date->addWeek(),
+            self::RECURRENCE_MONTHLY => $date->addMonthNoOverflow(),
+            self::RECURRENCE_YEARLY => $date->addYearNoOverflow(),
+            default => null,
+        };
     }
 
     protected function displayNow(): Carbon

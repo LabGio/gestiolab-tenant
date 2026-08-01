@@ -44,6 +44,7 @@
 
                     <div class="d-flex flex-wrap gap-2 mb-3">
                         <span class="wo-chip">{{ $agendaItem->visibility_label }}</span>
+                        <span class="wo-chip">{{ $agendaItem->recurrence_label }}</span>
                         <span class="wo-chip">Reminder: {{ $agendaItem->reminders->pluck('offset_minutes')->map(fn ($value) => \App\Models\AgendaItem::REMINDER_PRESETS[$value] ?? ($value . ' min'))->implode(', ') ?: 'Nessuno' }}</span>
                     </div>
 

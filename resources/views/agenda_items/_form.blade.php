@@ -3,6 +3,7 @@
         ->map(fn ($value) => (string) $value)
         ->all();
     $selectedScope = old('visibility_scope', $agendaItem->visibility_scope);
+    $selectedRecurrence = old('recurrence_frequency', $agendaItem->recurrence_frequency ?: \App\Models\AgendaItem::RECURRENCE_NONE);
     $scheduledAtValue = str_replace('T', ' ', old('scheduled_at', $agendaItem->scheduledAtForFormValue()));
     $dueAtValue = str_replace('T', ' ', old('due_at', $agendaItem->dueAtForFormValue()));
 @endphp
@@ -42,19 +43,30 @@
         @error('status')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
-    <div class="col-md-6">
+    <div class="col-md-3">
         <label for="scheduled_at" class="form-label">Data e ora impegno</label>
         <input type="text" name="scheduled_at" id="scheduled_at" class="form-control js-agenda-datetime-picker @error('scheduled_at') is-invalid @enderror" value="{{ $scheduledAtValue }}" autocomplete="off" required>
         @error('scheduled_at')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
-    <div class="col-md-6">
+    <div class="col-md-3">
         <label for="due_at" class="form-label">Scadenza</label>
         <input type="text" name="due_at" id="due_at" class="form-control js-agenda-datetime-picker @error('due_at') is-invalid @enderror" value="{{ $dueAtValue }}" autocomplete="off">
         @error('due_at')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 
-    <div class="col-md-6">
+    <div class="col-md-3">
+        <label for="recurrence_frequency" class="form-label">Ripetere</label>
+        <select name="recurrence_frequency" id="recurrence_frequency" class="form-select @error('recurrence_frequency') is-invalid @enderror" required>
+            @foreach($recurrenceLabels as $frequency => $label)
+                <option value="{{ $frequency }}" @selected($selectedRecurrence === $frequency)>{{ $label }}</option>
+            @endforeach
+        </select>
+        <div class="form-text">Quando l'impegno viene segnato come completato, il sistema crea automaticamente il successivo.</div>
+        @error('recurrence_frequency')<div class="invalid-feedback">{{ $message }}</div>@enderror
+    </div>
+
+    <div class="col-md-3">
         <label for="visibility_scope" class="form-label">Chi lo vede</label>
         <select name="visibility_scope" id="visibility_scope" class="form-select @error('visibility_scope') is-invalid @enderror" data-agenda-scope required>
             @foreach($visibilityLabels as $scope => $label)

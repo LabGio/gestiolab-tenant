@@ -49,11 +49,13 @@ class WorkerPortalAgendaController extends Controller
             'worker' => $worker,
             'agendaItem' => new AgendaItem([
                 'status' => AgendaItem::STATUS_OPEN,
+                'recurrence_frequency' => AgendaItem::RECURRENCE_NONE,
                 'visibility_scope' => AgendaItem::VISIBILITY_ADMIN_WORKER,
                 'send_login_alert' => true,
             ]),
             'customers' => Customer::query()->orderBy('company_name')->get(['id', 'company_name']),
             'statusLabels' => AgendaItem::STATUS_LABELS,
+            'recurrenceLabels' => AgendaItem::RECURRENCE_LABELS,
             'visibilityLabels' => [
                 AgendaItem::VISIBILITY_ADMIN_WORKERS => AgendaItem::VISIBILITY_LABELS[AgendaItem::VISIBILITY_ADMIN_WORKERS],
                 AgendaItem::VISIBILITY_ADMIN_WORKER => AgendaItem::VISIBILITY_LABELS[AgendaItem::VISIBILITY_ADMIN_WORKER],
@@ -87,6 +89,7 @@ class WorkerPortalAgendaController extends Controller
             'agendaItem' => $agendaItem,
             'customers' => Customer::query()->orderBy('company_name')->get(['id', 'company_name']),
             'statusLabels' => AgendaItem::STATUS_LABELS,
+            'recurrenceLabels' => AgendaItem::RECURRENCE_LABELS,
             'visibilityLabels' => [
                 AgendaItem::VISIBILITY_ADMIN_WORKERS => AgendaItem::VISIBILITY_LABELS[AgendaItem::VISIBILITY_ADMIN_WORKERS],
                 AgendaItem::VISIBILITY_ADMIN_WORKER => AgendaItem::VISIBILITY_LABELS[AgendaItem::VISIBILITY_ADMIN_WORKER],
@@ -101,17 +104,29 @@ class WorkerPortalAgendaController extends Controller
         $worker = $this->currentWorker();
         abort_unless($agendaItem->canBeManagedByWorker($worker), 403);
 
+        $wasCompleted = $agendaItem->status === AgendaItem::STATUS_COMPLETED;
+
         $agendaItem->fill($this->validatedData($request, $worker));
         $agendaItem->markUpdatedBy($worker);
         $agendaItem->save();
 
         $this->agendaService->syncReminders($agendaItem, $request->input('reminder_offsets', []));
 
+        if (!$wasCompleted && $agendaItem->status === AgendaItem::STATUS_COMPLETED) {
+            $this->agendaService->createNextRecurringItem($agendaItem);
+        }
+
         return redirect()->route('wo.agenda.index')->with('success', 'Impegno aggiornato.');
     }
 
     private function validatedData(Request $request, Worker $worker): array
     {
+        $allowedVisibilityScopes = [
+            AgendaItem::VISIBILITY_ADMIN_WORKERS,
+            AgendaItem::VISIBILITY_ADMIN_WORKER,
+            AgendaItem::VISIBILITY_EVERYONE,
+        ];
+
         $data = $request->validate([
             'subject_id' => ['nullable', 'integer', 'exists:subjects,id'],
             'customer_name' => ['nullable', 'string', 'max:255'],
@@ -120,11 +135,8 @@ class WorkerPortalAgendaController extends Controller
             'scheduled_at' => ['required', 'date'],
             'due_at' => ['nullable', 'date'],
             'status' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::STATUS_LABELS))],
-            'visibility_scope' => ['required', 'string', 'in:' . implode(',', [
-                AgendaItem::VISIBILITY_ADMIN_WORKERS,
-                AgendaItem::VISIBILITY_ADMIN_WORKER,
-                AgendaItem::VISIBILITY_EVERYONE,
-            ])],
+            'recurrence_frequency' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::RECURRENCE_LABELS))],
+            'visibility_scope' => ['required', 'string', 'in:' . implode(',', $allowedVisibilityScopes)],
             'send_login_alert' => ['nullable', 'boolean'],
             'send_email' => ['nullable', 'boolean'],
             'reminder_offsets' => ['nullable', 'array'],

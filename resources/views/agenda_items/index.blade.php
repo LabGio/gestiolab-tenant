@@ -54,7 +54,7 @@
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body">
             <form method="GET" class="row g-3">
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <label for="status" class="form-label">Stato</label>
                     <select name="status" id="status" class="form-select">
                         <option value="">Tutti</option>
@@ -63,7 +63,7 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <label for="visibility_scope" class="form-label">Visibilita</label>
                     <select name="visibility_scope" id="visibility_scope" class="form-select">
                         <option value="">Tutte</option>
@@ -72,19 +72,19 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <label for="customer" class="form-label">Cliente</label>
                     <input type="text" name="customer" id="customer" class="form-control" value="{{ $filters['customer'] ?? '' }}">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <label for="from_date" class="form-label">Dal</label>
-                    <input type="date" name="from_date" id="from_date" class="form-control" value="{{ $filters['from_date'] ?? '' }}">
+                    <input type="text" name="from_date" id="from_date" class="form-control js-agenda-date-picker" value="{{ $filters['from_date'] ?? '' }}" autocomplete="off">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <label for="to_date" class="form-label">Al</label>
-                    <input type="date" name="to_date" id="to_date" class="form-control" value="{{ $filters['to_date'] ?? '' }}">
+                    <input type="text" name="to_date" id="to_date" class="form-control js-agenda-date-picker" value="{{ $filters['to_date'] ?? '' }}" autocomplete="off">
                 </div>
-                <div class="col-12 d-flex gap-2">
+                <div class="col-md-4 d-flex align-items-end gap-2">
                     <button class="btn btn-outline-primary" type="submit">Filtra</button>
                     <a href="{{ route('agenda-items.index') }}" class="btn btn-outline-secondary">Reset</a>
                 </div>
@@ -128,6 +128,7 @@
                         </td>
                         <td>
                             <div>{{ $agendaItem->visibility_label }}</div>
+                            <div class="small text-muted">Ripete: {{ $agendaItem->recurrence_label }}</div>
                             @if($agendaItem->assignedAgent)
                                 <div class="small text-muted">Agente: {{ $agendaItem->assignedAgent->name }}</div>
                             @endif
@@ -168,3 +169,33 @@
     <div class="mt-3">{{ $agendaItems->links() }}</div>
 </div>
 @endsection
+
+@push('scripts')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/it.js"></script>
+<script>
+    (() => {
+        if (typeof flatpickr !== 'function') {
+            return;
+        }
+
+        document.querySelectorAll('.js-agenda-date-picker').forEach((element) => {
+            if (element.dataset.flatpickrInitialized === 'true') {
+                return;
+            }
+
+            flatpickr(element, {
+                altInput: true,
+                altFormat: 'd/m/Y',
+                dateFormat: 'Y-m-d',
+                allowInput: true,
+                locale: 'it',
+                defaultDate: element.value || null,
+            });
+
+            element.dataset.flatpickrInitialized = 'true';
+        });
+    })();
+</script>
+@endpush
