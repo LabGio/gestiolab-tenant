@@ -115,7 +115,7 @@ class NotificationsController extends Controller
         ];
 
         $query = FatturapaNotification::query()
-            ->with(['invoice', 'creditNote', 'receivedInvoice', 'purchaseMetadata'])
+            ->with(['invoice', 'creditNote', 'receivedInvoice.supplier', 'purchaseMetadata'])
             ->whereNull('parent_notification_id');
         $applyCommonFilters($query);
 
@@ -142,135 +142,8 @@ class NotificationsController extends Controller
 
         $notifications = $query->latest('received_at')->paginate($perPage);
 
-        // Best-effort: for passive purchase receipts, try to resolve a ReceivedInvoice even when
-        // received_invoice_id wasn't linked yet (e.g. older rows). This avoids showing empty
-        // supplier/number/total in the list when the invoice already exists.
         $collection = $notifications->getCollection();
-        if ($collection && $collection->isNotEmpty()) {
-            $needsResolve = $collection->filter(function ($n) {
-                if ($n->receivedInvoice) {
-                    return false;
-                }
-
-                $data = is_array($n->notification_data) ? $n->notification_data : [];
-                $dir = (string) ($data['Direzione'] ?? $data['Direction'] ?? '');
-                $tipo = (string) ($data['Tipo'] ?? $data['Type'] ?? '');
-
-                return $dir === 'Acquisto' && $tipo === 'Ricezione';
-            });
-
-            if ($needsResolve->isNotEmpty()) {
-                $extractFileNameFromRowKey = function (?string $rowKey): ?string {
-                    if (!$rowKey) {
-                        return null;
-                    }
-                    $parts = explode('-', $rowKey, 3);
-                    return $parts[2] ?? $rowKey;
-                };
-
-                $rowKeys = [];
-                $names = [];
-                $fileNames = [];
-
-                foreach ($needsResolve as $n) {
-                    $data = is_array($n->notification_data) ? $n->notification_data : [];
-                    $rowKey = $data['RowKey'] ?? null;
-                    $name = $data['Name'] ?? null;
-
-                    if (is_string($rowKey) && trim($rowKey) !== '') {
-                        $rowKeys[] = trim($rowKey);
-                        $fileName = $extractFileNameFromRowKey(trim($rowKey));
-                        if (is_string($fileName) && trim($fileName) !== '') {
-                            $fileNames[] = trim($fileName);
-                        }
-                    }
-                    if (is_string($name) && trim($name) !== '') {
-                        $names[] = trim($name);
-                    }
-                }
-
-                $rowKeys = array_values(array_unique($rowKeys));
-                $names = array_values(array_unique($names));
-                $fileNames = array_values(array_unique($fileNames));
-
-                if (!empty($rowKeys) || !empty($names) || !empty($fileNames)) {
-                    $receivedInvoices = ReceivedInvoice::query()
-                        ->when(!empty($rowKeys), fn ($q) => $q->orWhereIn('notification_id', $rowKeys))
-                        ->when(!empty($names), fn ($q) => $q->orWhereIn('fatturapa_key', $names))
-                        ->when(!empty($fileNames), fn ($q) => $q->orWhereIn('xml_file_name', $fileNames))
-                        ->get();
-
-                    $byRowKey = $receivedInvoices->keyBy('notification_id');
-                    $byKey = $receivedInvoices->keyBy('fatturapa_key');
-                    $byFile = $receivedInvoices->keyBy('xml_file_name');
-
-                    foreach ($needsResolve as $n) {
-                        $data = is_array($n->notification_data) ? $n->notification_data : [];
-                        $rowKey = is_string(($data['RowKey'] ?? null)) ? trim((string) $data['RowKey']) : null;
-                        $name = is_string(($data['Name'] ?? null)) ? trim((string) $data['Name']) : null;
-                        $file = $extractFileNameFromRowKey($rowKey);
-
-                        $hit = null;
-                        if ($rowKey && $byRowKey->has($rowKey)) {
-                            $hit = $byRowKey->get($rowKey);
-                        } elseif ($name && $byKey->has($name)) {
-                            $hit = $byKey->get($name);
-                        } elseif ($file && $byFile->has($file)) {
-                            $hit = $byFile->get($file);
-                        }
-
-                        if ($hit) {
-                            $n->setRelation('receivedInvoice', $hit);
-                            if (empty($n->received_invoice_id)) {
-                                $n->received_invoice_id = $hit->id;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Fallback: if we have a stored XML file for the notification (downloaded from Pool URI)
-        // but no ReceivedInvoice link yet, parse the file to show basic document details.
-        if ($collection && $collection->isNotEmpty()) {
-            $service = new PassiveInvoiceService();
-
-            $parseTargets = $collection->filter(function ($n) {
-                if ($n->receivedInvoice) {
-                    return false;
-                }
-
-                $data = is_array($n->notification_data) ? $n->notification_data : [];
-                $dir = (string) ($data['Direzione'] ?? $data['Direction'] ?? '');
-                $tipo = (string) ($data['Tipo'] ?? $data['Type'] ?? '');
-
-                return $dir === 'Acquisto'
-                    && $tipo === 'Ricezione'
-                    && !empty($n->file_path);
-            });
-
-            foreach ($parseTargets as $n) {
-                $path = (string) ($n->file_path ?? '');
-                if ($path === '' || !Storage::disk('local')->exists($path)) {
-                    continue;
-                }
-
-                $cacheKey = 'notifications:parsed_document:' . $n->id . ':' . md5($path . '|' . ((string) ($n->updated_at ?? '')));
-
-                $summary = Cache::remember($cacheKey, now()->addHours(6), function () use ($path, $service) {
-                    $content = Storage::disk('local')->get($path);
-                    if (!is_string($content) || $content === '') {
-                        return null;
-                    }
-
-                    return $service->extractInvoiceSummaryFromXmlContent($content);
-                });
-
-                if (is_array($summary) && !empty($summary['invoice_number'])) {
-                    $n->setAttribute('parsed_document', $summary);
-                }
-            }
-        }
+        $this->enrichNotificationsForDisplay($collection ?? []);
 
         return view('notifications.index', [
             'notifications' => $notifications,
@@ -284,7 +157,8 @@ class NotificationsController extends Controller
 
     public function show(FatturapaNotification $notification): View
     {
-        $notification->loadMissing(['invoice', 'receivedInvoice', 'purchaseMetadata', 'parentNotification']);
+        $notification->loadMissing(['invoice', 'receivedInvoice.supplier', 'purchaseMetadata', 'parentNotification']);
+        $this->enrichNotificationsForDisplay([$notification]);
 
         $safeData = [];
         if (is_array($notification->notification_data)) {
@@ -296,8 +170,9 @@ class NotificationsController extends Controller
         $tipo = data_get($notification->notification_data, 'Tipo')
             ?? data_get($notification->notification_data, 'Type')
             ?? $notification->notification_type;
+        $documentSummary = $notification->getAttribute('document_summary') ?? [];
 
-        return view('notifications.show', compact('notification', 'safeData', 'direction', 'tipo'));
+        return view('notifications.show', compact('notification', 'safeData', 'direction', 'tipo', 'documentSummary'));
     }
 
     public function markProcessed(FatturapaNotification $notification): RedirectResponse
@@ -363,6 +238,272 @@ class NotificationsController extends Controller
                 'fatturapa_error_message' => $descr !== '' ? $descr : ($doc->fatturapa_error_message ?? 'Documento rifiutato'),
             ]);
         }
+    }
+
+    private function enrichNotificationsForDisplay(iterable $notifications): void
+    {
+        $items = collect($notifications)
+            ->filter(fn ($notification) => $notification instanceof FatturapaNotification)
+            ->values();
+
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $this->resolveReceivedInvoiceLinks($items);
+        $this->attachParsedDocumentSummaries($items);
+
+        foreach ($items as $notification) {
+            $notification->setAttribute('document_summary', $this->buildDocumentSummary($notification));
+        }
+    }
+
+    private function resolveReceivedInvoiceLinks($notifications): void
+    {
+        $needsResolve = $notifications->filter(function ($notification) {
+            if ($notification->receivedInvoice) {
+                return false;
+            }
+
+            $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+            $dir = (string) ($data['Direzione'] ?? $data['Direction'] ?? '');
+            $tipo = (string) ($data['Tipo'] ?? $data['Type'] ?? '');
+
+            return $dir === 'Acquisto' && $tipo === 'Ricezione';
+        });
+
+        if ($needsResolve->isEmpty()) {
+            return;
+        }
+
+        $extractFileNameFromRowKey = function (?string $rowKey): ?string {
+            if (!$rowKey) {
+                return null;
+            }
+
+            $parts = explode('-', $rowKey, 3);
+            return $parts[2] ?? $rowKey;
+        };
+
+        $rowKeys = [];
+        $names = [];
+        $fileNames = [];
+
+        foreach ($needsResolve as $notification) {
+            $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+            $rowKey = $data['RowKey'] ?? null;
+            $name = $data['Name'] ?? null;
+
+            if (is_string($rowKey) && trim($rowKey) !== '') {
+                $rowKeys[] = trim($rowKey);
+                $fileName = $extractFileNameFromRowKey(trim($rowKey));
+                if (is_string($fileName) && trim($fileName) !== '') {
+                    $fileNames[] = trim($fileName);
+                }
+            }
+
+            if (is_string($name) && trim($name) !== '') {
+                $names[] = trim($name);
+            }
+        }
+
+        $rowKeys = array_values(array_unique($rowKeys));
+        $names = array_values(array_unique($names));
+        $fileNames = array_values(array_unique($fileNames));
+
+        if (empty($rowKeys) && empty($names) && empty($fileNames)) {
+            return;
+        }
+
+        $receivedInvoices = ReceivedInvoice::query()
+            ->with('supplier')
+            ->when(!empty($rowKeys), fn ($q) => $q->orWhereIn('notification_id', $rowKeys))
+            ->when(!empty($names), fn ($q) => $q->orWhereIn('fatturapa_key', $names))
+            ->when(!empty($fileNames), fn ($q) => $q->orWhereIn('xml_file_name', $fileNames))
+            ->get();
+
+        $byRowKey = $receivedInvoices->keyBy('notification_id');
+        $byKey = $receivedInvoices->keyBy('fatturapa_key');
+        $byFile = $receivedInvoices->keyBy('xml_file_name');
+
+        foreach ($needsResolve as $notification) {
+            $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+            $rowKey = is_string(($data['RowKey'] ?? null)) ? trim((string) $data['RowKey']) : null;
+            $name = is_string(($data['Name'] ?? null)) ? trim((string) $data['Name']) : null;
+            $file = $extractFileNameFromRowKey($rowKey);
+
+            $hit = null;
+            if ($rowKey && $byRowKey->has($rowKey)) {
+                $hit = $byRowKey->get($rowKey);
+            } elseif ($name && $byKey->has($name)) {
+                $hit = $byKey->get($name);
+            } elseif ($file && $byFile->has($file)) {
+                $hit = $byFile->get($file);
+            }
+
+            if (!$hit) {
+                continue;
+            }
+
+            $notification->setRelation('receivedInvoice', $hit);
+            if (empty($notification->received_invoice_id)) {
+                $notification->received_invoice_id = $hit->id;
+            }
+        }
+    }
+
+    private function attachParsedDocumentSummaries($notifications): void
+    {
+        $parseTargets = $notifications->filter(function ($notification) {
+            if ($notification->receivedInvoice) {
+                return false;
+            }
+
+            $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+            $dir = (string) ($data['Direzione'] ?? $data['Direction'] ?? '');
+            $tipo = (string) ($data['Tipo'] ?? $data['Type'] ?? '');
+
+            return $dir === 'Acquisto'
+                && $tipo === 'Ricezione'
+                && !empty($notification->file_path);
+        });
+
+        if ($parseTargets->isEmpty()) {
+            return;
+        }
+
+        $service = new PassiveInvoiceService();
+
+        foreach ($parseTargets as $notification) {
+            $path = (string) ($notification->file_path ?? '');
+            if ($path === '' || !Storage::disk('local')->exists($path)) {
+                continue;
+            }
+
+            $cacheKey = 'notifications:parsed_document:' . $notification->id . ':' . md5($path . '|' . ((string) ($notification->updated_at ?? '')));
+
+            $summary = Cache::remember($cacheKey, now()->addHours(6), function () use ($path, $service) {
+                $content = Storage::disk('local')->get($path);
+                if (!is_string($content) || $content === '') {
+                    return null;
+                }
+
+                return $service->extractInvoiceSummaryFromXmlContent($content);
+            });
+
+            if (is_array($summary) && !empty($summary['invoice_number'])) {
+                $notification->setAttribute('parsed_document', $summary);
+            }
+        }
+    }
+
+    private function buildDocumentSummary(FatturapaNotification $notification): array
+    {
+        $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+        $direction = (string) ($data['Direzione'] ?? $data['Direction'] ?? '-');
+        $type = (string) ($data['Tipo'] ?? $data['Type'] ?? ($notification->notification_type ?? '-'));
+        $metadata = $notification->purchaseMetadata;
+        $isPurchaseReceipt = ($direction === 'Acquisto' && $type === 'Ricezione');
+        $typeLabel = ($isPurchaseReceipt && $metadata) ? 'Ricezione + Metadati' : $type;
+
+        $receivedInvoice = $notification->receivedInvoice;
+        $parsed = is_array($notification->getAttribute('parsed_document')) ? $notification->getAttribute('parsed_document') : null;
+
+        $notificationSupplier = collect([
+            data_get($data, 'Denominazione'),
+            data_get($data, 'denominazione'),
+            data_get($data, 'CedentePrestatore.DatiAnagrafici.Anagrafica.Denominazione'),
+            data_get($data, 'CedentePrestatore.Anagrafica.Denominazione'),
+            data_get($data, 'DatiMittente.Anagrafica.Denominazione'),
+            data_get($data, 'supplier_name'),
+        ])->first(fn ($value) => is_string($value) && trim($value) !== '');
+
+        $notificationSupplierVat = collect([
+            data_get($data, 'PartitaIVA'),
+            data_get($data, 'partita_iva'),
+            data_get($data, 'CedentePrestatore.DatiAnagrafici.IdFiscaleIVA.IdCodice'),
+            data_get($data, 'DatiMittente.IdFiscaleIVA.IdCodice'),
+            data_get($data, 'supplier_vat'),
+        ])->first(fn ($value) => is_string($value) && trim($value) !== '');
+
+        $supplierName = $receivedInvoice
+            ? ($receivedInvoice->supplier_name ?: (optional($receivedInvoice->supplier)->company_name ?: '-'))
+            : (data_get($parsed, 'supplier_name') ?: ($notificationSupplier ?: '-'));
+
+        $supplierVat = $receivedInvoice
+            ? ($receivedInvoice->supplier_vat ?: (optional($receivedInvoice->supplier)->vat_number ?: '-'))
+            : (data_get($parsed, 'supplier_vat') ?: ($notificationSupplierVat ?: '-'));
+
+        $invoiceNumber = $receivedInvoice
+            ? ($receivedInvoice->invoice_number ?: ('#' . $receivedInvoice->id))
+            : (data_get($parsed, 'invoice_number') ?: '-');
+
+        $documentDate = $receivedInvoice
+            ? $this->formatSummaryDate($receivedInvoice->invoice_date)
+            : $this->formatSummaryDate(data_get($parsed, 'invoice_date'));
+
+        $parsedTotal = data_get($parsed, 'total');
+        $totalValue = $receivedInvoice
+            ? (float) ($receivedInvoice->total ?? 0)
+            : (is_numeric($parsedTotal) ? (float) $parsedTotal : null);
+
+        $fileName = data_get($data, 'NomeFile')
+            ?? data_get($data, 'nome_file')
+            ?? $notification->file_name
+            ?? data_get($data, 'Name')
+            ?? '-';
+
+        $sdiId = data_get($data, 'IdentificativoSdI')
+            ?? data_get($data, 'IdentificativoSDI')
+            ?? data_get($data, 'identificativo_sdi')
+            ?? '-';
+
+        $uri = data_get($data, 'URI');
+        $hasUri = is_string($uri) && trim($uri) !== '';
+        $hasFilePath = !empty($notification->file_path);
+        $alreadyLinked = !empty($notification->received_invoice_id) || (bool) $receivedInvoice;
+        $canImport = $isPurchaseReceipt && !$alreadyLinked;
+
+        $hasSummary = $supplierName !== '-'
+            && $invoiceNumber !== '-'
+            && is_numeric($totalValue);
+
+        return [
+            'title' => $isPurchaseReceipt ? 'Documento Ricevuto' : ($notification->description ?: 'Notifica'),
+            'direction' => $direction,
+            'type' => $type,
+            'type_label' => $typeLabel,
+            'is_purchase_receipt' => $isPurchaseReceipt,
+            'supplier_name' => $supplierName,
+            'supplier_vat' => $supplierVat,
+            'invoice_number' => $invoiceNumber,
+            'invoice_date' => $documentDate,
+            'total' => $totalValue,
+            'total_label' => is_numeric($totalValue) ? ('€ ' . number_format((float) $totalValue, 2, ',', '.')) : '-',
+            'file_name' => is_string($fileName) && trim($fileName) !== '' ? $fileName : '-',
+            'sdi_id' => is_string($sdiId) && trim($sdiId) !== '' ? $sdiId : '-',
+            'has_file_path' => $hasFilePath,
+            'has_uri' => $hasUri,
+            'already_linked' => $alreadyLinked,
+            'can_import' => $canImport,
+            'show_mark_processed' => ($notification->status ?? null) === 'pending' && !$canImport,
+            'has_summary' => $hasSummary,
+        ];
+    }
+
+    private function formatSummaryDate($value): string
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('d/m/Y');
+        }
+
+        if (!is_string($value) || trim($value) === '') {
+            return '-';
+        }
+
+        $timestamp = strtotime($value);
+
+        return $timestamp ? date('d/m/Y', $timestamp) : '-';
     }
 
     public function downloadStoredFile(FatturapaNotification $notification)

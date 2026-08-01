@@ -183,52 +183,22 @@
                         <tbody>
                             @foreach($notifications as $n)
                                 @php
-                                    $dir = data_get($n->notification_data, 'Direzione') ?? data_get($n->notification_data, 'Direction') ?? '-';
-                                    $tipo = data_get($n->notification_data, 'Tipo') ?? data_get($n->notification_data, 'Type') ?? ($n->notification_type ?? '-');
-
-                                    $meta = $n->purchaseMetadata;
-                                    $isPurchaseReceipt = ((string) $dir === 'Acquisto' && (string) $tipo === 'Ricezione');
-                                    $tipoLabel = ($isPurchaseReceipt && $meta) ? 'Ricezione + Metadati' : $tipo;
-
-                                    $ri = $n->receivedInvoice;
-                                    $parsed = is_array($n->parsed_document ?? null) ? $n->parsed_document : null;
-
-                                    $notificationSupplier = collect([
-                                        data_get($n->notification_data, 'Denominazione'),
-                                        data_get($n->notification_data, 'denominazione'),
-                                        data_get($n->notification_data, 'CedentePrestatore.DatiAnagrafici.Anagrafica.Denominazione'),
-                                        data_get($n->notification_data, 'CedentePrestatore.Anagrafica.Denominazione'),
-                                        data_get($n->notification_data, 'DatiMittente.Anagrafica.Denominazione'),
-                                        data_get($n->notification_data, 'supplier_name'),
-                                    ])->first(function ($value) {
-                                        return is_string($value) && trim($value) !== '';
-                                    });
-
-                                    $fornitore = $ri
-                                        ? ($ri->supplier_name ?: (optional($ri->supplier)->company_name ?: '-'))
-                                        : (data_get($parsed, 'supplier_name') ?: ($notificationSupplier ?: '-'));
-
-                                    $numeroDocumento = $ri
-                                        ? ($ri->invoice_number ?: ('#' . $ri->id))
-                                        : (data_get($parsed, 'invoice_number') ?: '-');
-
-                                    $parsedTot = data_get($parsed, 'total');
-                                    $totaleDocumento = $ri
-                                        ? ('€ ' . number_format((float) ($ri->total ?? 0), 2, ',', '.'))
-                                        : (is_numeric($parsedTot) ? ('€ ' . number_format((float) $parsedTot, 2, ',', '.')) : '-');
-
-                                    $hasFilePath = !empty($n->file_path);
-                                    $uri = data_get($n->notification_data, 'URI');
-                                    $hasUri = is_string($uri) && trim($uri) !== '';
-                                    $alreadyLinked = !empty($n->received_invoice_id);
-
-                                    $hasSupplier = ($fornitore !== '-');
-                                    $hasSummary = ($hasSupplier && $numeroDocumento !== '-' && $totaleDocumento !== '-');
+                                    $summary = is_array($n->document_summary ?? null) ? $n->document_summary : [];
+                                    $dir = data_get($summary, 'direction', '-');
+                                    $tipoLabel = data_get($summary, 'type_label', '-');
+                                    $fornitore = data_get($summary, 'supplier_name', '-');
+                                    $numeroDocumento = data_get($summary, 'invoice_number', '-');
+                                    $totaleDocumento = data_get($summary, 'total_label', '-');
+                                    $hasFilePath = (bool) data_get($summary, 'has_file_path', false);
+                                    $hasUri = (bool) data_get($summary, 'has_uri', false);
+                                    $canImport = (bool) data_get($summary, 'can_import', false);
+                                    $showMarkProcessed = (bool) data_get($summary, 'show_mark_processed', false);
+                                    $hasSummary = (bool) data_get($summary, 'has_summary', false);
                                 @endphp
                                 <tr class="table-light">
                                     <td colspan="7" class="description-cell">
                                         <div class="description-summary">
-                                            <span class="description-title">{{ $isPurchaseReceipt ? 'Documento Ricevuto' : ($n->description ?: 'Notifica') }}</span>
+                                            <span class="description-title">{{ data_get($summary, 'title', $n->description ?: 'Notifica') }}</span>
                                             <span class="description-item">
                                                 <span class="description-item-label">Fornitore</span>
                                                 <span class="description-item-value">{{ $fornitore }}</span>
@@ -241,7 +211,7 @@
                                                 <span class="description-item-label">Totale</span>
                                                 <span class="description-item-value">{{ $totaleDocumento }}</span>
                                             </span>
-                                            @if($isPurchaseReceipt && !$hasSummary)
+                                            @if(data_get($summary, 'is_purchase_receipt') && !$hasSummary)
                                                 <span class="description-note">
                                                     <i class="bi bi-info-circle"
                                                        title="Il fornitore viene mostrato appena disponibile nei dati della notifica. Numero documento e totale vengono letti dal file della fattura dopo lo scaricamento dal Pool (URI). Se il file è .p7m viene convertito in XML automaticamente."></i>
@@ -317,9 +287,16 @@
                                             <a href="{{ route('passive-invoices.show', $n->receivedInvoice) }}" class="btn btn-sm btn-outline-success" title="Apri fattura passiva">
                                                 <i class="bi bi-check2-circle"></i>
                                             </a>
+                                        @elseif($canImport)
+                                            <form method="POST" action="{{ route('notifications.import-received-invoice', $n) }}" class="d-inline">
+                                                @csrf
+                                                <button class="btn btn-sm btn-primary" onclick="return confirm('Creare la fattura passiva partendo da questa notifica Pool?')" title="Crea fattura passiva">
+                                                    <i class="bi bi-plus-circle"></i>
+                                                </button>
+                                            </form>
                                         @endif
 
-                                        @if(!$hasFilePath && $hasUri)
+                                        @if(!$canImport && !$hasFilePath && $hasUri)
                                             <form method="POST" action="{{ route('notifications.fetch-file', $n) }}" class="d-inline">
                                                 @csrf
                                                 <button class="btn btn-sm btn-outline-info" onclick="return confirm('Scaricare e salvare il file dal Pool (URI) per questa notifica?')" title="Scarica da Pool (URI)">
@@ -334,16 +311,7 @@
                                             </a>
                                         @endif
 
-                                        @if(!$alreadyLinked && ($n->status ?? null) === 'pending')
-                                            <form method="POST" action="{{ route('notifications.import-received-invoice', $n) }}" class="d-inline">
-                                                @csrf
-                                                <button class="btn btn-sm btn-outline-primary" onclick="return confirm('Creare la fattura passiva partendo da questa notifica Pool?')" title="Crea fattura passiva (bypass PAAL)">
-                                                    <i class="bi bi-plus-circle"></i>
-                                                </button>
-                                            </form>
-                                        @endif
-
-                                        @if(($n->status ?? null) === 'pending')
+                                        @if($showMarkProcessed)
                                             <form method="POST" action="{{ route('notifications.mark-processed', $n) }}" class="d-inline">
                                                 @csrf
                                                 <button class="btn btn-sm btn-outline-success" onclick="return confirm('Marcare come processata?')" title="Marca processata">
