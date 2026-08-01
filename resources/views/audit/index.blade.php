@@ -45,7 +45,7 @@
                         @forelse($logs as $log)
                             <tr>
                                 <td class="text-nowrap">
-                                    {{ optional($log->created_at)->format('Y-m-d H:i:s') ?? $log->created_at }}
+                                    {{ optional($log->created_at)?->setTimezone(config('app.display_timezone', config('app.timezone')))?->format('Y-m-d H:i:s') ?? $log->created_at }}
                                 </td>
                                 <td>
                                     @php
@@ -129,7 +129,7 @@
 
         @if(method_exists($logs, 'links'))
             <div class="card-footer">
-                {{ $logs->links() }}
+                {{ $logs->links('vendor.pagination.bootstrap-5') }}
             </div>
         @endif
     </div>

@@ -47,7 +47,7 @@
                         @forelse($logs as $log)
                             <tr>
                                 <td class="text-nowrap">
-                                    {{ optional($log->created_at)->format('d/m/Y H:i:s') ?? $log->created_at }}
+                                    {{ optional($log->created_at)?->setTimezone(config('app.display_timezone', config('app.timezone')))?->format('d/m/Y H:i:s') ?? $log->created_at }}
                                 </td>
                                 <td class="text-nowrap">
                                     <span class="badge text-bg-secondary">{{ $log->level }}</span>
@@ -158,7 +158,7 @@
         </div>
 
         <div class="card-footer bg-white">
-            {{ $logs->links() }}
+            {{ $logs->links('vendor.pagination.bootstrap-5') }}
         </div>
     </div>
 </div>
