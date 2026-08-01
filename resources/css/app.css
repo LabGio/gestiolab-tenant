@@ -73,7 +73,6 @@ table th, table td { color: inherit; }
 .action-menu .dropdown-item.action-item:focus {
     background-color: var(--action-bg-hover, var(--action-bg, transparent));
     color: var(--action-fg, inherit);
-    font-weight: 600;
 }
 
 .action-menu .dropdown-item.action-view {
