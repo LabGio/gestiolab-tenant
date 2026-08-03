@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Nature;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ReceivedInvoice;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -125,10 +126,33 @@ class ProductController extends Controller
      */
     public function show(string $id)
     {
-        $product = Product::with(['nature', 'serials' => function ($query) {
-            $query->orderBy('created_at', 'desc');
-        }])->findOrFail($id);
-        return view('products.show', compact('product'));
+        $product = Product::with([
+            'nature',
+            'serials' => function ($query) {
+                $query->orderBy('created_at', 'desc');
+            },
+            'receivedInvoiceLines' => function ($query) {
+                $query->with(['receivedInvoice.supplier'])
+                    ->orderByDesc(
+                        ReceivedInvoice::query()
+                            ->select('invoice_date')
+                            ->whereColumn('received_invoices.id', 'received_invoice_lines.received_invoice_id')
+                            ->limit(1)
+                    )
+                    ->orderByDesc('received_invoice_id')
+                    ->orderByDesc('line_no');
+            },
+        ])->findOrFail($id);
+
+        $purchaseHistory = $product->receivedInvoiceLines
+            ->filter(fn ($line) => $line->receivedInvoice)
+            ->values();
+
+        $latestPurchaseLine = $purchaseHistory
+            ->first(fn ($line) => $line->prezzo_unitario !== null)
+            ?? $purchaseHistory->first();
+
+        return view('products.show', compact('product', 'purchaseHistory', 'latestPurchaseLine'));
     }
 
     /**

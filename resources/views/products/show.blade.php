@@ -21,6 +21,19 @@
                 <p class="card-text"><strong>Barcode:</strong> {{ $product->barcode }}</p>
                 <p class="card-text"><strong>Descrizione:</strong> {{ $product->description }}</p>
                 <p class="card-text"><strong>Prezzo di costo:</strong> € {{ number_format($product->cost_price ?? 0, 2, ',', '.') }}</p>
+                <p class="card-text"><strong>Ultimo acquisto:</strong>
+                    @if($latestPurchaseLine && $latestPurchaseLine->prezzo_unitario !== null)
+                        € {{ number_format((float) $latestPurchaseLine->prezzo_unitario, 2, ',', '.') }}
+                        <span class="text-muted">
+                            del {{ optional($latestPurchaseLine->receivedInvoice?->invoice_date)->format('d/m/Y') ?? '—' }}
+                            @if($latestPurchaseLine->receivedInvoice?->supplier_name)
+                                · {{ $latestPurchaseLine->receivedInvoice->supplier_name }}
+                            @endif
+                        </span>
+                    @else
+                        —
+                    @endif
+                </p>
                 <p class="card-text"><strong>Prezzo di vendita:</strong> <span class="order-total" style="font-size:1.15rem; font-weight:700; color:#000;">€ {{ number_format($product->selling_price, 2, ',', '.') }}</span></p>
                 <p class="card-text"><strong>IVA:</strong> {{ $product->vat_rate }}%</p>
                 @if((float) $product->vat_rate === 0.0)
@@ -28,6 +41,51 @@
                 @endif
                 <p class="card-text"><strong>Disponibilità:</strong> {{ $product->stock }}</p>
                 <p class="card-text"><strong>Attivo:</strong> {{ $product->is_active ? 'Sì' : 'No' }}</p>
+        </div>
+    </div>
+
+    <div class="card mt-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>Storico acquisti da fatture passive</strong>
+            <span class="text-muted">Totale righe: {{ $purchaseHistory->count() }}</span>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width: 140px;">Data</th>
+                            <th>Fornitore</th>
+                            <th style="width: 180px;">Fattura</th>
+                            <th>Descrizione riga</th>
+                            <th style="width: 110px;">Qta</th>
+                            <th style="width: 140px;">Prezzo</th>
+                            <th style="width: 140px;">Imponibile</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($purchaseHistory as $line)
+                            <tr>
+                                <td>{{ optional($line->receivedInvoice?->invoice_date)->format('d/m/Y') ?? '—' }}</td>
+                                <td>{{ $line->receivedInvoice?->supplier_name ?? '—' }}</td>
+                                <td>
+                                    <a href="{{ route('passive-invoices.show', $line->receivedInvoice) }}" class="text-decoration-none">
+                                        {{ $line->receivedInvoice->invoice_number ?: ('ID ' . $line->receivedInvoice->id) }}
+                                    </a>
+                                </td>
+                                <td>{{ $line->descrizione ?: '—' }}</td>
+                                <td>{{ $line->quantita !== null ? number_format((float) $line->quantita, 3, ',', '.') : '—' }}</td>
+                                <td>{{ $line->prezzo_unitario !== null ? '€ ' . number_format((float) $line->prezzo_unitario, 2, ',', '.') : '—' }}</td>
+                                <td>{{ $line->imponibile !== null ? '€ ' . number_format((float) $line->imponibile, 2, ',', '.') : '—' }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="text-muted">Nessuna riga di fattura passiva collegata a questo prodotto.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
