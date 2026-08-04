@@ -353,6 +353,9 @@ Route::middleware('auth')->group(function () {
 
         Route::get('list', [PassiveInvoiceController::class, 'index'])->name('index');
         Route::get('statistics', [PassiveInvoiceController::class, 'statistics'])->name('statistics');
+        Route::get('unmatched-products', [PassiveInvoiceController::class, 'unmatchedProducts'])->name('unmatched-products');
+        Route::post('unmatched-products/{unmatched}/resolve', [PassiveInvoiceController::class, 'resolveUnmatchedProduct'])->name('unmatched-products.resolve');
+        Route::post('unmatched-products/{unmatched}/ignore', [PassiveInvoiceController::class, 'ignoreUnmatchedProduct'])->name('unmatched-products.ignore');
         Route::get('{invoice}', [PassiveInvoiceController::class, 'show'])->name('show');
         Route::get('{invoice}/download-xml', [PassiveInvoiceController::class, 'downloadXml'])->name('download-xml');
 

@@ -97,6 +97,84 @@
                 </div>
             </div>
         </div>
+
+        <div class="col-12 col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted">Agganci automatici</div>
+                            <div class="fs-3 fw-bold">{{ $stats['match_auto'] ?? 0 }}</div>
+                            <div class="text-muted small">righe agganciate senza intervento</div>
+                        </div>
+                        <i class="bi bi-magic fs-1 text-success"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted">Suggerimenti da verificare</div>
+                            <div class="fs-3 fw-bold">{{ $stats['match_suggestions'] ?? 0 }}</div>
+                            <div class="text-muted small">richiedono conferma utente</div>
+                        </div>
+                        <i class="bi bi-lightbulb fs-1 text-warning"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted">Coda review aperta</div>
+                            <div class="fs-3 fw-bold">{{ $stats['unmatched_open'] ?? 0 }}</div>
+                            <div class="mt-1">
+                                <a class="small text-decoration-none" href="{{ route('passive-invoices.unmatched-products') }}">
+                                    Apri coda review
+                                </a>
+                            </div>
+                        </div>
+                        <i class="bi bi-link-45deg fs-1 text-danger"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <div class="fw-semibold">Report agganci prodotto</div>
+            <a href="{{ route('passive-invoices.statistics') }}" class="btn btn-sm btn-outline-secondary">Dettaglio KPI</a>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Strategia</th>
+                            <th style="width: 140px;">Righe</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($matchStrategyStats as $row)
+                            <tr>
+                                <td>{{ $row->strategy }}</td>
+                                <td>{{ $row->count }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="2" class="text-center text-muted p-3">Nessun dato di aggancio disponibile.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <div class="card shadow-sm mb-4">

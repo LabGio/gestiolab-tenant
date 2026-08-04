@@ -927,42 +927,24 @@ class PassiveInvoiceService
             }
         }
 
-        // INVENTORY auto: try match product by code and enable movement if integer qty
+        // INVENTORY auto: classify product and expose a clear outcome on the line.
         if ($line->inventory_mode === 'auto') {
             $changed = false;
 
-            if (!$line->product_id) {
-                $code = trim((string) ($line->product_code ?? ''));
-                if ($code !== '') {
-                    $product = Product::query()->where('sku', $code)->first();
-                    if (!$product) {
-                        $product = Product::query()->where('barcode', $code)->first();
-                    }
-                    if ($product) {
-                        $line->product_id = $product->id;
-                        $changed = true;
-                    }
-                }
-            }
+            try {
+                $match = app(ProductMatchingService::class)->matchReceivedInvoiceLine($invoice, $line);
 
-            // Fallback: supplier-specific alias matching based on line description
-            if (!$line->product_id && $invoice->supplier_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
-                try {
-                    $svc = app(ProductMatchingService::class);
-                    $matchId = $svc->findOrCreateMatch((int) $invoice->supplier_id, (string) $line->descrizione, [
-                        'received_invoice_id' => $invoice->id,
-                        'received_invoice_line_id' => $line->id,
-                        'invoice_number' => $invoice->invoice_number,
-                        'product_code' => $line->product_code,
-                        'product_code_type' => $line->product_code_type,
-                    ]);
-                    if ($matchId) {
-                        $line->product_id = $matchId;
-                        $changed = true;
-                    }
-                } catch (\Throwable $e) {
-                    // ignore: never block sync on matching errors
-                }
+                $line->match_strategy = $match->strategy;
+                $line->match_confidence = $match->confidence !== null ? round((float) $match->confidence, 2) : null;
+                $line->match_explanation = $match->explanation !== '' ? $match->explanation : null;
+                $line->product_id = $match->matched ? $match->productId : null;
+                $changed = true;
+            } catch (\Throwable $e) {
+                $line->match_strategy = ReceivedInvoiceLine::MATCH_STRATEGY_NONE;
+                $line->match_confidence = null;
+                $line->match_explanation = 'Errore durante il tentativo di aggancio automatico prodotto.';
+                $line->product_id = null;
+                $changed = true;
             }
 
             $qty = $line->quantita !== null ? round((float) $line->quantita, 3) : null;

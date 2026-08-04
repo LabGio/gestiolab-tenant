@@ -82,6 +82,12 @@
     </div>
 
     <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap" style="gap: .5rem;">
+            <div class="fw-semibold">Fatture ricevute</div>
+            <a href="{{ route('passive-invoices.unmatched-products') }}" class="btn btn-sm btn-outline-warning">
+                <i class="bi bi-link-45deg"></i> Prodotti non agganciati
+            </a>
+        </div>
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-striped mb-0 align-middle">

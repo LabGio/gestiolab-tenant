@@ -30,6 +30,35 @@
         $missingCodiceIvaCount = config('features.accounting')
             ? $lines->filter(fn($line) => empty($line->codice_iva_id))->count()
             : 0;
+        $suggestedMatchesCount = $lines->filter(fn($line) => ($line->match_strategy ?? null) === \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION)->count();
+        $autoMatchedCount = $lines->filter(fn($line) => in_array(($line->match_strategy ?? null), [
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_CODE_ALIAS,
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_SKU,
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_BARCODE,
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_DESCRIPTION_ALIAS,
+        ], true))->count();
+        $matchLabels = [
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_CODE_ALIAS => 'Codice fornitore',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_SKU => 'SKU',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_BARCODE => 'Barcode',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_DESCRIPTION_ALIAS => 'Storico fornitore',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION => 'Suggerimento',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_CONFIRMED => 'Confermato manualmente',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_NEW_PRODUCT => 'Nuovo prodotto',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_UNASSIGNED => 'Rimosso manualmente',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_NONE => 'Da verificare',
+        ];
+        $matchBadgeClasses = [
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_CODE_ALIAS => 'text-bg-success',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_SKU => 'text-bg-success',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_BARCODE => 'text-bg-success',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_DESCRIPTION_ALIAS => 'text-bg-primary',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION => 'text-bg-warning',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_CONFIRMED => 'text-bg-info',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_NEW_PRODUCT => 'text-bg-info',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_UNASSIGNED => 'text-bg-secondary',
+            \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_NONE => 'text-bg-secondary',
+        ];
         $reopenAnalysis = $reopenAnalysis ?? ['can_reopen' => false, 'blockers' => [], 'payments_count' => 0, 'payments_total' => 0.0, 'payment_prima_note_count' => 0, 'movements_count' => 0, 'serials_count' => 0];
         $canReopen = (bool) ($reopenAnalysis['can_reopen'] ?? false);
         $reopenBlockers = $reopenAnalysis['blockers'] ?? [];
@@ -126,6 +155,10 @@
                     <div class="alert alert-light border mb-0 py-2 px-3 small">
                         Workflow normale: <strong>RICEVUTA</strong> all'import, <strong>PROCESSATA</strong> dopo salvataggio righe, <strong>ARCHIVIATA</strong> a saldo completo.
                     </div>
+
+                        <a href="{{ route('passive-invoices.unmatched-products', ['supplier_id' => $invoice->supplier_id]) }}" class="btn btn-outline-warning">
+                            <i class="bi bi-link-45deg"></i> Rivedi prodotti non agganciati del fornitore
+                        </a>
 
                     @if($invoice->status === 'received')
                         <form method="POST" action="{{ route('passive-invoices.process', $invoice) }}">
@@ -382,6 +415,17 @@
                 </div>
             </div>
 
+            <div class="alert alert-light border d-flex justify-content-between align-items-start flex-wrap" style="gap: .75rem;">
+                <div>
+                    <div class="fw-semibold mb-1">Aggancio prodotto guidato</div>
+                    <div class="small text-muted">Ordine usato dal sistema: codice fornitore, SKU/barcode, storico del fornitore, poi suggerimento da verificare. Se vedi “Suggerimento”, il prodotto non viene collegato da solo.</div>
+                </div>
+                <div class="small d-grid text-nowrap" style="gap: .15rem;">
+                    <div class="d-flex justify-content-between" style="gap: 1rem;"><span>Agganci automatici</span><strong>{{ $autoMatchedCount }}</strong></div>
+                    <div class="d-flex justify-content-between" style="gap: 1rem;"><span>Suggerimenti</span><strong>{{ $suggestedMatchesCount }}</strong></div>
+                </div>
+            </div>
+
             @if($lines->isEmpty())
                 <div class="text-muted">Nessuna riga salvata. Usa “Sincronizza da XML” per importare il dettaglio linee.</div>
             @else
@@ -410,6 +454,10 @@
                                     @foreach($lines as $line)
                                         @php
                                             $lineWarnings = [];
+                                            $matchStrategy = (string) ($line->match_strategy ?? \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_NONE);
+                                            $matchLabel = $matchLabels[$matchStrategy] ?? 'Da verificare';
+                                            $matchBadgeClass = $matchBadgeClasses[$matchStrategy] ?? 'text-bg-secondary';
+                                            $matchExplanation = trim((string) ($line->match_explanation ?? ''));
                                             if (!$line->product_id) {
                                                 $lineWarnings[] = 'Prodotto non associato';
                                             }
@@ -429,6 +477,15 @@
                                                 <div class="fw-semibold">{{ $line->descrizione ?: '—' }}</div>
                                                 @if($line->product_code)
                                                     <div class="text-muted small">Codice: {{ $line->product_code_type ? $line->product_code_type . ' ' : '' }}{{ $line->product_code }}</div>
+                                                @endif
+                                                <div class="mt-1 d-flex flex-wrap align-items-center" style="gap: .35rem;">
+                                                    <span class="badge {{ $matchBadgeClass }}">{{ $matchLabel }}</span>
+                                                    @if($line->match_confidence !== null)
+                                                        <span class="badge text-bg-light">{{ number_format((float) $line->match_confidence, 2, ',', '.') }}%</span>
+                                                    @endif
+                                                </div>
+                                                @if($matchExplanation !== '')
+                                                    <div class="text-muted small mt-1">{{ $matchExplanation }}</div>
                                                 @endif
                                                 @if(!empty($lineWarnings))
                                                     <div class="mt-1 d-flex flex-wrap" style="gap: .25rem;">
@@ -458,6 +515,9 @@
                                                 <div class="mt-1 js-new-product-wrap" data-line-id="{{ $line->id }}" data-ui-context="table" style="display:none;">
                                                     <input type="text" class="form-control form-control-sm js-new-product-name" name="lines[{{ $line->id }}][new_product_name]" value="" placeholder="Nome nuovo prodotto">
                                                 </div>
+                                                @if(($line->match_strategy ?? null) === \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION)
+                                                    <div class="form-text text-warning">Suggerimento disponibile: conferma il prodotto corretto prima di salvare.</div>
+                                                @endif
                                                 <div class="form-text">Automatico se il codice coincide. Se scegli “Nuovo prodotto”, puoi inserire il nome.</div>
                                             </td>
                                             <td>
@@ -536,6 +596,10 @@
                                 @foreach($lines as $index => $line)
                                     @php
                                         $wizardWarnings = [];
+                                        $matchStrategy = (string) ($line->match_strategy ?? \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_NONE);
+                                        $matchLabel = $matchLabels[$matchStrategy] ?? 'Da verificare';
+                                        $matchBadgeClass = $matchBadgeClasses[$matchStrategy] ?? 'text-bg-secondary';
+                                        $matchExplanation = trim((string) ($line->match_explanation ?? ''));
                                         if (!$line->product_id) {
                                             $wizardWarnings[] = 'Prodotto da associare';
                                         }
@@ -594,6 +658,18 @@
                                                     <strong>Codice articolo XML:</strong> {{ $line->product_code_type ? $line->product_code_type . ' ' : '' }}{{ $line->product_code }}
                                                 </div>
                                             @endif
+
+                                            <div class="alert {{ ($line->match_strategy ?? null) === \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION ? 'alert-warning' : 'alert-light border' }} py-2 px-3 small mb-3">
+                                                <div class="d-flex flex-wrap align-items-center" style="gap: .35rem;">
+                                                    <span class="badge {{ $matchBadgeClass }}">{{ $matchLabel }}</span>
+                                                    @if($line->match_confidence !== null)
+                                                        <span class="badge text-bg-light">{{ number_format((float) $line->match_confidence, 2, ',', '.') }}%</span>
+                                                    @endif
+                                                </div>
+                                                @if($matchExplanation !== '')
+                                                    <div class="mt-1">{{ $matchExplanation }}</div>
+                                                @endif
+                                            </div>
 
                                             <div class="alert alert-warning py-2 px-3 mb-3 js-step-warning-box {{ empty($wizardWarnings) ? 'd-none' : '' }}" data-line-id="{{ $line->id }}">
                                                     <div class="fw-semibold small text-uppercase mb-1">Da verificare</div>

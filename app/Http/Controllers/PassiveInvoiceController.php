@@ -9,6 +9,7 @@ use App\Models\ReceivedInvoice;
 use App\Models\FatturapaNotification;
 use App\Models\Supplier;
 use App\Models\Product;
+use App\Models\SupplierUnmatchedProduct;
 use App\Models\CompanySetting;
 use App\Models\PianoDeiConti;
 use App\Models\ReceivedInvoiceLine;
@@ -47,6 +48,20 @@ class PassiveInvoiceController extends Controller
      */
     public function dashboard(): View
     {
+        $matchStrategyStats = ReceivedInvoiceLine::query()
+            ->selectRaw("COALESCE(match_strategy, 'none') as strategy")
+            ->selectRaw('COUNT(*) as count')
+            ->groupByRaw("COALESCE(match_strategy, 'none')")
+            ->orderByDesc('count')
+            ->get();
+
+        $unmatchedStatusStats = SupplierUnmatchedProduct::query()
+            ->select('status')
+            ->selectRaw('COUNT(*) as count')
+            ->groupBy('status')
+            ->get()
+            ->keyBy('status');
+
         $stats = [
             'received' => ReceivedInvoice::where('status', 'received')->count(),
             'processed' => ReceivedInvoice::where('status', 'processed')->count(),
@@ -64,13 +79,23 @@ class PassiveInvoiceController extends Controller
                     ->orWhere('notification_type', 'like', 'passive.%');
                 })
                 ->count(),
+            'unmatched_open' => (int) ($unmatchedStatusStats[SupplierUnmatchedProduct::STATUS_OPEN]->count ?? 0),
+            'unmatched_ignored' => (int) ($unmatchedStatusStats[SupplierUnmatchedProduct::STATUS_IGNORED]->count ?? 0),
+            'unmatched_resolved' => (int) ($unmatchedStatusStats[SupplierUnmatchedProduct::STATUS_RESOLVED]->count ?? 0),
+            'match_auto' => (int) $matchStrategyStats->whereIn('strategy', [
+                ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_CODE_ALIAS,
+                ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_SKU,
+                ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_BARCODE,
+                ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_DESCRIPTION_ALIAS,
+            ])->sum('count'),
+            'match_suggestions' => (int) $matchStrategyStats->where('strategy', ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION)->sum('count'),
         ];
 
         $recentInvoices = ReceivedInvoice::latest('received_at')
             ->limit(10)
             ->get();
 
-        return view('passive-invoices.dashboard', compact('stats', 'recentInvoices'));
+        return view('passive-invoices.dashboard', compact('stats', 'recentInvoices', 'matchStrategyStats', 'unmatchedStatusStats'));
     }
 
     /**
@@ -109,6 +134,108 @@ class PassiveInvoiceController extends Controller
             ->get(['id', 'company_name', 'vat_number']);
 
         return view('passive-invoices.index', compact('invoices', 'status', 'search', 'suppliers', 'supplierId'));
+    }
+
+    public function unmatchedProducts(Request $request): View
+    {
+        $perPage = max(10, (int) $request->integer('per_page', 15));
+        $search = trim((string) $request->get('search', ''));
+        $supplierId = trim((string) $request->get('supplier_id', ''));
+
+        $status = trim((string) $request->get('status', SupplierUnmatchedProduct::STATUS_OPEN));
+
+        $query = SupplierUnmatchedProduct::query()->with('supplier');
+
+        if ($status !== '') {
+            $query->where('status', $status);
+        }
+
+        if ($supplierId !== '' && ctype_digit($supplierId)) {
+            $query->where('supplier_id', (int) $supplierId);
+        }
+
+        if ($search !== '') {
+            $query->where('description', 'like', '%' . $search . '%');
+        }
+
+        $rows = $query
+            ->orderByDesc('occurrences')
+            ->orderByDesc('last_seen_at')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $matcher = app(ProductMatchingService::class);
+        $rows->getCollection()->transform(function (SupplierUnmatchedProduct $row) use ($matcher) {
+            $context = is_array($row->sample_context ?? null) ? $row->sample_context : [];
+            $row->setAttribute('review_context', $context);
+            $row->setAttribute('suggestions', $matcher->suggestProductsForDescription((string) $row->description, 3));
+
+            return $row;
+        });
+
+        $suppliers = Supplier::query()
+            ->orderBy('company_name')
+            ->get(['id', 'company_name', 'vat_number']);
+
+        $products = Product::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'sku']);
+
+        $stats = [
+            'open_rows' => SupplierUnmatchedProduct::query()->where('status', SupplierUnmatchedProduct::STATUS_OPEN)->count(),
+            'suppliers' => SupplierUnmatchedProduct::query()->distinct('supplier_id')->count('supplier_id'),
+            'high_frequency' => SupplierUnmatchedProduct::query()->where('status', SupplierUnmatchedProduct::STATUS_OPEN)->where('occurrences', '>=', 3)->count(),
+            'ignored_rows' => SupplierUnmatchedProduct::query()->where('status', SupplierUnmatchedProduct::STATUS_IGNORED)->count(),
+            'resolved_rows' => SupplierUnmatchedProduct::query()->where('status', SupplierUnmatchedProduct::STATUS_RESOLVED)->count(),
+        ];
+
+        return view('passive-invoices.unmatched-products', compact('rows', 'suppliers', 'products', 'search', 'supplierId', 'status', 'stats'));
+    }
+
+    public function resolveUnmatchedProduct(Request $request, SupplierUnmatchedProduct $unmatched): RedirectResponse
+    {
+        $data = $request->validate([
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+        ]);
+
+        try {
+            app(ProductMatchingService::class)->resolveUnmatchedProduct($unmatched, (int) $data['product_id']);
+
+            return redirect()
+                ->back()
+                ->with('success', 'Prodotto non agganciato risolto e appreso per il fornitore.');
+        } catch (\Throwable $e) {
+            Log::warning('Risoluzione prodotto non agganciato fallita', [
+                'unmatched_id' => $unmatched->id,
+                'supplier_id' => $unmatched->supplier_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore durante la risoluzione: ' . $e->getMessage());
+        }
+    }
+
+    public function ignoreUnmatchedProduct(SupplierUnmatchedProduct $unmatched): RedirectResponse
+    {
+        try {
+            app(ProductMatchingService::class)->ignoreUnmatchedProduct($unmatched);
+
+            return redirect()
+                ->back()
+                ->with('success', 'Riga esclusa dalla coda review come non prodotto di magazzino.');
+        } catch (\Throwable $e) {
+            Log::warning('Esclusione prodotto non agganciato fallita', [
+                'unmatched_id' => $unmatched->id,
+                'supplier_id' => $unmatched->supplier_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Errore durante l\'esclusione: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -764,6 +891,8 @@ class PassiveInvoiceController extends Controller
                 continue;
             }
 
+            $originalProductId = $line->product_id;
+
             $productInput = $row['product_id'] ?? null;
             if ($productInput === '__new__') {
                 // Determina la qty di magazzino prima di creare il prodotto.
@@ -917,22 +1046,31 @@ class PassiveInvoiceController extends Controller
 
             $line->save();
 
-                // Confirm manual product match by creating/updating supplier alias.
-                if ($invoice->supplier_id && $line->product_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
-                    try {
-                        app(ProductMatchingService::class)->confirmMatch(
-                            (int) $invoice->supplier_id,
-                            (string) $line->descrizione,
-                            (int) $line->product_id,
-                            [
-                                'received_invoice_id' => $invoice->id,
-                                'received_invoice_line_id' => $line->id,
-                            ]
-                        );
-                    } catch (\Throwable $e) {
-                        // ignore: never block save on alias issues
-                    }
+            if ($line->product_id) {
+                try {
+                    app(ProductMatchingService::class)->confirmLineMatch($invoice, $line, (int) $line->product_id);
+                } catch (\Throwable $e) {
+                    // ignore: never block save on alias issues
                 }
+            }
+
+            if ($productInput === '__new__' && $line->product_id) {
+                $line->match_strategy = ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_NEW_PRODUCT;
+                $line->match_confidence = 100;
+                $line->match_explanation = 'Nuovo prodotto creato da questa riga e associato automaticamente.';
+                $line->save();
+            } elseif ($line->product_id && (int) $originalProductId !== (int) $line->product_id) {
+                $line->match_strategy = ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_CONFIRMED;
+                $line->match_confidence = 100;
+                $line->match_explanation = 'Prodotto selezionato manualmente dall\'utente e appreso per il fornitore.';
+                $line->save();
+            } elseif (!$line->product_id && $originalProductId) {
+                $line->match_strategy = ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_UNASSIGNED;
+                $line->match_confidence = null;
+                $line->match_explanation = 'Associazione prodotto rimossa manualmente.';
+                $line->save();
+            }
+
             $updated++;
         }
 
@@ -1155,6 +1293,35 @@ class PassiveInvoiceController extends Controller
             ->groupBy('status')
             ->get();
 
-        return view('passive-invoices.statistics', compact('bySupplier', 'byMonth', 'byStatus'));
+        $matchByStrategy = ReceivedInvoiceLine::query()
+            ->selectRaw("COALESCE(match_strategy, 'none') as strategy")
+            ->selectRaw('COUNT(*) as count')
+            ->groupByRaw("COALESCE(match_strategy, 'none')")
+            ->orderByDesc('count')
+            ->get();
+
+        $matchSummary = [
+            'total_lines' => (int) ReceivedInvoiceLine::query()->count(),
+            'matched_auto' => (int) ReceivedInvoiceLine::query()->whereIn('match_strategy', [
+                ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_CODE_ALIAS,
+                ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_SKU,
+                ReceivedInvoiceLine::MATCH_STRATEGY_PRODUCT_BARCODE,
+                ReceivedInvoiceLine::MATCH_STRATEGY_SUPPLIER_DESCRIPTION_ALIAS,
+            ])->count(),
+            'suggestions' => (int) ReceivedInvoiceLine::query()->where('match_strategy', ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION)->count(),
+            'manual' => (int) ReceivedInvoiceLine::query()->whereIn('match_strategy', [
+                ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_CONFIRMED,
+                ReceivedInvoiceLine::MATCH_STRATEGY_MANUAL_NEW_PRODUCT,
+            ])->count(),
+        ];
+
+        $unmatchedByStatus = SupplierUnmatchedProduct::query()
+            ->select('status')
+            ->selectRaw('COUNT(*) as count')
+            ->groupBy('status')
+            ->orderBy('status')
+            ->get();
+
+        return view('passive-invoices.statistics', compact('bySupplier', 'byMonth', 'byStatus', 'matchByStrategy', 'matchSummary', 'unmatchedByStatus'));
     }
 }
