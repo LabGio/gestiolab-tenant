@@ -4,17 +4,18 @@
 <div class="container">
     <h1>Nuovo Prodotto</h1>
     @php($skuMaxLength = \App\Models\Product::SKU_MAX_LENGTH)
+    @php($lastSku = \App\Models\Product::latest('id')->value('sku'))
     @php($skuPattern = '[A-Za-z0-9-]{1,' . $skuMaxLength . '}')
     <form action="{{ route('products.store') }}" method="POST">
         @csrf
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label for="sku" class="form-label">Codice interno</label>
+                <label for="sku" class="form-label">Codice interno @if($lastSku)<small class="text-muted"> (ultimo: {{ $lastSku }})</small>@endif</label>
                 <input type="text" class="form-control" id="sku" name="sku" value="{{ old('sku') }}" maxlength="{{ $skuMaxLength }}" pattern="{{ $skuPattern }}" title="Inserisci massimo {{ $skuMaxLength }} caratteri usando lettere, numeri o trattini" required>
             </div>
             <div class="col-md-3">
-                <label for="barcode" class="form-label">Barcode</label>
-                <input type="text" class="form-control" id="barcode" name="barcode">
+                <label for="barcode" class="form-label">Barcode (opzionale)</label>
+                <input type="text" class="form-control" id="barcode" name="barcode" value="{{ old('barcode') }}">
             </div>
             <div class="col-md-6">
                 <label for="name" class="form-label">Nome</label>

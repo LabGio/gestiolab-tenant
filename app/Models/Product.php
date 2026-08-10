@@ -17,9 +17,9 @@ class Product extends Model
 {
     use HasFactory, SoftDeletes;
 
-    public const SKU_MAX_LENGTH = 255;
+    public const SKU_MAX_LENGTH = 25;
 
-    public const SKU_PATTERN = '/^[A-Za-z0-9-]+$/';
+    public const SKU_PATTERN = '/^[A-Za-z0-9-]{1,25}$/';
 
     protected $fillable = [
         'sku',
