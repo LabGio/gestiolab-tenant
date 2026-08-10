@@ -211,7 +211,9 @@ document.addEventListener('DOMContentLoaded', function () {
         updateTreeVisibility();
     });
 
-    hydrateCollapsedIds();
+    if (@json($search === '')) {
+        hydrateCollapsedIds();
+    }
     updateTreeVisibility();
 
     document.querySelectorAll('.js-active-toggle-form').forEach(function (form) {
