@@ -24,6 +24,7 @@ class PianoDeiContiController extends Controller
         $showOnlyActive = $request->boolean('solo_attivi');
         $search = trim((string) $request->query('q', ''));
         $normalizedSearch = preg_replace('/\D/', '', $search);
+        $matchingContoIds = collect();
 
         $contiQuery = $piano->conti()
             ->with(['parent', 'defaultCodiceIva'])
@@ -69,6 +70,6 @@ class PianoDeiContiController extends Controller
             $conti = $allConti->filter(fn ($conto) => $visibleContoIds->has($conto->id))->values();
         }
 
-        return view('accounting.piano-dei-conti.index', compact('company', 'piano', 'conti', 'showOnlyActive', 'search'));
+        return view('accounting.piano-dei-conti.index', compact('company', 'piano', 'conti', 'showOnlyActive', 'search', 'matchingContoIds'));
     }
 }

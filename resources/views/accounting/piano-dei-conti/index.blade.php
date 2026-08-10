@@ -64,7 +64,7 @@
                 $contiByParent = $conti->groupBy(fn ($conto) => $conto->parent_id ?? 0);
                 $rootConti = $conti
                     ->filter(fn ($conto) => ! $conto->parent_id || ! $visibleContoIds->contains($conto->parent_id))
-                    ->sortBy('code')
+                    ->sortBy(fn ($conto) => sprintf('%d-%s', $matchingContoIds->contains($conto->id) ? 0 : 1, $conto->code))
                     ->values();
             @endphp
             <div class="table-responsive">
@@ -213,6 +213,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (@json($search === '')) {
         hydrateCollapsedIds();
+    } else {
+        document.querySelectorAll('tr[data-search-match="true"] .js-tree-toggle').forEach(function (button) {
+            collapsedIds.add(button.dataset.contoId);
+        });
     }
     updateTreeVisibility();
 
