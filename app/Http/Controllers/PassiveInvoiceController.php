@@ -273,7 +273,7 @@ class PassiveInvoiceController extends Controller
 
         $products = Product::query()
             ->orderBy('name')
-            ->get(['id', 'name', 'sku']);
+            ->get(['id', 'name', 'sku', 'description']);
 
         $serialProducts = $invoice->lines
             ->pluck('product')

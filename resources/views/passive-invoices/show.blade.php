@@ -39,6 +39,37 @@
         $residuo = $scadenza ? (float)($scadenza->residuo ?? 0) : null;
         $residuoTotale = $scadenzePassive->sum(fn ($item) => (float) ($item->residuo ?? 0));
         $pnRicezione = $invoice->primaNote?->firstWhere('tipo', 'ricezione_fattura_passiva');
+        $productsForLine = function ($description) use ($products) {
+            $normalize = function ($value) {
+                $value = preg_replace('/\s+/u', ' ', trim((string) $value)) ?: '';
+                return mb_strtolower($value);
+            };
+
+            $lineDescription = $normalize($description);
+            if ($lineDescription === '') {
+                return $products;
+            }
+
+            return $products
+                ->map(function ($product) use ($lineDescription, $normalize) {
+                    $name = $normalize($product->name);
+                    $productDescription = $normalize($product->description);
+                    $score = 0.0;
+
+                    if ($name !== '') {
+                        similar_text($lineDescription, $name, $score);
+                    }
+                    if ($productDescription !== '') {
+                        similar_text($lineDescription, $productDescription, $descriptionScore);
+                        $score = max($score, $descriptionScore);
+                    }
+
+                    return ['product' => $product, 'score' => $score];
+                })
+                ->sortByDesc('score')
+                ->pluck('product')
+                ->values();
+        };
     @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
@@ -447,7 +478,7 @@
                                                 <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select" data-line-id="{{ $line->id }}" data-ui-context="table">
                                                     <option value="">-- Seleziona un prodotto --</option>
                                                     <option value="__new__">+ Nuovo prodotto (automatico)</option>
-                                                    @foreach(($products ?? []) as $p)
+                                                    @foreach($productsForLine($line->descrizione) as $p)
                                                         <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
                                                             {{ $p->name }}{{ $p->sku ? ' · ' . $p->sku : '' }}
                                                         </option>
@@ -612,7 +643,7 @@
                                                         <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select js-line-product" data-line-id="{{ $line->id }}" data-ui-context="wizard">
                                                         <option value="">-- Seleziona un prodotto --</option>
                                                         <option value="__new__">+ Nuovo prodotto (automatico)</option>
-                                                        @foreach(($products ?? []) as $p)
+                                                        @foreach($productsForLine($line->descrizione) as $p)
                                                             <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
                                                                 {{ $p->name }}{{ $p->sku ? ' · ' . $p->sku : '' }}
                                                             </option>
