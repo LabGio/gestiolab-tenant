@@ -22,13 +22,20 @@ class PianoDeiContiController extends Controller
         $piano = PianoDeiConti::defaultFor($company);
 
         $showOnlyActive = $request->boolean('solo_attivi');
+        $search = trim((string) $request->query('q', ''));
 
         $conti = $piano->conti()
             ->with(['parent', 'defaultCodiceIva'])
             ->when($showOnlyActive, fn ($query) => $query->where('is_active', true))
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('code', 'like', "%{$search}%")
+                        ->orWhere('name', 'like', "%{$search}%");
+                });
+            })
             ->orderBy('code')
             ->get();
 
-        return view('accounting.piano-dei-conti.index', compact('company', 'piano', 'conti', 'showOnlyActive'));
+        return view('accounting.piano-dei-conti.index', compact('company', 'piano', 'conti', 'showOnlyActive', 'search'));
     }
 }

@@ -22,7 +22,18 @@
 
     <div class="card shadow-sm mb-3">
         <div class="card-body">
-            <form method="GET" action="{{ route('accounting.piano-dei-conti.index') }}" class="d-flex align-items-center" style="gap: .75rem;">
+            <form method="GET" action="{{ route('accounting.piano-dei-conti.index') }}" class="d-flex align-items-center flex-wrap" style="gap: .75rem;">
+                <div>
+                    <label for="q" class="visually-hidden">Cerca per codice o nome</label>
+                    <input
+                        type="search"
+                        class="form-control form-control-sm"
+                        id="q"
+                        name="q"
+                        value="{{ $search }}"
+                        placeholder="Cerca per codice o nome"
+                    >
+                </div>
                 <div class="form-check mb-0">
                     <input
                         class="form-check-input"
@@ -39,7 +50,7 @@
                 <button type="submit" class="btn btn-outline-secondary btn-sm">
                     <i class="bi bi-funnel"></i> Applica
                 </button>
-                @if($showOnlyActive)
+                @if($showOnlyActive || $search !== '')
                     <a href="{{ route('accounting.piano-dei-conti.index') }}" class="btn btn-link btn-sm text-decoration-none">Azzera filtro</a>
                 @endif
             </form>
