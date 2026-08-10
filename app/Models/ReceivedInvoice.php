@@ -141,7 +141,7 @@ class ReceivedInvoice extends Model
         }
 
         return $lines->every(function (ReceivedInvoiceLine $line): bool {
-            if (! $line->product_id) {
+            if (! $line->product_id && ! $line->isNoProduct()) {
                 return false;
             }
 

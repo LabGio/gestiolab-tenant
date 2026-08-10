@@ -738,6 +738,9 @@ class PassiveInvoiceController extends Controller
                     if ($value === '__new__') {
                         return;
                     }
+                    if ($value === '__none__') {
+                        return;
+                    }
                     if (!ctype_digit((string) $value)) {
                         $fail('Prodotto non valido.');
                         return;
@@ -768,6 +771,7 @@ class PassiveInvoiceController extends Controller
 
             $productInput = $row['product_id'] ?? null;
             $previousProductId = $line->product_id ? (int) $line->product_id : null;
+            $isNoProduct = $productInput === '__none__';
             if ($productInput === '__new__') {
                 // Determina la qty di magazzino prima di creare il prodotto.
                 $qty = null;
@@ -898,6 +902,13 @@ class PassiveInvoiceController extends Controller
                 $row['inventory_mode'] = 'manual';
             }
 
+            if ($isNoProduct) {
+                $row['product_id'] = null;
+                $row['inventory_enabled'] = 0;
+                $row['inventory_qty'] = null;
+                $row['inventory_mode'] = 'manual';
+            }
+
             $line->conto_id = $row['conto_id'] ?? null;
             $line->codice_iva_id = $row['codice_iva_id'] ?? null;
             $line->product_id = ($row['product_id'] ?? null) !== null && $row['product_id'] !== '' ? (int) $row['product_id'] : null;
@@ -918,8 +929,20 @@ class PassiveInvoiceController extends Controller
                 $line->inventory_mode = 'manual';
             }
 
+            $meta = is_array($line->meta) ? $line->meta : [];
+            if ($isNoProduct) {
+                $meta['product_match'] = [
+                    'source' => 'no_product',
+                    'matched_at' => now()->toIso8601String(),
+                ];
+                $line->meta = $meta;
+            } elseif (data_get($meta, 'product_match.source') === 'no_product') {
+                unset($meta['product_match']);
+                $line->meta = $meta;
+            }
+
             $selectedProductId = $line->product_id ? (int) $line->product_id : null;
-            if (array_key_exists('product_id', $row) && $selectedProductId !== $previousProductId) {
+            if (! $isNoProduct && array_key_exists('product_id', $row) && $selectedProductId !== $previousProductId) {
                 $meta = is_array($line->meta) ? $line->meta : [];
                 $meta['product_match'] = [
                     'source' => 'manual',

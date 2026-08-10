@@ -23,7 +23,8 @@
         $manualLinesCount = $lines->filter(function ($line) {
             return ($line->accounting_mode ?? 'auto') === 'manual' || ($line->inventory_mode ?? 'auto') === 'manual';
         })->count();
-        $missingProductCount = $lines->filter(fn($line) => empty($line->product_id))->count();
+        $isNoProduct = fn($line) => $line->isNoProduct();
+        $missingProductCount = $lines->filter(fn($line) => empty($line->product_id) && !$isNoProduct($line))->count();
         $missingInventoryProductCount = $lines->filter(fn($line) => $line->inventory_enabled && empty($line->product_id))->count();
         $missingContoCount = config('features.accounting')
             ? $lines->filter(fn($line) => empty($line->conto_id))->count()
@@ -443,7 +444,8 @@
                                     @foreach($lines as $line)
                                         @php
                                             $lineWarnings = [];
-                                            if (!$line->product_id) {
+                                            $lineHasNoProduct = $isNoProduct($line);
+                                            if (!$line->product_id && !$lineHasNoProduct) {
                                                 $lineWarnings[] = 'Prodotto non associato';
                                             }
                                             if ($line->inventory_enabled && !$line->product_id) {
@@ -477,6 +479,7 @@
                                             <td>
                                                 <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select" data-line-id="{{ $line->id }}" data-ui-context="table">
                                                     <option value="">-- Seleziona un prodotto --</option>
+                                                    <option value="__none__" {{ $lineHasNoProduct ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
                                                     <option value="__new__">+ Nuovo prodotto (automatico)</option>
                                                     @foreach($productsForLine($line->descrizione) as $p)
                                                         <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
@@ -570,13 +573,14 @@
                                     @php
                                         $wizardWarnings = [];
                                         $productMatchSource = data_get($line->meta, 'product_match.source');
+                                            $lineHasNoProduct = $isNoProduct($line);
                                         $productMatchLabels = [
                                             'code' => ['class' => 'text-bg-success', 'label' => 'Codice articolo riconosciuto', 'icon' => 'upc-scan'],
                                             'description' => ['class' => 'text-bg-success', 'label' => 'Descrizione riconosciuta', 'icon' => 'magic'],
                                             'manual' => ['class' => 'text-bg-primary', 'label' => 'Prodotto scelto manualmente', 'icon' => 'person-check'],
                                         ];
                                         $productMatch = $productMatchLabels[$productMatchSource] ?? null;
-                                        if (!$line->product_id) {
+                                        if (!$line->product_id && !$lineHasNoProduct) {
                                             $wizardWarnings[] = 'Prodotto da associare';
                                         }
                                         if ($line->inventory_enabled && !$line->product_id) {
@@ -602,6 +606,8 @@
                                                         <span class="badge {{ $productMatch['class'] ?? 'text-bg-success' }}">
                                                             <i class="bi bi-{{ $productMatch['icon'] ?? 'check-circle' }} me-1"></i>{{ $productMatch['label'] ?? 'Prodotto associato' }}
                                                         </span>
+                                                    @elseif($lineHasNoProduct)
+                                                        <span class="badge text-bg-secondary"><i class="bi bi-slash-circle me-1"></i>No prodotto</span>
                                                     @else
                                                         <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>Prodotto da scegliere</span>
                                                     @endif
@@ -658,6 +664,7 @@
                                                     <label class="form-label">Prodotto</label>
                                                         <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select js-line-product" data-line-id="{{ $line->id }}" data-ui-context="wizard">
                                                         <option value="">-- Seleziona un prodotto --</option>
+                                                        <option value="__none__" {{ $lineHasNoProduct ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
                                                         <option value="__new__">+ Nuovo prodotto (automatico)</option>
                                                         @foreach($productsForLine($line->descrizione) as $p)
                                                             <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
@@ -788,7 +795,7 @@
                                                 @foreach($lines as $index => $line)
                                                     @php
                                                         $lineIssueCount = 0;
-                                                        if (!$line->product_id) {
+                                                        if (!$line->product_id && !$isNoProduct($line)) {
                                                             $lineIssueCount++;
                                                         }
                                                         if ($line->inventory_enabled && !$line->product_id) {
@@ -978,9 +985,10 @@
             var productValue = productSelect ? (productSelect.value || '') : '';
             var hasProduct = productValue !== '' && productValue !== '__new__';
             var isNewProduct = productValue === '__new__';
+            var isNoProduct = productValue === '__none__';
             var inventoryChecked = inventoryEnabled ? inventoryEnabled.checked : false;
 
-            if (!hasProduct && !isNewProduct) {
+            if (!hasProduct && !isNewProduct && !isNoProduct) {
                 warnings.push('Prodotto da associare');
             }
 
@@ -1043,8 +1051,9 @@
                 var productValue = productSelect ? (productSelect.value || '') : '';
                 var hasProduct = productValue !== '' && productValue !== '__new__';
                 var isNewProduct = productValue === '__new__';
+                var isNoProduct = productValue === '__none__';
 
-                if (!hasProduct && !isNewProduct) {
+                if (!hasProduct && !isNewProduct && !isNoProduct) {
                     missingProduct++;
                 }
 

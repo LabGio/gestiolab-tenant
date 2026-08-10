@@ -64,4 +64,10 @@ class ReceivedInvoiceLine extends Model
     {
         return $this->belongsTo(CodiceIva::class, 'codice_iva_id');
     }
+
+    public function isNoProduct(): bool
+    {
+        return data_get($this->meta, 'product_match.source') === 'no_product';
+    }
+
 }
