@@ -5,6 +5,7 @@
     @php
         $statusLabels = [
             'received' => 'RICEVUTA',
+            'partially_processed' => 'PARZIALMENTE PROCESSATA',
             'processed' => 'PROCESSATA',
             'archived' => 'ARCHIVIATA',
         ];
@@ -57,6 +58,7 @@
     @php
         $badge = match($invoice->status) {
             'received' => 'bg-warning text-dark',
+            'partially_processed' => 'bg-info text-dark',
             'processed' => 'bg-success',
             'archived' => 'bg-secondary',
             default => 'bg-light text-dark'
@@ -124,19 +126,19 @@
                 <div class="card-header bg-white fw-semibold">Azioni</div>
                 <div class="card-body d-grid" style="gap: .5rem;">
                     <div class="alert alert-light border mb-0 py-2 px-3 small">
-                        Workflow normale: <strong>RICEVUTA</strong> all'import, <strong>PROCESSATA</strong> dopo salvataggio righe, <strong>ARCHIVIATA</strong> a saldo completo.
+                        Workflow normale: <strong>RICEVUTA</strong> all'import, <strong>PARZIALMENTE PROCESSATA</strong> finché restano righe da gestire, <strong>PROCESSATA</strong> quando tutte le righe sono complete, <strong>ARCHIVIATA</strong> a saldo completo.
                     </div>
 
-                    @if($invoice->status === 'received')
+                    @if(in_array($invoice->status, ['received', 'partially_processed'], true))
                         <form method="POST" action="{{ route('passive-invoices.process', $invoice) }}">
                             @csrf
-                            <button type="submit" class="btn btn-outline-success" onclick="return confirm('Forzare la processazione di questa fattura? Usare solo come fallback.')">
-                                <i class="bi bi-check2-circle"></i> Forza processa
+                            <button type="submit" class="btn btn-outline-success" onclick="return confirm('Aggiornare magazzino e stato in base alle righe gestite?')">
+                                <i class="bi bi-arrow-repeat"></i> Aggiorna stato
                             </button>
                         </form>
                     @endif
 
-                    @if(in_array($invoice->status, ['processed', 'received'], true))
+                    @if($invoice->status === 'processed')
                         <form method="POST" action="{{ route('passive-invoices.archive', $invoice) }}">
                             @csrf
                             <button type="submit" class="btn btn-outline-dark" onclick="return confirm('Forzare l\'archiviazione di questa fattura? Usare solo se la chiusura automatica non e disponibile.')">

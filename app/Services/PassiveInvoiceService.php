@@ -525,6 +525,7 @@ class PassiveInvoiceService
             // ma aggiorna classificazioni solo se la riga è in auto.
             try {
                 $this->syncReceivedInvoiceLinesFromXml($receivedInvoice, $xml);
+                $receivedInvoice->refreshProcessingStatus();
             } catch (\Throwable $e) {
                 Log::warning('Sync righe fattura passiva fallito', [
                     'received_invoice_id' => $receivedInvoice->id,
@@ -1188,7 +1189,10 @@ class PassiveInvoiceService
     public function processPendingReceivedInvoices(): int
     {
         $processed = 0;
-        $pendingInvoices = ReceivedInvoice::where('status', 'received')->get();
+        $pendingInvoices = ReceivedInvoice::whereIn('status', [
+            ReceivedInvoice::STATUS_RECEIVED,
+            ReceivedInvoice::STATUS_PARTIALLY_PROCESSED,
+        ])->get();
 
         foreach ($pendingInvoices as $invoice) {
             try {
@@ -1205,8 +1209,10 @@ class PassiveInvoiceService
                     ]);
                 }
 
-                $invoice->markAsProcessed();
-                $processed++;
+                $invoice->refreshProcessingStatus();
+                if ($invoice->status === ReceivedInvoice::STATUS_PROCESSED) {
+                    $processed++;
+                }
 
                 Log::info('Fattura ricevuta processata', [
                     'invoice_id' => $invoice->id,

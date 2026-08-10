@@ -48,9 +48,10 @@ class PassiveInvoiceController extends Controller
     public function dashboard(): View
     {
         $stats = [
-            'received' => ReceivedInvoice::where('status', 'received')->count(),
-            'processed' => ReceivedInvoice::where('status', 'processed')->count(),
-            'archived' => ReceivedInvoice::where('status', 'archived')->count(),
+            'received' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_RECEIVED)->count(),
+            'partially_processed' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_PARTIALLY_PROCESSED)->count(),
+            'processed' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_PROCESSED)->count(),
+            'archived' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_ARCHIVED)->count(),
             'total_amount' => ReceivedInvoice::sum('total'),
             'pool_passive_pending' => FatturapaNotification::pending()
                 ->where(function ($q) {
@@ -675,7 +676,7 @@ class PassiveInvoiceController extends Controller
             // Applica (se abilitato riga-per-riga) il carico di magazzino prima di marcare processata.
             $invReport = $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
 
-            $invoice->markAsProcessed();
+            $invoice->refreshProcessingStatus();
 
             Log::info('Fattura ricevuta processata', [
                 'invoice_id' => $invoice->id,
@@ -684,7 +685,7 @@ class PassiveInvoiceController extends Controller
 
             return redirect()
                 ->back()
-                ->with('success', 'Fattura processata con successo. Magazzino: carichi ' . ($invReport['created'] ?? 0) . ', saltati ' . ($invReport['skipped'] ?? 0) . '.');
+                ->with('success', 'Stato fattura aggiornato a ' . strtoupper((string) $invoice->fresh()->status) . '. Magazzino: carichi ' . ($invReport['created'] ?? 0) . ', saltati ' . ($invReport['skipped'] ?? 0) . '.');
 
         } catch (\Exception $e) {
             Log::error('Errore nel processing della fattura', [
@@ -706,6 +707,7 @@ class PassiveInvoiceController extends Controller
     {
         try {
             $this->service->syncLinesFromStoredXml($invoice);
+            $invoice->refreshProcessingStatus();
 
             return redirect()->back()->with('success', 'Righe sincronizzate da XML.');
         } catch (\Throwable $e) {
@@ -968,10 +970,9 @@ class PassiveInvoiceController extends Controller
             }
         }
 
-        $statusUpdated = false;
-        if ($inventorySucceeded && $accountingSucceeded && $invoice->canBeMarkedAsProcessed()) {
-            $invoice->markAsProcessed();
-            $statusUpdated = true;
+        $previousStatus = $invoice->status;
+        if ($inventorySucceeded && $accountingSucceeded) {
+            $invoice->refreshProcessingStatus();
         }
 
         $msg = 'Aggiornate ' . $updated . ' righe.';
@@ -981,8 +982,8 @@ class PassiveInvoiceController extends Controller
         if (is_array($inventoryReport)) {
             $msg .= ' Magazzino aggiornato: carichi ' . ($inventoryReport['created'] ?? 0) . ', saltati ' . ($inventoryReport['skipped'] ?? 0) . '.';
         }
-        if ($statusUpdated) {
-            $msg .= ' Stato fattura aggiornato a PROCESSATA.';
+        if ($invoice->fresh()->status !== $previousStatus) {
+            $msg .= ' Stato fattura aggiornato a ' . strtoupper((string) $invoice->fresh()->status) . '.';
         } elseif ($invoice->status === ReceivedInvoice::STATUS_RECEIVED && (! $inventorySucceeded || ! $accountingSucceeded)) {
             $msg .= ' Stato fattura lasciato su RICEVUTA per errori nelle elaborazioni automatiche.';
         }

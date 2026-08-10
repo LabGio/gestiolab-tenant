@@ -5,12 +5,14 @@
     @php
         $statusLabels = [
             'received' => 'Ricevuta',
+            'partially_processed' => 'Parzialmente processata',
             'processed' => 'Processata',
             'archived' => 'Archiviata',
         ];
 
         $statusBadgeLabels = [
             'received' => 'RICEVUTA',
+            'partially_processed' => 'PARZIALMENTE PROCESSATA',
             'processed' => 'PROCESSATA',
             'archived' => 'ARCHIVIATA',
         ];
@@ -42,6 +44,7 @@
                     <select name="status" class="form-select">
                         <option value="">Tutti</option>
                         <option value="received" {{ $status === 'received' ? 'selected' : '' }}>Ricevuta</option>
+                        <option value="partially_processed" {{ $status === 'partially_processed' ? 'selected' : '' }}>Parzialmente processata</option>
                         <option value="processed" {{ $status === 'processed' ? 'selected' : '' }}>Processata</option>
                         <option value="archived" {{ $status === 'archived' ? 'selected' : '' }}>Archiviata</option>
                     </select>
@@ -117,6 +120,7 @@
                                     @php
                                         $badge = match($invoice->status) {
                                             'received' => 'bg-warning text-dark',
+                                            'partially_processed' => 'bg-info text-dark',
                                             'processed' => 'bg-success',
                                             'archived' => 'bg-secondary',
                                             default => 'bg-light text-dark'
@@ -132,7 +136,7 @@
                                         <i class="bi bi-download"></i> XML
                                     </a>
 
-                                    @if($invoice->status === 'received')
+                                    @if(in_array($invoice->status, ['received', 'partially_processed'], true))
                                         <form method="POST" action="{{ route('passive-invoices.process', $invoice) }}" class="d-inline">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-outline-success" onclick="return confirm('Processare questa fattura?')">
@@ -141,7 +145,7 @@
                                         </form>
                                     @endif
 
-                                    @if(in_array($invoice->status, ['processed', 'received'], true))
+                                    @if($invoice->status === 'processed')
                                         <form method="POST" action="{{ route('passive-invoices.archive', $invoice) }}" class="d-inline">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-outline-dark" onclick="return confirm('Archiviare questa fattura?')">
