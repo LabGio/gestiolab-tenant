@@ -329,11 +329,26 @@
                                                                     </div>
                                                                     <div class="col-12 col-md-6">
                                                                         <label class="form-label">Metodo</label>
-                                                                        <input type="text" name="metodo" class="form-control" placeholder="bonifico, contanti...">
+                                                                        <select name="metodo" class="form-select" required>
+                                                                            <option value="" selected disabled>Seleziona il metodo...</option>
+                                                                            <option value="bonifico">Bonifico</option>
+                                                                            <option value="contanti">Contanti</option>
+                                                                            <option value="carta">Carta</option>
+                                                                            <option value="assegno">Assegno</option>
+                                                                            <option value="sdd_rid">SDD / RID</option>
+                                                                            <option value="altro">Altro</option>
+                                                                        </select>
                                                                     </div>
                                                                     <div class="col-12 col-md-6">
                                                                         <label class="form-label">Strumento</label>
-                                                                        <input type="text" name="strumento" class="form-control" placeholder="banca, cassa...">
+                                                                        <select name="strumento_conto_id" class="form-select js-payment-account-select" required>
+                                                                            <option value="">Cerca banca, cassa o altro mastrino...</option>
+                                                                            @foreach($conti as $conto)
+                                                                                <option value="{{ $conto->id }}" data-hint="{{ $conto->select_hint }}">
+                                                                                    {{ $conto->select_label }}
+                                                                                </option>
+                                                                            @endforeach
+                                                                        </select>
                                                                     </div>
                                                                     <div class="col-12">
                                                                         <label class="form-label">Riferimento</label>
@@ -1203,7 +1218,8 @@
                         create: false,
                         allowEmptyOption: true,
                         maxOptions: 1000,
-                        placeholder: '-- Seleziona un prodotto --'
+                        placeholder: '-- Seleziona un prodotto --',
+                        dropdownParent: 'body'
                     });
                 });
 
@@ -1217,6 +1233,7 @@
                         allowEmptyOption: true,
                         maxOptions: 2000,
                         placeholder: 'Cerca conto finale...',
+                        dropdownParent: 'body',
                         render: {
                             option: function (data, escape) {
                                 if (!data.value) {
@@ -1241,6 +1258,20 @@
                                 return '<div>' + escape(parts[0] || data.text) + '</div>';
                             }
                         }
+                    });
+                });
+
+                document.querySelectorAll('.js-payment-account-select').forEach(function (sel) {
+                    if (sel.tomselect) {
+                        return;
+                    }
+
+                    new TomSelect(sel, {
+                        create: false,
+                        allowEmptyOption: false,
+                        maxOptions: 2000,
+                        dropdownParent: 'body',
+                        placeholder: 'Cerca banca, cassa o altro mastrino...'
                     });
                 });
             }

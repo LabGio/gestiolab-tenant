@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
+use App\Models\CompanySetting;
+use App\Models\Conto;
+use App\Models\PianoDeiConti;
 use App\Models\Scadenza;
 use App\Services\Accounting\AccountingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class ScadenzaController extends Controller
@@ -67,14 +71,26 @@ class ScadenzaController extends Controller
 
     public function pay(Request $request, Scadenza $scadenza): RedirectResponse
     {
+        $company = CompanySetting::active();
+        $piano = PianoDeiConti::defaultFor($company);
+
         $request->validate([
             'amount' => 'required|numeric|min:0.01',
             'data_pagamento' => 'nullable|date',
-            'metodo' => 'nullable|string|max:50',
-            'strumento' => 'nullable|string|max:50',
+            'metodo' => ['required', Rule::in(['bonifico', 'contanti', 'carta', 'assegno', 'sdd_rid', 'altro'])],
+            'strumento_conto_id' => [
+                'required',
+                'integer',
+                Rule::exists('conti', 'id')->where(fn ($query) => $query
+                    ->where('piano_dei_conti_id', $piano->id)
+                    ->where('is_active', true)
+                    ->where('is_postable', true)),
+            ],
             'riferimento' => 'nullable|string|max:100',
             'note' => 'nullable|string|max:500',
         ]);
+
+        $strumento = Conto::query()->findOrFail($request->integer('strumento_conto_id'));
 
         if ((float) $request->amount > (float) $scadenza->residuo) {
             return back()->with('error', 'L\'importo supera il residuo della scadenza selezionata.');
@@ -85,7 +101,7 @@ class ScadenzaController extends Controller
         $payload = [
             'data_pagamento' => $request->get('data_pagamento') ?: now()->toDateString(),
             'metodo' => $request->get('metodo'),
-            'strumento' => $request->get('strumento'),
+            'strumento' => $strumento->code . ' — ' . $strumento->name,
             'riferimento' => $request->get('riferimento'),
             'note' => $request->get('note'),
         ];
