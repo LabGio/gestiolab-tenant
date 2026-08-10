@@ -343,7 +343,7 @@
                                                                         <label class="form-label">Strumento</label>
                                                                         <select name="strumento_conto_id" class="form-select js-payment-account-select" required>
                                                                             <option value="">Cerca banca, cassa o altro mastrino...</option>
-                                                                            @foreach($allConti as $conto)
+                                                                            @foreach($conti as $conto)
                                                                                 <option value="{{ $conto->id }}" data-hint="{{ $conto->select_hint }}">
                                                                                     {{ $conto->select_label }}
                                                                                 </option>
