@@ -767,6 +767,7 @@ class PassiveInvoiceController extends Controller
             }
 
             $productInput = $row['product_id'] ?? null;
+            $previousProductId = $line->product_id ? (int) $line->product_id : null;
             if ($productInput === '__new__') {
                 // Determina la qty di magazzino prima di creare il prodotto.
                 $qty = null;
@@ -915,6 +916,16 @@ class PassiveInvoiceController extends Controller
                 $line->inventory_mode = $row['inventory_mode'];
             } elseif (array_key_exists('product_id', $row) || array_key_exists('inventory_enabled', $row) || array_key_exists('inventory_qty', $row)) {
                 $line->inventory_mode = 'manual';
+            }
+
+            $selectedProductId = $line->product_id ? (int) $line->product_id : null;
+            if (array_key_exists('product_id', $row) && $selectedProductId !== $previousProductId) {
+                $meta = is_array($line->meta) ? $line->meta : [];
+                $meta['product_match'] = [
+                    'source' => 'manual',
+                    'matched_at' => now()->toIso8601String(),
+                ];
+                $line->meta = $meta;
             }
 
             $line->save();

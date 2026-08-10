@@ -569,6 +569,13 @@
                                 @foreach($lines as $index => $line)
                                     @php
                                         $wizardWarnings = [];
+                                        $productMatchSource = data_get($line->meta, 'product_match.source');
+                                        $productMatchLabels = [
+                                            'code' => ['class' => 'text-bg-success', 'label' => 'Codice articolo riconosciuto', 'icon' => 'upc-scan'],
+                                            'description' => ['class' => 'text-bg-success', 'label' => 'Descrizione riconosciuta', 'icon' => 'magic'],
+                                            'manual' => ['class' => 'text-bg-primary', 'label' => 'Prodotto scelto manualmente', 'icon' => 'person-check'],
+                                        ];
+                                        $productMatch = $productMatchLabels[$productMatchSource] ?? null;
                                         if (!$line->product_id) {
                                             $wizardWarnings[] = 'Prodotto da associare';
                                         }
@@ -591,12 +598,21 @@
                                                     <div class="text-muted small">Linea XML #{{ $line->line_no ?? $line->id }}</div>
                                                 </div>
                                                 <div class="d-flex flex-wrap justify-content-end" style="gap: .35rem;">
+                                                    @if($line->product_id)
+                                                        <span class="badge {{ $productMatch['class'] ?? 'text-bg-success' }}">
+                                                            <i class="bi bi-{{ $productMatch['icon'] ?? 'check-circle' }} me-1"></i>{{ $productMatch['label'] ?? 'Prodotto associato' }}
+                                                        </span>
+                                                    @else
+                                                        <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>Prodotto da scegliere</span>
+                                                    @endif
+                                                    @if($line->inventory_enabled)
+                                                        <span class="badge text-bg-success"><i class="bi bi-box-arrow-in-down me-1"></i>Carico pronto{{ $line->inventory_qty ? ': ' . rtrim(rtrim(number_format((float) $line->inventory_qty, 3, ',', '.'), '0'), ',') : '' }}</span>
+                                                    @else
+                                                        <span class="badge text-bg-secondary"><i class="bi bi-pause-circle me-1"></i>Carico non attivo</span>
+                                                    @endif
                                                     <span class="badge text-bg-light">{{ $modeLabels[$line->inventory_mode ?? 'auto'] ?? 'Automatica' }} magazzino</span>
                                                     @if(config('features.accounting'))
                                                         <span class="badge text-bg-light">{{ $modeLabels[$line->accounting_mode ?? 'auto'] ?? 'Automatica' }} contabilità</span>
-                                                    @endif
-                                                    @if($line->inventory_enabled)
-                                                        <span class="badge text-bg-success">Carico attivo</span>
                                                     @endif
                                                 </div>
                                             </div>

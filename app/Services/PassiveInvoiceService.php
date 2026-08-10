@@ -931,6 +931,7 @@ class PassiveInvoiceService
         // INVENTORY auto: try match product by code and enable movement if integer qty
         if ($line->inventory_mode === 'auto') {
             $changed = false;
+            $meta = is_array($line->meta) ? $line->meta : [];
 
             if (!$line->product_id) {
                 $code = trim((string) ($line->product_code ?? ''));
@@ -941,6 +942,10 @@ class PassiveInvoiceService
                     }
                     if ($product) {
                         $line->product_id = $product->id;
+                        $meta['product_match'] = [
+                            'source' => 'code',
+                            'matched_at' => now()->toIso8601String(),
+                        ];
                         $changed = true;
                     }
                 }
@@ -959,6 +964,10 @@ class PassiveInvoiceService
                     ]);
                     if ($matchId) {
                         $line->product_id = $matchId;
+                        $meta['product_match'] = [
+                            'source' => 'description',
+                            'matched_at' => now()->toIso8601String(),
+                        ];
                         $changed = true;
                     }
                 } catch (\Throwable $e) {
@@ -979,6 +988,7 @@ class PassiveInvoiceService
             }
 
             if ($changed) {
+                $line->meta = $meta;
                 $line->save();
             }
         }
