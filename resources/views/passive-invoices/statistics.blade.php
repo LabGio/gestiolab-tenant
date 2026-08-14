@@ -5,6 +5,7 @@
     @php
         $statusLabels = [
             'received' => 'RICEVUTA',
+            'partially_processed' => 'PARZIALMENTE PROCESSATA',
             'processed' => 'PROCESSATA',
             'archived' => 'ARCHIVIATA',
         ];

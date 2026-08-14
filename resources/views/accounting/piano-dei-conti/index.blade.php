@@ -22,7 +22,18 @@
 
     <div class="card shadow-sm mb-3">
         <div class="card-body">
-            <form method="GET" action="{{ route('accounting.piano-dei-conti.index') }}" class="d-flex align-items-center" style="gap: .75rem;">
+            <form method="GET" action="{{ route('accounting.piano-dei-conti.index') }}" class="d-flex align-items-center flex-wrap" style="gap: .75rem;">
+                <div>
+                    <label for="q" class="visually-hidden">Cerca per codice o nome</label>
+                    <input
+                        type="search"
+                        class="form-control form-control-sm"
+                        id="q"
+                        name="q"
+                        value="{{ $search }}"
+                        placeholder="Cerca per codice o nome"
+                    >
+                </div>
                 <div class="form-check mb-0">
                     <input
                         class="form-check-input"
@@ -39,7 +50,7 @@
                 <button type="submit" class="btn btn-outline-secondary btn-sm">
                     <i class="bi bi-funnel"></i> Applica
                 </button>
-                @if($showOnlyActive)
+                @if($showOnlyActive || $search !== '')
                     <a href="{{ route('accounting.piano-dei-conti.index') }}" class="btn btn-link btn-sm text-decoration-none">Azzera filtro</a>
                 @endif
             </form>
@@ -53,7 +64,7 @@
                 $contiByParent = $conti->groupBy(fn ($conto) => $conto->parent_id ?? 0);
                 $rootConti = $conti
                     ->filter(fn ($conto) => ! $conto->parent_id || ! $visibleContoIds->contains($conto->parent_id))
-                    ->sortBy('code')
+                    ->sortBy(fn ($conto) => sprintf('%d-%s', $matchingContoIds->contains($conto->id) ? 0 : 1, $conto->code))
                     ->values();
             @endphp
             <div class="table-responsive">
@@ -200,7 +211,13 @@ document.addEventListener('DOMContentLoaded', function () {
         updateTreeVisibility();
     });
 
-    hydrateCollapsedIds();
+    if (@json($search === '')) {
+        hydrateCollapsedIds();
+    } else {
+        document.querySelectorAll('tr[data-search-match="true"] .js-tree-toggle').forEach(function (button) {
+            collapsedIds.add(button.dataset.contoId);
+        });
+    }
     updateTreeVisibility();
 
     document.querySelectorAll('.js-active-toggle-form').forEach(function (form) {

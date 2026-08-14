@@ -64,7 +64,7 @@ class ProductController extends Controller
     public function store(Request $request)
     {
         $messages = [
-            'sku.regex' => 'Il codice interno può contenere solo lettere, numeri e trattini.',
+            'sku.regex' => 'Il codice interno può contenere solo lettere, numeri e trattini e non può superare ' . Product::SKU_MAX_LENGTH . ' caratteri.',
             'sku.max' => 'Il codice interno non può superare ' . Product::SKU_MAX_LENGTH . ' caratteri.',
         ];
 
@@ -198,7 +198,7 @@ class ProductController extends Controller
         $product = Product::findOrFail($id);
 
         $messages = [
-            'sku.regex' => 'Il codice interno può contenere solo lettere, numeri e trattini.',
+            'sku.regex' => 'Il codice interno può contenere solo lettere, numeri e trattini e non può superare ' . Product::SKU_MAX_LENGTH . ' caratteri.',
             'sku.max' => 'Il codice interno non può superare ' . Product::SKU_MAX_LENGTH . ' caratteri.',
         ];
 

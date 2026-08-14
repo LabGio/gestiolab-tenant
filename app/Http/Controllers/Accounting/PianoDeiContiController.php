@@ -22,13 +22,54 @@ class PianoDeiContiController extends Controller
         $piano = PianoDeiConti::defaultFor($company);
 
         $showOnlyActive = $request->boolean('solo_attivi');
+        $search = trim((string) $request->query('q', ''));
+        $normalizedSearch = preg_replace('/\D/', '', $search);
+        $matchingContoIds = collect();
 
-        $conti = $piano->conti()
+        $contiQuery = $piano->conti()
             ->with(['parent', 'defaultCodiceIva'])
-            ->when($showOnlyActive, fn ($query) => $query->where('is_active', true))
-            ->orderBy('code')
-            ->get();
+            ->when($showOnlyActive, fn ($query) => $query->where('is_active', true));
 
-        return view('accounting.piano-dei-conti.index', compact('company', 'piano', 'conti', 'showOnlyActive'));
+        if ($search === '') {
+            $conti = $contiQuery->orderBy('code')->get();
+        } else {
+            $allConti = $contiQuery->orderBy('code')->get();
+            $matchingContoIds = $allConti
+                ->filter(function ($conto) use ($search, $normalizedSearch) {
+                    return str_contains(mb_strtolower($conto->code), mb_strtolower($search))
+                        || str_contains(mb_strtolower($conto->name), mb_strtolower($search))
+                        || ($normalizedSearch !== '' && str_contains(preg_replace('/\D/', '', $conto->formatted_code), $normalizedSearch));
+                })
+                ->pluck('id');
+            $contiById = $allConti->keyBy('id');
+            $contiByParent = $allConti->groupBy(fn ($conto) => $conto->parent_id ?? 0);
+            $visibleContoIds = $matchingContoIds->flip();
+            $contiToProcess = $matchingContoIds->all();
+
+            while ($contiToProcess !== []) {
+                $contoId = array_pop($contiToProcess);
+                $conto = $contiById->get($contoId);
+
+                if (! $conto) {
+                    continue;
+                }
+
+                if ($conto->parent_id && ! $visibleContoIds->has($conto->parent_id)) {
+                    $visibleContoIds->put($conto->parent_id, true);
+                    $contiToProcess[] = $conto->parent_id;
+                }
+
+                foreach ($contiByParent->get($conto->id, collect()) as $child) {
+                    if (! $visibleContoIds->has($child->id)) {
+                        $visibleContoIds->put($child->id, true);
+                        $contiToProcess[] = $child->id;
+                    }
+                }
+            }
+
+            $conti = $allConti->filter(fn ($conto) => $visibleContoIds->has($conto->id))->values();
+        }
+
+        return view('accounting.piano-dei-conti.index', compact('company', 'piano', 'conti', 'showOnlyActive', 'search', 'matchingContoIds'));
     }
 }

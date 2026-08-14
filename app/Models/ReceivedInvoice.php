@@ -14,6 +14,7 @@ class ReceivedInvoice extends Model
     use HasFactory;
 
     public const STATUS_RECEIVED = 'received';
+    public const STATUS_PARTIALLY_PROCESSED = 'partially_processed';
     public const STATUS_PROCESSED = 'processed';
     public const STATUS_ARCHIVED = 'archived';
 
@@ -102,6 +103,11 @@ class ReceivedInvoice extends Model
         return $query->where('status', self::STATUS_PROCESSED);
     }
 
+    public function scopePartiallyProcessed($query)
+    {
+        return $query->where('status', self::STATUS_PARTIALLY_PROCESSED);
+    }
+
     /**
      * Scope per fornitore
      */
@@ -115,26 +121,78 @@ class ReceivedInvoice extends Model
      */
     public function markAsProcessed(): self
     {
-        if (! $this->canBeMarkedAsProcessed()) {
-            return $this;
-        }
-
-        $this->update([
-            'status' => self::STATUS_PROCESSED,
-            'processed_at' => now(),
-        ]);
-
+        $this->refreshProcessingStatus();
         return $this;
     }
 
     public function canBeMarkedAsProcessed(): bool
     {
-        return $this->status === self::STATUS_RECEIVED;
+        return $this->status !== self::STATUS_ARCHIVED && $this->hasAllLinesHandled();
+    }
+
+    public function hasAllLinesHandled(): bool
+    {
+        $lines = $this->relationLoaded('lines')
+            ? $this->lines->filter(fn (ReceivedInvoiceLine $line) => abs((float) $line->imponibile) >= 0.00001)
+            : $this->lines()->where('imponibile', '<>', 0)->get();
+
+        if ($lines->isEmpty()) {
+            return false;
+        }
+
+        return $lines->every(function (ReceivedInvoiceLine $line): bool {
+            if (! $line->product_id && ! $line->isNoProduct()) {
+                return false;
+            }
+
+            if (! config('features.accounting')) {
+                return true;
+            }
+
+            return (bool) $line->conto_id && (bool) $line->codice_iva_id;
+        });
+    }
+
+    public function hasAnyHandledLine(): bool
+    {
+        $lines = $this->relationLoaded('lines')
+            ? $this->lines->filter(fn (ReceivedInvoiceLine $line) => abs((float) $line->imponibile) >= 0.00001)
+            : $this->lines()->where('imponibile', '<>', 0)->get();
+
+        return $lines->contains(function (ReceivedInvoiceLine $line): bool {
+            return (bool) ($line->product_id || $line->conto_id || $line->codice_iva_id);
+        });
+    }
+
+    public function refreshProcessingStatus(): self
+    {
+        if ($this->status === self::STATUS_ARCHIVED) {
+            return $this;
+        }
+
+        if ($this->hasAllLinesHandled()) {
+            $this->update([
+                'status' => self::STATUS_PROCESSED,
+                'processed_at' => $this->processed_at ?? now(),
+            ]);
+        } elseif ($this->hasAnyHandledLine()) {
+            $this->update([
+                'status' => self::STATUS_PARTIALLY_PROCESSED,
+                'processed_at' => null,
+            ]);
+        } else {
+            $this->update([
+                'status' => self::STATUS_RECEIVED,
+                'processed_at' => null,
+            ]);
+        }
+
+        return $this;
     }
 
     public function canBeReopened(): bool
     {
-        return in_array($this->status, [self::STATUS_PROCESSED, self::STATUS_ARCHIVED], true);
+        return in_array($this->status, [self::STATUS_PARTIALLY_PROCESSED, self::STATUS_PROCESSED, self::STATUS_ARCHIVED], true);
     }
 
     public function shouldBeArchived(): bool

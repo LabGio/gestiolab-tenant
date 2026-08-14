@@ -5,6 +5,7 @@
     @php
         $statusLabels = [
             'received' => 'RICEVUTA',
+            'partially_processed' => 'PARZIALMENTE PROCESSATA',
             'processed' => 'PROCESSATA',
             'archived' => 'ARCHIVIATA',
         ];
@@ -22,7 +23,8 @@
         $manualLinesCount = $lines->filter(function ($line) {
             return ($line->accounting_mode ?? 'auto') === 'manual' || ($line->inventory_mode ?? 'auto') === 'manual';
         })->count();
-        $missingProductCount = $lines->filter(fn($line) => empty($line->product_id))->count();
+        $isNoProduct = fn($line) => $line->isNoProduct();
+        $missingProductCount = $lines->filter(fn($line) => empty($line->product_id) && !$isNoProduct($line))->count();
         $missingInventoryProductCount = $lines->filter(fn($line) => $line->inventory_enabled && empty($line->product_id))->count();
         $missingContoCount = config('features.accounting')
             ? $lines->filter(fn($line) => empty($line->conto_id))->count()
@@ -67,6 +69,37 @@
         $residuo = $scadenza ? (float)($scadenza->residuo ?? 0) : null;
         $residuoTotale = $scadenzePassive->sum(fn ($item) => (float) ($item->residuo ?? 0));
         $pnRicezione = $invoice->primaNote?->firstWhere('tipo', 'ricezione_fattura_passiva');
+        $productsForLine = function ($description) use ($products) {
+            $normalize = function ($value) {
+                $value = preg_replace('/\s+/u', ' ', trim((string) $value)) ?: '';
+                return mb_strtolower($value);
+            };
+
+            $lineDescription = $normalize($description);
+            if ($lineDescription === '') {
+                return $products;
+            }
+
+            return $products
+                ->map(function ($product) use ($lineDescription, $normalize) {
+                    $name = $normalize($product->name);
+                    $productDescription = $normalize($product->description);
+                    $score = 0.0;
+
+                    if ($name !== '') {
+                        similar_text($lineDescription, $name, $score);
+                    }
+                    if ($productDescription !== '') {
+                        similar_text($lineDescription, $productDescription, $descriptionScore);
+                        $score = max($score, $descriptionScore);
+                    }
+
+                    return ['product' => $product, 'score' => $score];
+                })
+                ->sortByDesc('score')
+                ->pluck('product')
+                ->values();
+        };
     @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
@@ -86,6 +119,7 @@
     @php
         $badge = match($invoice->status) {
             'received' => 'bg-warning text-dark',
+            'partially_processed' => 'bg-info text-dark',
             'processed' => 'bg-success',
             'archived' => 'bg-secondary',
             default => 'bg-light text-dark'
@@ -153,23 +187,23 @@
                 <div class="card-header bg-white fw-semibold">Azioni</div>
                 <div class="card-body d-grid" style="gap: .5rem;">
                     <div class="alert alert-light border mb-0 py-2 px-3 small">
-                        Workflow normale: <strong>RICEVUTA</strong> all'import, <strong>PROCESSATA</strong> dopo salvataggio righe, <strong>ARCHIVIATA</strong> a saldo completo.
+                        Workflow normale: <strong>RICEVUTA</strong> all'import, <strong>PARZIALMENTE PROCESSATA</strong> finché restano righe da gestire, <strong>PROCESSATA</strong> quando tutte le righe sono complete, <strong>ARCHIVIATA</strong> a saldo completo.
                     </div>
 
                         <a href="{{ route('passive-invoices.unmatched-products', ['supplier_id' => $invoice->supplier_id]) }}" class="btn btn-outline-warning">
                             <i class="bi bi-link-45deg"></i> Rivedi prodotti non agganciati del fornitore
                         </a>
 
-                    @if($invoice->status === 'received')
+                    @if(in_array($invoice->status, ['received', 'partially_processed'], true))
                         <form method="POST" action="{{ route('passive-invoices.process', $invoice) }}">
                             @csrf
-                            <button type="submit" class="btn btn-outline-success" onclick="return confirm('Forzare la processazione di questa fattura? Usare solo come fallback.')">
-                                <i class="bi bi-check2-circle"></i> Forza processa
+                            <button type="submit" class="btn btn-outline-success" onclick="return confirm('Aggiornare magazzino e stato in base alle righe gestite?')">
+                                <i class="bi bi-arrow-repeat"></i> Aggiorna stato
                             </button>
                         </form>
                     @endif
 
-                    @if(in_array($invoice->status, ['processed', 'received'], true))
+                    @if($invoice->status === 'processed')
                         <form method="POST" action="{{ route('passive-invoices.archive', $invoice) }}">
                             @csrf
                             <button type="submit" class="btn btn-outline-dark" onclick="return confirm('Forzare l\'archiviazione di questa fattura? Usare solo se la chiusura automatica non e disponibile.')">
@@ -328,11 +362,26 @@
                                                                     </div>
                                                                     <div class="col-12 col-md-6">
                                                                         <label class="form-label">Metodo</label>
-                                                                        <input type="text" name="metodo" class="form-control" placeholder="bonifico, contanti...">
+                                                                        <select name="metodo" class="form-select" required>
+                                                                            <option value="" selected disabled>Seleziona il metodo...</option>
+                                                                            <option value="bonifico">Bonifico</option>
+                                                                            <option value="contanti">Contanti</option>
+                                                                            <option value="carta">Carta</option>
+                                                                            <option value="assegno">Assegno</option>
+                                                                            <option value="sdd_rid">SDD / RID</option>
+                                                                            <option value="altro">Altro</option>
+                                                                        </select>
                                                                     </div>
                                                                     <div class="col-12 col-md-6">
                                                                         <label class="form-label">Strumento</label>
-                                                                        <input type="text" name="strumento" class="form-control" placeholder="banca, cassa...">
+                                                                        <select name="strumento_conto_id" class="form-select js-payment-account-select" required>
+                                                                            <option value="">Cerca banca, cassa o altro mastrino...</option>
+                                                                            @foreach($conti as $conto)
+                                                                                <option value="{{ $conto->id }}" data-hint="{{ $conto->select_hint }}">
+                                                                                    {{ $conto->select_label }}
+                                                                                </option>
+                                                                            @endforeach
+                                                                        </select>
                                                                     </div>
                                                                     <div class="col-12">
                                                                         <label class="form-label">Riferimento</label>
@@ -454,10 +503,6 @@
                                     @foreach($lines as $line)
                                         @php
                                             $lineWarnings = [];
-                                            $matchStrategy = (string) ($line->match_strategy ?? \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_NONE);
-                                            $matchLabel = $matchLabels[$matchStrategy] ?? 'Da verificare';
-                                            $matchBadgeClass = $matchBadgeClasses[$matchStrategy] ?? 'text-bg-secondary';
-                                            $matchExplanation = trim((string) ($line->match_explanation ?? ''));
                                             if (!$line->product_id) {
                                                 $lineWarnings[] = 'Prodotto non associato';
                                             }
@@ -501,8 +546,9 @@
                                             <td>
                                                 <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select" data-line-id="{{ $line->id }}" data-ui-context="table">
                                                     <option value="">-- Seleziona un prodotto --</option>
+                                                    <option value="__none__" {{ $lineHasNoProduct ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
                                                     <option value="__new__">+ Nuovo prodotto (automatico)</option>
-                                                    @foreach(($products ?? []) as $p)
+                                                    @foreach($productsForLine($line->descrizione) as $p)
                                                         <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
                                                             {{ $p->name }}{{ $p->sku ? ' · ' . $p->sku : '' }}
                                                         </option>
@@ -596,10 +642,6 @@
                                 @foreach($lines as $index => $line)
                                     @php
                                         $wizardWarnings = [];
-                                        $matchStrategy = (string) ($line->match_strategy ?? \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_NONE);
-                                        $matchLabel = $matchLabels[$matchStrategy] ?? 'Da verificare';
-                                        $matchBadgeClass = $matchBadgeClasses[$matchStrategy] ?? 'text-bg-secondary';
-                                        $matchExplanation = trim((string) ($line->match_explanation ?? ''));
                                         if (!$line->product_id) {
                                             $wizardWarnings[] = 'Prodotto da associare';
                                         }
@@ -622,12 +664,23 @@
                                                     <div class="text-muted small">Linea XML #{{ $line->line_no ?? $line->id }}</div>
                                                 </div>
                                                 <div class="d-flex flex-wrap justify-content-end" style="gap: .35rem;">
+                                                    @if($line->product_id)
+                                                        <span class="badge {{ $productMatch['class'] ?? 'text-bg-success' }}">
+                                                            <i class="bi bi-{{ $productMatch['icon'] ?? 'check-circle' }} me-1"></i>{{ $productMatch['label'] ?? 'Prodotto associato' }}
+                                                        </span>
+                                                    @elseif($lineHasNoProduct)
+                                                        <span class="badge text-bg-secondary"><i class="bi bi-slash-circle me-1"></i>No prodotto</span>
+                                                    @else
+                                                        <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>Prodotto da scegliere</span>
+                                                    @endif
+                                                    @if($line->inventory_enabled)
+                                                        <span class="badge text-bg-success"><i class="bi bi-box-arrow-in-down me-1"></i>Carico pronto{{ $line->inventory_qty ? ': ' . rtrim(rtrim(number_format((float) $line->inventory_qty, 3, ',', '.'), '0'), ',') : '' }}</span>
+                                                    @else
+                                                        <span class="badge text-bg-secondary"><i class="bi bi-pause-circle me-1"></i>Carico non attivo</span>
+                                                    @endif
                                                     <span class="badge text-bg-light">{{ $modeLabels[$line->inventory_mode ?? 'auto'] ?? 'Automatica' }} magazzino</span>
                                                     @if(config('features.accounting'))
                                                         <span class="badge text-bg-light">{{ $modeLabels[$line->accounting_mode ?? 'auto'] ?? 'Automatica' }} contabilità</span>
-                                                    @endif
-                                                    @if($line->inventory_enabled)
-                                                        <span class="badge text-bg-success">Carico attivo</span>
                                                     @endif
                                                 </div>
                                             </div>
@@ -685,8 +738,9 @@
                                                     <label class="form-label">Prodotto</label>
                                                         <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select js-line-product" data-line-id="{{ $line->id }}" data-ui-context="wizard">
                                                         <option value="">-- Seleziona un prodotto --</option>
+                                                        <option value="__none__" {{ $lineHasNoProduct ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
                                                         <option value="__new__">+ Nuovo prodotto (automatico)</option>
-                                                        @foreach(($products ?? []) as $p)
+                                                        @foreach($productsForLine($line->descrizione) as $p)
                                                             <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
                                                                 {{ $p->name }}{{ $p->sku ? ' · ' . $p->sku : '' }}
                                                             </option>
@@ -815,7 +869,7 @@
                                                 @foreach($lines as $index => $line)
                                                     @php
                                                         $lineIssueCount = 0;
-                                                        if (!$line->product_id) {
+                                                        if (!$line->product_id && !$isNoProduct($line)) {
                                                             $lineIssueCount++;
                                                         }
                                                         if ($line->inventory_enabled && !$line->product_id) {
@@ -1005,9 +1059,10 @@
             var productValue = productSelect ? (productSelect.value || '') : '';
             var hasProduct = productValue !== '' && productValue !== '__new__';
             var isNewProduct = productValue === '__new__';
+            var isNoProduct = productValue === '__none__';
             var inventoryChecked = inventoryEnabled ? inventoryEnabled.checked : false;
 
-            if (!hasProduct && !isNewProduct) {
+            if (!hasProduct && !isNewProduct && !isNoProduct) {
                 warnings.push('Prodotto da associare');
             }
 
@@ -1070,8 +1125,9 @@
                 var productValue = productSelect ? (productSelect.value || '') : '';
                 var hasProduct = productValue !== '' && productValue !== '__new__';
                 var isNewProduct = productValue === '__new__';
+                var isNoProduct = productValue === '__none__';
 
-                if (!hasProduct && !isNewProduct) {
+                if (!hasProduct && !isNewProduct && !isNoProduct) {
                     missingProduct++;
                 }
 
@@ -1221,7 +1277,8 @@
                         create: false,
                         allowEmptyOption: true,
                         maxOptions: 1000,
-                        placeholder: '-- Seleziona un prodotto --'
+                        placeholder: '-- Seleziona un prodotto --',
+                        dropdownParent: 'body'
                     });
                 });
 
@@ -1235,6 +1292,7 @@
                         allowEmptyOption: true,
                         maxOptions: 2000,
                         placeholder: 'Cerca conto finale...',
+                        dropdownParent: 'body',
                         render: {
                             option: function (data, escape) {
                                 if (!data.value) {
@@ -1259,6 +1317,20 @@
                                 return '<div>' + escape(parts[0] || data.text) + '</div>';
                             }
                         }
+                    });
+                });
+
+                document.querySelectorAll('.js-payment-account-select').forEach(function (sel) {
+                    if (sel.tomselect) {
+                        return;
+                    }
+
+                    new TomSelect(sel, {
+                        create: false,
+                        allowEmptyOption: false,
+                        maxOptions: 2000,
+                        dropdownParent: 'body',
+                        placeholder: 'Cerca banca, cassa o altro mastrino...'
                     });
                 });
             }

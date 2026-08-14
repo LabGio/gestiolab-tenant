@@ -5,7 +5,11 @@
         $ancestorPath = implode(',', $ancestorIds);
         $indent = $depth * 1.25;
     @endphp
-    <tr data-conto-id="{{ $c->id }}" data-ancestor-ids="{{ $ancestorPath }}">
+    <tr
+        data-conto-id="{{ $c->id }}"
+        data-ancestor-ids="{{ $ancestorPath }}"
+        data-search-match="{{ $matchingContoIds->contains($c->id) ? 'true' : 'false' }}"
+    >
         <td class="fw-semibold">{{ $c->formatted_code }}</td>
         <td>
             <div class="d-flex align-items-start" style="gap: .5rem; padding-left: {{ $indent }}rem;">
@@ -91,6 +95,7 @@
         'depth' => $depth + 1,
         'ancestorIds' => [...$ancestorIds, $c->id],
         'showOnlyActive' => $showOnlyActive,
+        'matchingContoIds' => $matchingContoIds,
         'contiAtLevel' => null,
     ])
 @endforeach

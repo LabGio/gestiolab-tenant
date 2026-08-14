@@ -525,6 +525,7 @@ class PassiveInvoiceService
             // ma aggiorna classificazioni solo se la riga è in auto.
             try {
                 $this->syncReceivedInvoiceLinesFromXml($receivedInvoice, $xml);
+                $receivedInvoice->refreshProcessingStatus();
             } catch (\Throwable $e) {
                 Log::warning('Sync righe fattura passiva fallito', [
                     'received_invoice_id' => $receivedInvoice->id,
@@ -927,24 +928,51 @@ class PassiveInvoiceService
             }
         }
 
-        // INVENTORY auto: classify product and expose a clear outcome on the line.
+        // INVENTORY auto: try match product by code and enable movement if integer qty
         if ($line->inventory_mode === 'auto') {
             $changed = false;
+            $meta = is_array($line->meta) ? $line->meta : [];
 
-            try {
-                $match = app(ProductMatchingService::class)->matchReceivedInvoiceLine($invoice, $line);
+            if (!$line->product_id) {
+                $code = trim((string) ($line->product_code ?? ''));
+                if ($code !== '') {
+                    $product = Product::query()->where('sku', $code)->first();
+                    if (!$product) {
+                        $product = Product::query()->where('barcode', $code)->first();
+                    }
+                    if ($product) {
+                        $line->product_id = $product->id;
+                        $meta['product_match'] = [
+                            'source' => 'code',
+                            'matched_at' => now()->toIso8601String(),
+                        ];
+                        $changed = true;
+                    }
+                }
+            }
 
-                $line->match_strategy = $match->strategy;
-                $line->match_confidence = $match->confidence !== null ? round((float) $match->confidence, 2) : null;
-                $line->match_explanation = $match->explanation !== '' ? $match->explanation : null;
-                $line->product_id = $match->matched ? $match->productId : null;
-                $changed = true;
-            } catch (\Throwable $e) {
-                $line->match_strategy = ReceivedInvoiceLine::MATCH_STRATEGY_NONE;
-                $line->match_confidence = null;
-                $line->match_explanation = 'Errore durante il tentativo di aggancio automatico prodotto.';
-                $line->product_id = null;
-                $changed = true;
+            // Fallback: supplier-specific alias matching based on line description
+            if (!$line->product_id && $invoice->supplier_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
+                try {
+                    $svc = app(ProductMatchingService::class);
+                    $matchId = $svc->findOrCreateMatch((int) $invoice->supplier_id, (string) $line->descrizione, [
+                        'received_invoice_id' => $invoice->id,
+                        'received_invoice_line_id' => $line->id,
+                        'invoice_number' => $invoice->invoice_number,
+                        'product_code' => $line->product_code,
+                        'product_code_type' => $line->product_code_type,
+                    ]);
+                    if ($matchId) {
+                        $line->product_id = $matchId;
+                        $meta['product_match'] = [
+                            'source' => 'description',
+                            'matched_at' => now()->toIso8601String(),
+                        ];
+                        $changed = true;
+                    }
+                } catch (\Throwable $e) {
+                    // ignore: never block sync on matching errors
+                }
             }
 
             $qty = $line->quantita !== null ? round((float) $line->quantita, 3) : null;
@@ -960,6 +988,7 @@ class PassiveInvoiceService
             }
 
             if ($changed) {
+                $line->meta = $meta;
                 $line->save();
             }
         }
@@ -1170,7 +1199,10 @@ class PassiveInvoiceService
     public function processPendingReceivedInvoices(): int
     {
         $processed = 0;
-        $pendingInvoices = ReceivedInvoice::where('status', 'received')->get();
+        $pendingInvoices = ReceivedInvoice::whereIn('status', [
+            ReceivedInvoice::STATUS_RECEIVED,
+            ReceivedInvoice::STATUS_PARTIALLY_PROCESSED,
+        ])->get();
 
         foreach ($pendingInvoices as $invoice) {
             try {
@@ -1187,8 +1219,10 @@ class PassiveInvoiceService
                     ]);
                 }
 
-                $invoice->markAsProcessed();
-                $processed++;
+                $invoice->refreshProcessingStatus();
+                if ($invoice->status === ReceivedInvoice::STATUS_PROCESSED) {
+                    $processed++;
+                }
 
                 Log::info('Fattura ricevuta processata', [
                     'invoice_id' => $invoice->id,

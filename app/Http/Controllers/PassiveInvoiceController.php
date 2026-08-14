@@ -63,9 +63,10 @@ class PassiveInvoiceController extends Controller
             ->keyBy('status');
 
         $stats = [
-            'received' => ReceivedInvoice::where('status', 'received')->count(),
-            'processed' => ReceivedInvoice::where('status', 'processed')->count(),
-            'archived' => ReceivedInvoice::where('status', 'archived')->count(),
+            'received' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_RECEIVED)->count(),
+            'partially_processed' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_PARTIALLY_PROCESSED)->count(),
+            'processed' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_PROCESSED)->count(),
+            'archived' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_ARCHIVED)->count(),
             'total_amount' => ReceivedInvoice::sum('total'),
             'pool_passive_pending' => FatturapaNotification::pending()
                 ->where(function ($q) {
@@ -399,7 +400,7 @@ class PassiveInvoiceController extends Controller
 
         $products = Product::query()
             ->orderBy('name')
-            ->get(['id', 'name', 'sku']);
+            ->get(['id', 'name', 'sku', 'description']);
 
         $serialProducts = $invoice->lines
             ->pluck('product')
@@ -802,7 +803,7 @@ class PassiveInvoiceController extends Controller
             // Applica (se abilitato riga-per-riga) il carico di magazzino prima di marcare processata.
             $invReport = $this->service->applyInventoryMovementsForReceivedInvoice($invoice);
 
-            $invoice->markAsProcessed();
+            $invoice->refreshProcessingStatus();
 
             Log::info('Fattura ricevuta processata', [
                 'invoice_id' => $invoice->id,
@@ -811,7 +812,7 @@ class PassiveInvoiceController extends Controller
 
             return redirect()
                 ->back()
-                ->with('success', 'Fattura processata con successo. Magazzino: carichi ' . ($invReport['created'] ?? 0) . ', saltati ' . ($invReport['skipped'] ?? 0) . '.');
+                ->with('success', 'Stato fattura aggiornato a ' . strtoupper((string) $invoice->fresh()->status) . '. Magazzino: carichi ' . ($invReport['created'] ?? 0) . ', saltati ' . ($invReport['skipped'] ?? 0) . '.');
 
         } catch (\Exception $e) {
             Log::error('Errore nel processing della fattura', [
@@ -833,6 +834,7 @@ class PassiveInvoiceController extends Controller
     {
         try {
             $this->service->syncLinesFromStoredXml($invoice);
+            $invoice->refreshProcessingStatus();
 
             return redirect()->back()->with('success', 'Righe sincronizzate da XML.');
         } catch (\Throwable $e) {
@@ -861,6 +863,9 @@ class PassiveInvoiceController extends Controller
                         return;
                     }
                     if ($value === '__new__') {
+                        return;
+                    }
+                    if ($value === '__none__') {
                         return;
                     }
                     if (!ctype_digit((string) $value)) {
@@ -894,6 +899,8 @@ class PassiveInvoiceController extends Controller
             $originalProductId = $line->product_id;
 
             $productInput = $row['product_id'] ?? null;
+            $previousProductId = $line->product_id ? (int) $line->product_id : null;
+            $isNoProduct = $productInput === '__none__';
             if ($productInput === '__new__') {
                 // Determina la qty di magazzino prima di creare il prodotto.
                 $qty = null;
@@ -1024,6 +1031,13 @@ class PassiveInvoiceController extends Controller
                 $row['inventory_mode'] = 'manual';
             }
 
+            if ($isNoProduct) {
+                $row['product_id'] = null;
+                $row['inventory_enabled'] = 0;
+                $row['inventory_qty'] = null;
+                $row['inventory_mode'] = 'manual';
+            }
+
             $line->conto_id = $row['conto_id'] ?? null;
             $line->codice_iva_id = $row['codice_iva_id'] ?? null;
             $line->product_id = ($row['product_id'] ?? null) !== null && $row['product_id'] !== '' ? (int) $row['product_id'] : null;
@@ -1042,6 +1056,28 @@ class PassiveInvoiceController extends Controller
                 $line->inventory_mode = $row['inventory_mode'];
             } elseif (array_key_exists('product_id', $row) || array_key_exists('inventory_enabled', $row) || array_key_exists('inventory_qty', $row)) {
                 $line->inventory_mode = 'manual';
+            }
+
+            $meta = is_array($line->meta) ? $line->meta : [];
+            if ($isNoProduct) {
+                $meta['product_match'] = [
+                    'source' => 'no_product',
+                    'matched_at' => now()->toIso8601String(),
+                ];
+                $line->meta = $meta;
+            } elseif (data_get($meta, 'product_match.source') === 'no_product') {
+                unset($meta['product_match']);
+                $line->meta = $meta;
+            }
+
+            $selectedProductId = $line->product_id ? (int) $line->product_id : null;
+            if (! $isNoProduct && array_key_exists('product_id', $row) && $selectedProductId !== $previousProductId) {
+                $meta = is_array($line->meta) ? $line->meta : [];
+                $meta['product_match'] = [
+                    'source' => 'manual',
+                    'matched_at' => now()->toIso8601String(),
+                ];
+                $line->meta = $meta;
             }
 
             $line->save();
@@ -1106,10 +1142,9 @@ class PassiveInvoiceController extends Controller
             }
         }
 
-        $statusUpdated = false;
-        if ($inventorySucceeded && $accountingSucceeded && $invoice->canBeMarkedAsProcessed()) {
-            $invoice->markAsProcessed();
-            $statusUpdated = true;
+        $previousStatus = $invoice->status;
+        if ($inventorySucceeded && $accountingSucceeded) {
+            $invoice->refreshProcessingStatus();
         }
 
         $msg = 'Aggiornate ' . $updated . ' righe.';
@@ -1119,8 +1154,8 @@ class PassiveInvoiceController extends Controller
         if (is_array($inventoryReport)) {
             $msg .= ' Magazzino aggiornato: carichi ' . ($inventoryReport['created'] ?? 0) . ', saltati ' . ($inventoryReport['skipped'] ?? 0) . '.';
         }
-        if ($statusUpdated) {
-            $msg .= ' Stato fattura aggiornato a PROCESSATA.';
+        if ($invoice->fresh()->status !== $previousStatus) {
+            $msg .= ' Stato fattura aggiornato a ' . strtoupper((string) $invoice->fresh()->status) . '.';
         } elseif ($invoice->status === ReceivedInvoice::STATUS_RECEIVED && (! $inventorySucceeded || ! $accountingSucceeded)) {
             $msg .= ' Stato fattura lasciato su RICEVUTA per errori nelle elaborazioni automatiche.';
         }

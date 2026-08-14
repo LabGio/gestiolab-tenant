@@ -5,6 +5,7 @@
     @php
         $statusLabels = [
             'received' => 'RICEVUTA',
+            'partially_processed' => 'PARZIALMENTE PROCESSATA',
             'processed' => 'PROCESSATA',
             'archived' => 'ARCHIVIATA',
         ];
@@ -25,6 +26,19 @@
     </div>
 
     <div class="row g-3 mb-4">
+        <div class="col-12 col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted">Parzialmente processate</div>
+                            <div class="fs-3 fw-bold">{{ $stats['partially_processed'] ?? 0 }}</div>
+                        </div>
+                        <i class="bi bi-arrow-repeat fs-1 text-info"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="col-12 col-md-3">
             <div class="card shadow-sm">
                 <div class="card-body">
@@ -228,6 +242,7 @@
                                         @php
                                             $badge = match($invoice->status) {
                                                 'received' => 'bg-warning text-dark',
+                                                'partially_processed' => 'bg-info text-dark',
                                                 'processed' => 'bg-success',
                                                 'archived' => 'bg-secondary',
                                                 default => 'bg-light text-dark'
@@ -243,23 +258,6 @@
                                             <i class="bi bi-download"></i> XML
                                         </a>
 
-                                        @if($invoice->status === 'received')
-                                            <form method="POST" action="{{ route('passive-invoices.process', $invoice) }}" class="d-inline">
-                                                @csrf
-                                                <button type="submit" class="btn btn-sm btn-outline-success" onclick="return confirm('Processare questa fattura?')">
-                                                    <i class="bi bi-check2"></i> Processa
-                                                </button>
-                                            </form>
-                                        @endif
-
-                                        @if(in_array($invoice->status, ['processed', 'received'], true))
-                                            <form method="POST" action="{{ route('passive-invoices.archive', $invoice) }}" class="d-inline">
-                                                @csrf
-                                                <button type="submit" class="btn btn-sm btn-outline-dark" onclick="return confirm('Archiviare questa fattura?')">
-                                                    <i class="bi bi-archive"></i> Archivia
-                                                </button>
-                                            </form>
-                                        @endif
                                     </td>
                                 </tr>
                             @endforeach

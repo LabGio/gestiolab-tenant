@@ -324,6 +324,15 @@ class ProductMatchingService
             return null;
         }
 
+        foreach ($candidates as $candidate) {
+            if ($this->normalizeText((string) ($candidate->description ?? '')) === $normalizedDescription) {
+                return [
+                    'product_id' => (int) $candidate->id,
+                    'confidence' => 100.00,
+                ];
+            }
+        }
+
         $bestProductId = null;
         $best = 0.0;
 
@@ -333,7 +342,11 @@ class ProductMatchingService
 
             $score = $this->similarityPercent($normalizedDescription, $name);
             if ($desc !== '') {
-                $score = max($score, $this->similarityPercent($normalizedDescription, trim($name . ' ' . $desc)));
+                $score = max(
+                    $score,
+                    $this->similarityPercent($normalizedDescription, $desc),
+                    $this->similarityPercent($normalizedDescription, trim($name . ' ' . $desc)),
+                );
             }
 
             if ($score > $best) {
