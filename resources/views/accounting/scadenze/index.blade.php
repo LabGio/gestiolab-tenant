@@ -2,6 +2,16 @@
 
 @section('content')
 <div class="container">
+    @php
+        $paymentMethodOptions = [
+            'bonifico' => 'Bonifico',
+            'contanti' => 'Contanti',
+            'carta' => 'Carta',
+            'assegno' => 'Assegno',
+            'sdd_rid' => 'SDD / RID',
+            'altro' => 'Altro',
+        ];
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-calendar-check me-2"></i>Scadenze</h1>
         <div class="d-flex" style="gap: .5rem;">
@@ -152,11 +162,23 @@
                                                                 </div>
                                                                 <div class="col-12 col-md-6">
                                                                     <label class="form-label">Metodo</label>
-                                                                    <input type="text" name="metodo" class="form-control" placeholder="bonifico, contanti...">
+                                                                    <select name="metodo" class="form-select" required>
+                                                                        <option value="" selected disabled>Seleziona il metodo...</option>
+                                                                        @foreach($paymentMethodOptions as $methodValue => $methodLabel)
+                                                                            <option value="{{ $methodValue }}" {{ old('metodo') === $methodValue ? 'selected' : '' }}>{{ $methodLabel }}</option>
+                                                                        @endforeach
+                                                                    </select>
                                                                 </div>
                                                                 <div class="col-12 col-md-6">
                                                                     <label class="form-label">Strumento</label>
-                                                                    <input type="text" name="strumento" class="form-control" placeholder="banca, cassa...">
+                                                                    <select name="strumento_conto_id" class="form-select" required>
+                                                                        <option value="">Seleziona banca, cassa o altro mastrino...</option>
+                                                                        @foreach(($conti ?? collect()) as $conto)
+                                                                            <option value="{{ $conto->id }}" data-hint="{{ $conto->select_hint }}" {{ (string) old('strumento_conto_id') === (string) $conto->id ? 'selected' : '' }}>
+                                                                                {{ $conto->select_label }}
+                                                                            </option>
+                                                                        @endforeach
+                                                                    </select>
                                                                 </div>
                                                                 <div class="col-12">
                                                                     <label class="form-label">Riferimento</label>

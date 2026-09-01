@@ -7,10 +7,13 @@ use App\Http\Requests\InvoiceRequest;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\Address;
+use App\Models\CompanySetting;
 use App\Models\CodiceIva;
+use App\Models\Conto;
 use App\Models\DdtItem;
 use App\Models\Nature;
 use App\Models\PaymentMethod;
+use App\Models\PianoDeiConti;
 use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\Accounting\AccountingService;
@@ -431,6 +434,9 @@ class InvoiceController extends Controller
 	public function show(string $id)
 	{
 		$invoice = Invoice::with('customer.paymentMethod', 'shippingAddress', 'paymentMethod', 'items.product', 'items.serials', 'order', 'ddts', 'advanceInvoices', 'finalInvoice', 'payments.primaNota', 'payments.scadenze', 'scadenze', 'primaNote.movimenti.conto')->findOrFail($id);
+		$company = CompanySetting::active();
+		$piano = PianoDeiConti::defaultFor($company);
+		$conti = $this->buildPostableAccountsForSelect($piano);
 
 		$fatturapaNotifications = $invoice->fatturapaNotifications()
 			->latest('received_at')
@@ -467,7 +473,51 @@ class InvoiceController extends Controller
 			}) > 0;
 		}
 
-		return view('invoices.show', compact('invoice', 'fatturapaNotifications', 'featureDdtFromInvoiceEnabled', 'shippingAddresses', 'shippedByInvoiceItemId', 'hasRemaining'));
+		return view('invoices.show', compact('invoice', 'fatturapaNotifications', 'featureDdtFromInvoiceEnabled', 'shippingAddresses', 'shippedByInvoiceItemId', 'hasRemaining', 'conti'));
+	}
+
+	private function buildPostableAccountsForSelect(PianoDeiConti $piano)
+	{
+		$allConti = $piano->conti()
+			->where('is_active', true)
+			->orderBy('code')
+			->get(['id', 'parent_id', 'code', 'name', 'is_postable']);
+
+		$contiById = $allConti->keyBy('id');
+		$pathCache = [];
+
+		$buildPath = function (int $contoId) use (&$buildPath, &$pathCache, $contiById): array {
+			if (isset($pathCache[$contoId])) {
+				return $pathCache[$contoId];
+			}
+
+			$conto = $contiById->get($contoId);
+			if (! $conto) {
+				return [];
+			}
+
+			$path = [];
+			if ($conto->parent_id && $contiById->has($conto->parent_id)) {
+				$path = $buildPath((int) $conto->parent_id);
+			}
+
+			$path[] = $conto->code . ' ' . $conto->name;
+
+			return $pathCache[$contoId] = $path;
+		};
+
+		return $allConti
+			->filter(fn ($conto) => $conto->is_postable)
+			->map(function ($conto) use ($buildPath) {
+				$path = $buildPath((int) $conto->id);
+				$parentPath = array_slice($path, 0, -1);
+
+				$conto->select_label = $conto->code . ' — ' . $conto->name;
+				$conto->select_hint = empty($parentPath) ? null : implode(' > ', $parentPath);
+
+				return $conto;
+			})
+			->values();
 	}
 
 	public function storeDdt(Request $request, Invoice $invoice, CreateDdtFromInvoice $service)

@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CompanySetting;
+use App\Models\Conto;
 use App\Models\Invoice;
 use App\Models\Pagamento;
+use App\Models\PianoDeiConti;
 use App\Services\InvoiceScadenzaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AdvanceInvoiceController extends Controller
 {
@@ -23,13 +27,26 @@ class AdvanceInvoiceController extends Controller
             ]);
         }
 
+        $company = CompanySetting::active();
+        $piano = PianoDeiConti::defaultFor($company);
+
         $data = $request->validate([
             'payment_amount' => 'required|numeric|min:0.01',
             'payment_date' => 'nullable|date',
-            'payment_method' => 'nullable|string|max:100',
+            'payment_method' => ['required', Rule::in(['bonifico', 'contanti', 'carta', 'assegno', 'sdd_rid', 'altro'])],
+            'strumento_conto_id' => [
+                'required',
+                'integer',
+                Rule::exists('conti', 'id')->where(fn ($query) => $query
+                    ->where('piano_dei_conti_id', $piano->id)
+                    ->where('is_active', true)
+                    ->where('is_postable', true)),
+            ],
             'payment_reference' => 'nullable|string|max:255',
             'payment_note' => 'nullable|string|max:1000',
         ]);
+
+        $strumento = Conto::query()->findOrFail((int) $data['strumento_conto_id']);
 
         $residualBefore = $invoice->getResidualAmount();
         $amount = (float) $data['payment_amount'];
@@ -45,6 +62,7 @@ class AdvanceInvoiceController extends Controller
             'data_pagamento' => $data['payment_date'] ?? now()->toDateString(),
             'importo' => $amount,
             'metodo' => $data['payment_method'] ?? null,
+            'strumento' => $strumento->code . ' — ' . $strumento->name,
             'riferimento' => $data['payment_reference'] ?? null,
             'note' => $data['payment_note'] ?? null,
             'meta' => ['source' => 'advance_invoice'],

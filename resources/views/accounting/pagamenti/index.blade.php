@@ -2,6 +2,16 @@
 
 @section('content')
 <div class="container">
+    @php
+        $paymentMethodOptions = [
+            'bonifico' => 'Bonifico',
+            'contanti' => 'Contanti',
+            'carta' => 'Carta',
+            'assegno' => 'Assegno',
+            'sdd_rid' => 'SDD / RID',
+            'altro' => 'Altro',
+        ];
+    @endphp
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1><i class="bi bi-cash-coin me-2"></i>Pagamenti</h1>
         <div class="d-flex" style="gap: .5rem;">
@@ -72,7 +82,7 @@
                                 </td>
                                 <td class="text-end">€ {{ number_format((float)($p->importo ?? 0), 2, ',', '.') }}</td>
                                 <td>
-                                    <div class="fw-semibold">{{ $p->metodo ?? '—' }}</div>
+                                    <div class="fw-semibold">{{ $paymentMethodOptions[$p->metodo] ?? ($p->metodo ?? '—') }}</div>
                                     <div class="text-muted small">{{ $p->strumento ?? '—' }}</div>
                                 </td>
                                 <td>{{ $p->riferimento ?? '—' }}</td>

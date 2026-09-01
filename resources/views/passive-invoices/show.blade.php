@@ -524,7 +524,9 @@
                                                     <div class="text-muted small">Codice: {{ $line->product_code_type ? $line->product_code_type . ' ' : '' }}{{ $line->product_code }}</div>
                                                 @endif
                                                 <div class="mt-1 d-flex flex-wrap align-items-center" style="gap: .35rem;">
-                                                    <span class="badge {{ $matchBadgeClass }}">{{ $matchLabel }}</span>
+                                                    <span class="badge {{ $matchBadgeClasses[$line->match_strategy ?? ''] ?? 'text-bg-secondary' }}">
+                                                        {{ $matchLabels[$line->match_strategy ?? ''] ?? 'Da verificare' }}
+                                                    </span>
                                                     @if($line->match_confidence !== null)
                                                         <span class="badge text-bg-light">{{ number_format((float) $line->match_confidence, 2, ',', '.') }}%</span>
                                                     @endif
@@ -714,7 +716,9 @@
 
                                             <div class="alert {{ ($line->match_strategy ?? null) === \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION ? 'alert-warning' : 'alert-light border' }} py-2 px-3 small mb-3">
                                                 <div class="d-flex flex-wrap align-items-center" style="gap: .35rem;">
-                                                    <span class="badge {{ $matchBadgeClass }}">{{ $matchLabel }}</span>
+                                                    <span class="badge {{ $matchBadgeClasses[$line->match_strategy ?? ''] ?? 'text-bg-secondary' }}">
+                                                        {{ $matchLabels[$line->match_strategy ?? ''] ?? 'Da verificare' }}
+                                                    </span>
                                                     @if($line->match_confidence !== null)
                                                         <span class="badge text-bg-light">{{ number_format((float) $line->match_confidence, 2, ',', '.') }}%</span>
                                                     @endif

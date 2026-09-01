@@ -955,17 +955,14 @@ class PassiveInvoiceService
             if (!$line->product_id && $invoice->supplier_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
                 try {
                     $svc = app(ProductMatchingService::class);
-                    $matchId = $svc->findOrCreateMatch((int) $invoice->supplier_id, (string) $line->descrizione, [
-                        'received_invoice_id' => $invoice->id,
-                        'received_invoice_line_id' => $line->id,
-                        'invoice_number' => $invoice->invoice_number,
-                        'product_code' => $line->product_code,
-                        'product_code_type' => $line->product_code_type,
-                    ]);
-                    if ($matchId) {
-                        $line->product_id = $matchId;
+                    $match = $svc->matchReceivedInvoiceLine($invoice, $line);
+                    if ($match->matched && $match->productId) {
+                        $line->product_id = $match->productId;
                         $meta['product_match'] = [
                             'source' => 'description',
+                            'strategy' => $match->strategy,
+                            'confidence' => $match->confidence,
+                            'explanation' => $match->explanation,
                             'matched_at' => now()->toIso8601String(),
                         ];
                         $changed = true;

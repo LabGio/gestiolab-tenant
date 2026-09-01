@@ -10,6 +10,14 @@
             'partially_paid' => 'Parzialmente pagata',
             'paid' => 'Pagata',
         ];
+        $paymentMethodOptions = [
+            'bonifico' => 'Bonifico',
+            'contanti' => 'Contanti',
+            'carta' => 'Carta',
+            'assegno' => 'Assegno',
+            'sdd_rid' => 'SDD / RID',
+            'altro' => 'Altro',
+        ];
     @endphp
     <div class="card">
         <div class="card-body">
@@ -204,11 +212,23 @@
                                                                         </div>
                                                                         <div class="col-12 col-md-6">
                                                                             <label class="form-label">Metodo</label>
-                                                                            <input type="text" name="metodo" class="form-control" placeholder="bonifico, contanti...">
+                                                                            <select name="metodo" class="form-select" required>
+                                                                                <option value="" selected disabled>Seleziona il metodo...</option>
+                                                                                @foreach($paymentMethodOptions as $methodValue => $methodLabel)
+                                                                                    <option value="{{ $methodValue }}" {{ old('metodo') === $methodValue ? 'selected' : '' }}>{{ $methodLabel }}</option>
+                                                                                @endforeach
+                                                                            </select>
                                                                         </div>
                                                                         <div class="col-12 col-md-6">
                                                                             <label class="form-label">Strumento</label>
-                                                                            <input type="text" name="strumento" class="form-control" placeholder="banca, cassa...">
+                                                                            <select name="strumento_conto_id" class="form-select" required>
+                                                                                <option value="">Seleziona banca, cassa o altro mastrino...</option>
+                                                                                @foreach(($conti ?? collect()) as $conto)
+                                                                                    <option value="{{ $conto->id }}" data-hint="{{ $conto->select_hint }}" {{ (string) old('strumento_conto_id') === (string) $conto->id ? 'selected' : '' }}>
+                                                                                        {{ $conto->select_label }}
+                                                                                    </option>
+                                                                                @endforeach
+                                                                            </select>
                                                                         </div>
                                                                         <div class="col-12">
                                                                             <label class="form-label">Riferimento</label>
@@ -258,16 +278,32 @@
                     </div>
                     <div class="col-md-3">
                         <label for="payment_method" class="form-label">Metodo</label>
-                        <input id="payment_method" name="payment_method" type="text" class="form-control" placeholder="Bonifico, contanti...">
+                        <select id="payment_method" name="payment_method" class="form-select" required>
+                            <option value="" selected disabled>Seleziona il metodo...</option>
+                            @foreach($paymentMethodOptions as $methodValue => $methodLabel)
+                                <option value="{{ $methodValue }}" {{ old('payment_method') === $methodValue ? 'selected' : '' }}>{{ $methodLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="strumento_conto_id" class="form-label">Strumento</label>
+                        <select id="strumento_conto_id" name="strumento_conto_id" class="form-select" required>
+                            <option value="">Seleziona banca, cassa o altro mastrino...</option>
+                            @foreach(($conti ?? collect()) as $conto)
+                                <option value="{{ $conto->id }}" data-hint="{{ $conto->select_hint }}" {{ (string) old('strumento_conto_id') === (string) $conto->id ? 'selected' : '' }}>
+                                    {{ $conto->select_label }}
+                                </option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-3">
                         <button type="submit" class="btn btn-primary">Registra</button>
                     </div>
-                    <div class="col-md-12">
+                    <div class="col-md-6">
                         <label for="payment_reference" class="form-label">Riferimento</label>
                         <input id="payment_reference" name="payment_reference" type="text" class="form-control">
                     </div>
-                    <div class="col-md-12">
+                    <div class="col-md-6">
                         <label for="payment_note" class="form-label">Note</label>
                         <textarea id="payment_note" name="payment_note" class="form-control" rows="2"></textarea>
                     </div>
@@ -306,7 +342,7 @@
                                 <tr>
                                     <td>{{ $payment->data_pagamento?->format('d/m/Y') ?? '-' }}</td>
                                     <td>
-                                        <div class="fw-semibold">{{ $payment->metodo ?: '—' }}</div>
+                                        <div class="fw-semibold">{{ $paymentMethodOptions[$payment->metodo] ?? ($payment->metodo ?: '—') }}</div>
                                         <div class="text-muted small">{{ $payment->strumento ?: '—' }}</div>
                                     </td>
                                     <td>

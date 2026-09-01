@@ -27,6 +27,9 @@ class ScadenzaController extends Controller
         $status = $request->get('status', 'open');
         $search = $request->get('search');
         $type = $request->get('type', 'all');
+        $company = CompanySetting::active();
+        $piano = PianoDeiConti::defaultFor($company);
+        $conti = $this->buildPostableAccountsForSelect($piano);
 
         $query = Scadenza::query()->with(['receivedInvoice', 'invoice.customer']);
 
@@ -66,7 +69,51 @@ class ScadenzaController extends Controller
 
         $scadenze = $query->orderBy('data_scadenza')->paginate($perPage)->withQueryString();
 
-        return view('accounting.scadenze.index', compact('scadenze', 'status', 'search', 'perPage', 'type'));
+        return view('accounting.scadenze.index', compact('scadenze', 'status', 'search', 'perPage', 'type', 'conti'));
+    }
+
+    private function buildPostableAccountsForSelect(PianoDeiConti $piano)
+    {
+        $allConti = $piano->conti()
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->get(['id', 'parent_id', 'code', 'name', 'is_postable']);
+
+        $contiById = $allConti->keyBy('id');
+        $pathCache = [];
+
+        $buildPath = function (int $contoId) use (&$buildPath, &$pathCache, $contiById): array {
+            if (isset($pathCache[$contoId])) {
+                return $pathCache[$contoId];
+            }
+
+            $conto = $contiById->get($contoId);
+            if (! $conto) {
+                return [];
+            }
+
+            $path = [];
+            if ($conto->parent_id && $contiById->has($conto->parent_id)) {
+                $path = $buildPath((int) $conto->parent_id);
+            }
+
+            $path[] = $conto->code . ' ' . $conto->name;
+
+            return $pathCache[$contoId] = $path;
+        };
+
+        return $allConti
+            ->filter(fn ($conto) => $conto->is_postable)
+            ->map(function ($conto) use ($buildPath) {
+                $path = $buildPath((int) $conto->id);
+                $parentPath = array_slice($path, 0, -1);
+
+                $conto->select_label = $conto->code . ' — ' . $conto->name;
+                $conto->select_hint = empty($parentPath) ? null : implode(' > ', $parentPath);
+
+                return $conto;
+            })
+            ->values();
     }
 
     public function pay(Request $request, Scadenza $scadenza): RedirectResponse
