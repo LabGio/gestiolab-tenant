@@ -45,16 +45,36 @@
 
         $signatureSrc = null;
         if (!empty($workOrder->signature?->signature_path)) {
-            $signatureRel = ltrim((string) $workOrder->signature->signature_path, '/');
-            $signatureSrc = strpos($signatureRel, 'storage/') === 0
-                ? public_path($signatureRel)
-                : public_path('storage/' . $signatureRel);
+            $signatureRelativePath = ltrim((string) $workOrder->signature->signature_path, '/');
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($signatureRelativePath)) {
+                $signatureSrc = \Illuminate\Support\Facades\Storage::disk('public')->path($signatureRelativePath);
+            }
         }
 
         $entryHours = intdiv((int) ($timeEntry->minutes ?? 0), 60);
         $entryMinutes = (int) ($timeEntry->minutes ?? 0) % 60;
         $customer = $workOrder->workOrderable?->customer;
         $isTicket = $workOrder->workOrderable instanceof \App\Models\Ticket;
+
+        $customerAddress = null;
+        if ($customer) {
+            $addresses = $customer->addresses;
+            $addr = $addresses->firstWhere('is_default', true)
+                ?? $addresses->first(fn($a) => $a->hasAddressType(\App\Models\Address::TYPE_BILLING))
+                ?? $addresses->first(fn($a) => $a->hasAddressType(\App\Models\Address::TYPE_LEGAL))
+                ?? $addresses->first();
+
+            if ($addr) {
+                $addrStreet = trim(($addr->street ?? '') . (empty($addr->street_number) ? '' : ' ' . $addr->street_number));
+                $addrCity = trim(($addr->zip_code ?? '') . ' ' . ($addr->city ?? ''));
+                if (!empty($addr->province)) {
+                    $addrCity = trim($addrCity . ' (' . strtoupper((string) $addr->province) . ')');
+                }
+                $customerAddress = implode(', ', array_filter([$addrStreet, $addrCity], fn($v) => trim((string) $v) !== ''));
+            } elseif (!empty($customer->address)) {
+                $customerAddress = $customer->address;
+            }
+        }
     @endphp
 
     <div class="page-header">
@@ -83,10 +103,10 @@
                     </table>
                 </td>
                 <td style="width: 32%;" class="doc-meta">
-                    <div class="title">Registrazione ore</div>
+                    <div class="title">Intervento Assistenza</div>
                     <div class="row"><strong>ID registrazione:</strong> #{{ $timeEntry->id }}</div>
-                    <div class="row"><strong>WorkOrder:</strong> #{{ $workOrder->id }}</div>
-                    <div class="row"><strong>Riferimento:</strong> {{ $workOrder->context_reference }}</div>
+                    <div class="row"><strong>Ticket ID:</strong> #{{ $workOrder->id }}</div>
+                    <div class="row"><strong>Data registrazione:</strong> {{ $timeEntry->created_at->format('d/m/Y H:i') }}</div>
                 </td>
             </tr>
         </table>
@@ -99,30 +119,49 @@
     <table class="box-table">
         <tr>
             <td style="width: 50%; padding-right: 6px;">
-                <div class="box">
-                    <div class="subtitle">Contesto</div>
-                    <div><strong>{{ $workOrder->context_type_label }}</strong> - {{ $workOrder->context_reference }}</div>
-                    <div style="margin-top: 4px;"><strong>Cliente:</strong> {{ $workOrder->context_customer_name ?: 'Cliente non specificato' }}</div>
-                    @if($workOrder->context_title)
-                        <div style="margin-top: 4px;"><strong>Titolo:</strong> {{ $workOrder->context_title }}</div>
+                 <div class="box">
+                    <div class="subtitle">Cliente</div>
+                    <div><strong>{{ $workOrder->context_customer_name ?: 'Cliente non specificato' }}</strong></div>
+                    @if($customer)
+                        <div class="small muted" style="margin-top: 4px;">
+                            @if(!empty($customer->customer_code))Codice {{ $customer->customer_code }}@endif
+                            @if(!empty($customer->customer_code) && !empty($customer->vat_number)) - @endif
+                            @if(!empty($customer->vat_number))P.IVA {{ $customer->vat_number }}@endif
+                            @if((!empty($customer->customer_code) || !empty($customer->vat_number)) && !empty($customer->tax_code)) - @endif
+                            @if(!empty($customer->tax_code))CF {{ $customer->tax_code }}@endif
+                        </div>
+                        @if(!empty($customerAddress))
+                            <div class="small muted" style="margin-top: 2px;">{{ $customerAddress }}</div>
+                        @endif
+                        <div class="small muted" style="margin-top: 2px;">
+                            @if(!empty($customer->phone)){{ $customer->phone }}@endif
+                            @if(!empty($customer->phone) && !empty($customer->email)) - @endif
+                            @if(!empty($customer->email)){{ $customer->email }}@endif
+                        </div>
+                        @if(!empty($customer->pec))
+                            <div class="small muted" style="margin-top: 2px;">PEC {{ $customer->pec }}</div>
+                        @endif
                     @endif
-                    <div style="margin-top: 4px;"><strong>Stato WorkOrder:</strong> {{ $workOrder->status_label }}</div>
-                    @if($customer && !empty($customer->vat_number))
-                        <div class="small muted" style="margin-top: 4px;">P.IVA {{ $customer->vat_number }}</div>
-                    @endif
+
                 </div>
             </td>
             <td style="width: 50%; padding-left: 6px;">
                 <div class="box">
                     <div class="subtitle">Dettaglio registrazione</div>
-                    <div><strong>Operatore:</strong> {{ $timeEntry->worker?->name ?: ($worker->name ?: '-') }}</div>
+                    @if($workOrder->context_title)
+                        <div style="margin-top: 4px;"><strong>Titolo:</strong> {{ $workOrder->context_title }}</div>
+                    @endif
+                    <div style="margin-top: 4px;"><strong>Team:</strong> {{ optional($workOrder->team)->name ?: '-' }}</div>
+                    <div style="margin-top: 4px;"><strong>Operatore:</strong> {{ $worker->name ?: '-' }}</div>
+                    <!--
                     <div style="margin-top: 4px;"><strong>Inizio:</strong> {{ $timeEntry->started_at ? $timeEntry->started_at->format('d/m/Y H:i') : '-' }}</div>
                     <div style="margin-top: 4px;"><strong>Fine:</strong> {{ $timeEntry->ended_at ? $timeEntry->ended_at->format('d/m/Y H:i') : '-' }}</div>
-                    <div style="margin-top: 4px;"><strong>Durata:</strong> {{ sprintf('%d:%02d', $entryHours, $entryMinutes) }} ({{ $timeEntry->minutes ?? 0 }} min)</div>
-                    @if($isTicket)
-                        <div style="margin-top: 4px;"><strong>Extra:</strong> {{ $timeEntry->extra_minutes ?? 0 }} min</div>
-                        <div style="margin-top: 4px;"><strong>Differiti:</strong> {{ $timeEntry->deferred_minutes ?? 0 }} min</div>
-                    @endif
+                    -->
+
+                    <div style="margin-top: 8px;"><strong>Durata:</strong> {{ sprintf('%d:%02d', $entryHours, $entryMinutes) }} ({{ $timeEntry->minutes ?? 0 }} min)</div>
+
+
+
                 </div>
             </td>
         </tr>
@@ -151,7 +190,7 @@
             </td>
             <td style="width: 48%; padding-left: 6px;">
                 <div class="signature-box">
-                    @if($signatureSrc && file_exists($signatureSrc))
+                    @if($signatureSrc)
                         <img src="{{ $signatureSrc }}" alt="Firma cliente">
                     @else
                         <div class="muted">Nessuna firma disponibile.</div>

@@ -52,16 +52,36 @@
 
         $signatureSrc = null;
         if (!empty($workOrder->signature?->signature_path)) {
-            $signatureRel = ltrim((string) $workOrder->signature->signature_path, '/');
-            $signatureSrc = strpos($signatureRel, 'storage/') === 0
-                ? public_path($signatureRel)
-                : public_path('storage/' . $signatureRel);
+            $signatureRelativePath = ltrim((string) $workOrder->signature->signature_path, '/');
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($signatureRelativePath)) {
+                $signatureSrc = \Illuminate\Support\Facades\Storage::disk('public')->path($signatureRelativePath);
+            }
         }
 
         $hours = intdiv($totalMinutes, 60);
         $minutes = $totalMinutes % 60;
         $isTicket = $workOrder->workOrderable instanceof \App\Models\Ticket;
         $customer = $workOrder->workOrderable?->customer;
+
+        $customerAddress = null;
+        if ($customer) {
+            $addresses = $customer->addresses;
+            $addr = $addresses->firstWhere('is_default', true)
+                ?? $addresses->first(fn($a) => $a->hasAddressType(\App\Models\Address::TYPE_BILLING))
+                ?? $addresses->first(fn($a) => $a->hasAddressType(\App\Models\Address::TYPE_LEGAL))
+                ?? $addresses->first();
+
+            if ($addr) {
+                $addrStreet = trim(($addr->street ?? '') . (empty($addr->street_number) ? '' : ' ' . $addr->street_number));
+                $addrCity = trim(($addr->zip_code ?? '') . ' ' . ($addr->city ?? ''));
+                if (!empty($addr->province)) {
+                    $addrCity = trim($addrCity . ' (' . strtoupper((string) $addr->province) . ')');
+                }
+                $customerAddress = implode(', ', array_filter([$addrStreet, $addrCity], fn($v) => trim((string) $v) !== ''));
+            } elseif (!empty($customer->address)) {
+                $customerAddress = $customer->address;
+            }
+        }
     @endphp
 
     <div class="page-header">
@@ -95,7 +115,7 @@
                 </td>
                 <td style="width: 32%;" class="doc-meta">
                     <div class="title">WorkOrder</div>
-                    <div class="row"><strong>TicketID:</strong> #{{ $workOrder->id }}</div>
+                    <div class="row"><strong>Ticket ID:</strong> #{{ $workOrder->id }}</div>
                     <div class="row"><strong>Data:</strong> {{ $workOrder->created_at->format('d/m/Y H:i') }}</div>
                     <div class="row"><strong>Stato:</strong> {{ $workOrder->status_label }}</div>
                 </td>
@@ -131,8 +151,8 @@
                             @if((!empty($customer->customer_code) || !empty($customer->vat_number)) && !empty($customer->tax_code)) - @endif
                             @if(!empty($customer->tax_code))CF {{ $customer->tax_code }}@endif
                         </div>
-                        @if(!empty($customer->address))
-                            <div class="small muted" style="margin-top: 2px;">{{ str_replace(["\r\n", "\n", "\r"], ' ', $customer->address) }}</div>
+                        @if(!empty($customerAddress))
+                            <div class="small muted" style="margin-top: 2px;">{{ $customerAddress }}</div>
                         @endif
                         <div class="small muted" style="margin-top: 2px;">
                             @if(!empty($customer->phone)){{ $customer->phone }}@endif
@@ -232,7 +252,7 @@
                 </td>
                 <td style="width: 48%; padding-left: 6px;">
                     <div class="signature-box">
-                        @if($signatureSrc && file_exists($signatureSrc))
+                        @if($signatureSrc)
                             <img src="{{ $signatureSrc }}" alt="Firma cliente">
                         @else
                             <div class="muted">Nessuna firma disponibile.</div>
