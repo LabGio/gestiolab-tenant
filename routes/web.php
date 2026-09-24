@@ -91,6 +91,19 @@ if ($cronBasePath !== '') {
     $registerCronRoutes($cronBasePath . '/cron');
 }
 
+Route::get('company-logo/{filename}', function (string $filename) {
+    $path = 'company-logos/' . basename($filename);
+    $disk = \Illuminate\Support\Facades\Storage::disk('public');
+
+    if (!$disk->exists($path)) {
+        abort(404);
+    }
+
+    return response()->file($disk->path($path), [
+        'Cache-Control' => 'public, max-age=31536000',
+    ]);
+})->where('filename', '.*')->name('company.logo');
+
 // Fallback per servire i file del disco "public" (storage/app/public) quando il
 // symlink public/storage non è disponibile (es. deploy via FTP su hosting come
 // Aruba, dove non è possibile eseguire "php artisan storage:link" da remoto).

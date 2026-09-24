@@ -100,7 +100,7 @@
                             <label for="logo" class="form-label">Logo Aziendale</label>
                             @if($company->logo_path)
                                 <div class="mb-2">
-                                    <img src="{{ asset($company->logo_path) }}" alt="Logo Azienda" style="max-height: 80px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
+                                    <img src="{{ route('company.logo', ['filename' => basename($company->logo_path)]) }}" alt="Logo Azienda" style="max-height: 80px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
                                 </div>
                             @endif
                             <input type="file" class="form-control @error('logo') is-invalid @enderror"

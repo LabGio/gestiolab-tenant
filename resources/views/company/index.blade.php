@@ -17,7 +17,7 @@
             <div class="card-body">
                 @if($company->logo_path)
                     <div class="mb-3">
-                        <img src="{{ asset($company->logo_path) }}" alt="Logo Azienda" style="max-height: 90px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
+                        <img src="{{ route('company.logo', ['filename' => basename($company->logo_path)]) }}" alt="Logo Azienda" style="max-height: 90px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
                     </div>
                 @else
                     <div class="alert alert-warning py-2 mb-3">
