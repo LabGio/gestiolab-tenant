@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\WorkOrderTimeEntryPdfMail;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderSignature;
 use App\Models\WorkOrderTimeEntry;
@@ -15,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -124,6 +126,62 @@ class WorkerPortalWorkOrderController extends Controller
             ->setOption('enable_php', true)
             ->setPaper('a4', 'portrait')
             ->stream('workorder_' . $workOrder->id . '_registrazione_' . $timeEntry->id . '.pdf');
+    }
+
+    public function sendTimeEntryPdfEmail(WorkOrder $workOrder, WorkOrderTimeEntry $timeEntry): RedirectResponse
+    {
+        /** @var Worker $worker */
+        $worker = Auth::guard('worker')->user();
+
+        abort_unless($workOrder->isAccessibleByWorker($worker), 403);
+        $this->authorizeTimeEntry($workOrder, $timeEntry, $worker);
+
+        $workOrder->load(['workOrderable', 'team', 'signature']);
+        $workOrder->loadMorph('workOrderable', [
+            \App\Models\Ddt::class => ['customer'],
+            \App\Models\Ticket::class => ['customer'],
+        ]);
+        $timeEntry->loadMissing('worker');
+
+        $email = trim((string) ($workOrder->workOrderable?->customer?->email ?? ''));
+        if ($email === '') {
+            return redirect()
+                ->route('wo.work-orders.show', $workOrder)
+                ->with('error', 'Impossibile inviare: il cliente non ha un indirizzo email.');
+        }
+
+        $companyData = $this->companyService->getCompanyDataForPdf();
+        $filename = 'workorder_' . $workOrder->id . '_registrazione_' . $timeEntry->id . '.pdf';
+
+        $pdf = PDF::loadView('wo.work_orders.time_entry_pdf', compact('workOrder', 'timeEntry', 'worker', 'companyData'))
+            ->setOption('enable_php', true)
+            ->setPaper('a4', 'portrait');
+
+        try {
+            $pdfContent = $pdf->output();
+
+            Mail::to($email)->send(new WorkOrderTimeEntryPdfMail(
+                workOrder: $workOrder,
+                timeEntry: $timeEntry,
+                pdfContent: $pdfContent,
+                filename: $filename,
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Impossibile inviare la registrazione WorkOrder via email', [
+                'work_order_id' => $workOrder->id,
+                'time_entry_id' => $timeEntry->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('wo.work-orders.show', $workOrder)
+                ->with('error', 'Invio email non riuscito. Controlla la configurazione mail e riprova.');
+        }
+
+        return redirect()
+            ->route('wo.work-orders.show', $workOrder)
+            ->with('success', 'Registrazione inviata via email a ' . $email . '.');
     }
 
     public function storeTime(Request $request, WorkOrder $workOrder, SubscriptionHourService $subscriptionHourService)

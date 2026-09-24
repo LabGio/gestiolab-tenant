@@ -122,6 +122,7 @@ if (config('features.workorder')) {
             Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');
             Route::get('work-orders/{workOrder}/pdf', [WorkerPortalWorkOrderController::class, 'pdf'])->name('work-orders.pdf');
             Route::get('work-orders/{workOrder}/time/{timeEntry}/pdf', [WorkerPortalWorkOrderController::class, 'timeEntryPdf'])->name('work-orders.time.pdf');
+            Route::post('work-orders/{workOrder}/time/{timeEntry}/send-pdf-email', [WorkerPortalWorkOrderController::class, 'sendTimeEntryPdfEmail'])->name('work-orders.time.send_pdf_email');
             Route::patch('work-orders/{workOrder}/status', [WorkerPortalWorkOrderController::class, 'updateStatus'])->name('work-orders.status.update');
             Route::post('work-orders/{workOrder}/reopen', [WorkerPortalWorkOrderController::class, 'reopen'])->name('work-orders.reopen');
             Route::post('work-orders/{workOrder}/time', [WorkerPortalWorkOrderController::class, 'storeTime'])->name('work-orders.time.store');

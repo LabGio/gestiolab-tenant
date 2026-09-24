@@ -12,6 +12,8 @@
     $isClosed = $workOrder->isClosed();
     $editingEntryId = (int) old('edit_entry_id', 0);
     $timeEntryColspan = $workOrder->workOrderable instanceof \App\Models\Ticket ? 7 : 5;
+    $lastTimeEntry = $workOrder->timeEntries->sortByDesc(fn($e) => $e->started_at ?? $e->created_at)->first();
+    $customerEmail = trim((string) ($workOrder->workOrderable?->customer?->email ?? ''));
 @endphp
 
 <div class="wo-page-intro mb-4">
@@ -29,14 +31,16 @@
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('wo.work-orders.index') }}" class="btn btn-outline-secondary btn-sm">Indietro</a>
-            <a href="{{ route('wo.work-orders.pdf', $workOrder) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">Stampa PDF</a>
+            <a href="{{ route('wo.work-orders.pdf', $workOrder) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">Stampa WorkOrder</a>
+            @if($lastTimeEntry)
+                <a href="{{ route('wo.work-orders.time.pdf', [$workOrder, $lastTimeEntry]) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">Stampa ultima registrazione</a>
+            @endif
             @if($isClosed)
                 <form method="POST" action="{{ route('wo.work-orders.reopen', $workOrder) }}">
                     @csrf
                     <button type="submit" class="btn btn-warning btn-sm">Riapri</button>
                 </form>
-            @else
-                <a href="{{ route('wo.work-orders.signature', $workOrder) }}" class="btn btn-dark btn-sm">Firma cliente</a>
+
             @endif
         </div>
     </div>
@@ -208,6 +212,14 @@
                                                 <a href="{{ route('wo.work-orders.time.pdf', [$workOrder, $e]) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
                                                     PDF
                                                 </a>
+                                                @if($customerEmail !== '')
+                                                    <form method="POST" action="{{ route('wo.work-orders.time.send_pdf_email', [$workOrder, $e]) }}" onsubmit="return confirm('Inviare il PDF di questa registrazione al cliente ({{ $customerEmail }}) via email?')">
+                                                        @csrf
+                                                        <button class="btn btn-outline-primary btn-sm" type="submit">
+                                                            Invia email
+                                                        </button>
+                                                    </form>
+                                                @endif
                                                 <button class="btn btn-outline-secondary btn-sm" type="button" data-edit-entry="{{ $e->id }}">
                                                     Modifica
                                                 </button>

@@ -258,56 +258,63 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
                         <h5 class="card-title mb-0">Log modifiche operai</h5>
-                        <a href="{{ route('audit.detailed', ['model_type' => \App\Models\WorkOrderTimeEntry::class, 'actor_type' => \App\Models\Worker::class, 'work_order_id' => $workOrder->id]) }}" class="btn btn-outline-secondary btn-sm">Apri audit completo</a>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#timeEntryAuditLogsCollapse" aria-expanded="false" aria-controls="timeEntryAuditLogsCollapse">
+                                Mostra/Nascondi
+                            </button>
+                            <a href="{{ route('audit.detailed', ['model_type' => \App\Models\WorkOrderTimeEntry::class, 'actor_type' => \App\Models\Worker::class, 'work_order_id' => $workOrder->id]) }}" class="btn btn-outline-secondary btn-sm">Apri audit completo</a>
+                        </div>
                     </div>
 
-                    @if($timeEntryAuditLogs->count())
-                        <div class="d-grid gap-3">
-                            @foreach($timeEntryAuditLogs as $log)
-                                @php
-                                    $payload = is_array($log->context) ? ($log->context['data'] ?? []) : [];
-                                    $actor = is_array($log->context) ? ($log->context['actor'] ?? []) : [];
-                                    $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
-                                    $before = is_array($payload['before'] ?? null) ? $payload['before'] : [];
-                                    $actionLabel = match ($log->message) {
-                                        'workorder.time_entry.created' => 'Creazione registrazione',
-                                        'workorder.time_entry.updated' => 'Modifica registrazione',
-                                        'workorder.time_entry.deleted' => 'Eliminazione registrazione',
-                                        'db.model.created' => 'Create model event',
-                                        'db.model.updated' => 'Update model event',
-                                        'db.model.deleted' => 'Delete model event',
-                                        default => $log->message,
-                                    };
-                                @endphp
-                                <div class="border rounded-3 p-3">
-                                    <div class="d-flex justify-content-between align-items-start gap-3">
-                                        <div>
-                                            <div class="fw-semibold">{{ $actionLabel }}</div>
-                                            <div class="small text-muted">
-                                                {{ optional($log->created_at)->format('d/m/Y H:i:s') }}
-                                                · {{ $actor['name'] ?? $actor['email'] ?? $log->actor_email ?? 'Operatore non disponibile' }}
+                    <div class="collapse" id="timeEntryAuditLogsCollapse">
+                        @if($timeEntryAuditLogs->count())
+                            <div class="d-grid gap-3">
+                                @foreach($timeEntryAuditLogs as $log)
+                                    @php
+                                        $payload = is_array($log->context) ? ($log->context['data'] ?? []) : [];
+                                        $actor = is_array($log->context) ? ($log->context['actor'] ?? []) : [];
+                                        $changes = is_array($payload['changes'] ?? null) ? $payload['changes'] : [];
+                                        $before = is_array($payload['before'] ?? null) ? $payload['before'] : [];
+                                        $actionLabel = match ($log->message) {
+                                            'workorder.time_entry.created' => 'Creazione registrazione',
+                                            'workorder.time_entry.updated' => 'Modifica registrazione',
+                                            'workorder.time_entry.deleted' => 'Eliminazione registrazione',
+                                            'db.model.created' => 'Create model event',
+                                            'db.model.updated' => 'Update model event',
+                                            'db.model.deleted' => 'Delete model event',
+                                            default => $log->message,
+                                        };
+                                    @endphp
+                                    <div class="border rounded-3 p-3">
+                                        <div class="d-flex justify-content-between align-items-start gap-3">
+                                            <div>
+                                                <div class="fw-semibold">{{ $actionLabel }}</div>
+                                                <div class="small text-muted">
+                                                    {{ optional($log->created_at)->format('d/m/Y H:i:s') }}
+                                                    · {{ $actor['name'] ?? $actor['email'] ?? $log->actor_email ?? 'Operatore non disponibile' }}
+                                                </div>
                                             </div>
+                                            <span class="badge text-bg-secondary">{{ $log->level }}</span>
                                         </div>
-                                        <span class="badge text-bg-secondary">{{ $log->level }}</span>
-                                    </div>
 
-                                    @if(!empty($changes))
-                                        <div class="small mt-2">
-                                            @foreach($changes as $field => $change)
-                                                <div><strong>{{ $field }}</strong>: {{ $change['old'] ?? '—' }} → {{ $change['new'] ?? '—' }}</div>
-                                            @endforeach
-                                        </div>
-                                    @elseif(!empty($before))
-                                        <div class="small mt-2 text-muted">
-                                            Registrazione rimossa: {{ $before['started_at'] ?? '—' }} · {{ $before['minutes'] ?? '—' }} min · {{ $before['note'] ?? 'Nessuna nota' }}
-                                        </div>
-                                    @endif
-                                </div>
-                            @endforeach
-                        </div>
-                    @else
-                        <p class="mb-0 text-muted">Nessuna modifica operaio registrata per questa WorkOrder.</p>
-                    @endif
+                                        @if(!empty($changes))
+                                            <div class="small mt-2">
+                                                @foreach($changes as $field => $change)
+                                                    <div><strong>{{ $field }}</strong>: {{ $change['old'] ?? '—' }} → {{ $change['new'] ?? '—' }}</div>
+                                                @endforeach
+                                            </div>
+                                        @elseif(!empty($before))
+                                            <div class="small mt-2 text-muted">
+                                                Registrazione rimossa: {{ $before['started_at'] ?? '—' }} · {{ $before['minutes'] ?? '—' }} min · {{ $before['note'] ?? 'Nessuna nota' }}
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @else
+                            <p class="mb-0 text-muted">Nessuna modifica operaio registrata per questa WorkOrder.</p>
+                        @endif
+                    </div>
                 </div>
             </div>
 
