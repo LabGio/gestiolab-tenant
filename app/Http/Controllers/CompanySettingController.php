@@ -84,6 +84,7 @@ class CompanySettingController extends Controller
             'payment_terms' => 'nullable|string',
             'notes' => 'nullable|string',
             'logo' => 'nullable|image|max:2048',
+            'remove_logo' => 'nullable|boolean',
         ];
 
         if (config('features.accounting')) {
@@ -91,6 +92,8 @@ class CompanySettingController extends Controller
         }
 
         $validated = $request->validate($rules);
+        $removeLogo = (bool) $request->boolean('remove_logo');
+        unset($validated['remove_logo']);
 
         // Handle logo upload
         if ($request->hasFile('logo')) {
@@ -108,6 +111,18 @@ class CompanySettingController extends Controller
             $path = $request->file('logo')->store('company-logos', 'public');
             // Normalize to a public web path usable in views and PDFs
             $validated['logo_path'] = 'storage/' . ltrim($path, '/');
+        } elseif ($removeLogo) {
+            $company = $this->companyService->getActiveCompany();
+
+            if ($company && $company->logo_path) {
+                $old = ltrim($company->logo_path, '/');
+                if (strpos($old, 'storage/') === 0) {
+                    $old = substr($old, strlen('storage/'));
+                }
+                Storage::disk('public')->delete($old);
+            }
+
+            $validated['logo_path'] = null;
         }
 
         $this->companyService->updateCompanySettings($validated);

@@ -98,10 +98,19 @@
                     <div class="col-md-6">
                         <div class="mb-3">
                             <label for="logo" class="form-label">Logo Aziendale</label>
+                            @if($company->logo_path)
+                                <div class="mb-2">
+                                    <img src="{{ asset($company->logo_path) }}" alt="Logo Azienda" style="max-height: 80px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
+                                </div>
+                            @endif
                             <input type="file" class="form-control @error('logo') is-invalid @enderror"
                                    id="logo" name="logo" accept="image/*">
                             @if($company->logo_path)
-                                <small class="text-muted">Logo attuale: {{ basename($company->logo_path) }}</small>
+                                <small class="text-muted d-block mt-1">Logo attuale: {{ basename($company->logo_path) }}</small>
+                                <div class="form-check mt-1">
+                                    <input type="checkbox" class="form-check-input" id="remove_logo" name="remove_logo" value="1">
+                                    <label class="form-check-label text-danger" for="remove_logo">Rimuovi logo attuale</label>
+                                </div>
                             @endif
                             @error('logo')
                                 <div class="invalid-feedback">{{ $message }}</div>
