@@ -109,6 +109,17 @@ class CompanySettingController extends Controller
             }
 
             $path = $request->file('logo')->store('company-logos', 'public');
+
+            // Il disco 'public' ha throw=>false/report=>false: in caso di errore di
+            // scrittura (es. permessi cartella insufficienti su hosting), store()
+            // può restituire un path senza che il file sia realmente su disco.
+            // Verifichiamo esplicitamente per evitare di salvare un logo_path "fantasma".
+            if (!$path || !Storage::disk('public')->exists($path)) {
+                return redirect()->route('company.edit')
+                    ->withErrors(['logo' => 'Impossibile salvare il logo sul server: verifica i permessi di scrittura della cartella storage/app/public.'])
+                    ->withInput();
+            }
+
             // Normalize to a public web path usable in views and PDFs
             $validated['logo_path'] = 'storage/' . ltrim($path, '/');
         } elseif ($removeLogo) {
