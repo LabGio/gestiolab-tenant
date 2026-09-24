@@ -531,8 +531,8 @@
                                                         <span class="badge text-bg-light">{{ number_format((float) $line->match_confidence, 2, ',', '.') }}%</span>
                                                     @endif
                                                 </div>
-                                                @if($matchExplanation !== '')
-                                                    <div class="text-muted small mt-1">{{ $matchExplanation }}</div>
+                                                @if(!empty($line->match_explanation))
+                                                    <div class="text-muted small mt-1">{{ $line->match_explanation }}</div>
                                                 @endif
                                                 @if(!empty($lineWarnings))
                                                     <div class="mt-1 d-flex flex-wrap" style="gap: .25rem;">
@@ -548,7 +548,7 @@
                                             <td>
                                                 <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select" data-line-id="{{ $line->id }}" data-ui-context="table">
                                                     <option value="">-- Seleziona un prodotto --</option>
-                                                    <option value="__none__" {{ $lineHasNoProduct ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
+                                                    <option value="__none__" {{ $line->isNoProduct() ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
                                                     <option value="__new__">+ Nuovo prodotto (automatico)</option>
                                                     @foreach($productsForLine($line->descrizione) as $p)
                                                         <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
@@ -670,7 +670,7 @@
                                                         <span class="badge {{ $productMatch['class'] ?? 'text-bg-success' }}">
                                                             <i class="bi bi-{{ $productMatch['icon'] ?? 'check-circle' }} me-1"></i>{{ $productMatch['label'] ?? 'Prodotto associato' }}
                                                         </span>
-                                                    @elseif($lineHasNoProduct)
+                                                    @elseif($line->isNoProduct())
                                                         <span class="badge text-bg-secondary"><i class="bi bi-slash-circle me-1"></i>No prodotto</span>
                                                     @else
                                                         <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>Prodotto da scegliere</span>
@@ -723,8 +723,8 @@
                                                         <span class="badge text-bg-light">{{ number_format((float) $line->match_confidence, 2, ',', '.') }}%</span>
                                                     @endif
                                                 </div>
-                                                @if($matchExplanation !== '')
-                                                    <div class="mt-1">{{ $matchExplanation }}</div>
+                                                @if(!empty($line->match_explanation))
+                                                    <div class="mt-1">{{ $line->match_explanation }}</div>
                                                 @endif
                                             </div>
 
@@ -742,7 +742,7 @@
                                                     <label class="form-label">Prodotto</label>
                                                         <select name="lines[{{ $line->id }}][product_id]" class="form-control js-product-select js-line-product" data-line-id="{{ $line->id }}" data-ui-context="wizard">
                                                         <option value="">-- Seleziona un prodotto --</option>
-                                                        <option value="__none__" {{ $lineHasNoProduct ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
+                                                        <option value="__none__" {{ $line->isNoProduct() ? 'selected' : '' }}>— NO PRODOTTO (spesa/accessorio) —</option>
                                                         <option value="__new__">+ Nuovo prodotto (automatico)</option>
                                                         @foreach($productsForLine($line->descrizione) as $p)
                                                             <option value="{{ $p->id }}" {{ (int)$line->product_id === (int)$p->id ? 'selected' : '' }}>
