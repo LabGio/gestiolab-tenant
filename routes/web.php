@@ -91,6 +91,26 @@ if ($cronBasePath !== '') {
     $registerCronRoutes($cronBasePath . '/cron');
 }
 
+// Fallback per servire i file del disco "public" (storage/app/public) quando il
+// symlink public/storage non è disponibile (es. deploy via FTP su hosting come
+// Aruba, dove non è possibile eseguire "php artisan storage:link" da remoto).
+// Se il symlink esiste, Apache/.htaccess serve il file reale e questa rotta non
+// viene nemmeno raggiunta.
+Route::get('storage/{path}', function (string $path) {
+    $disk = \Illuminate\Support\Facades\Storage::disk('public');
+
+    if (str_contains($path, '..') || !$disk->exists($path)) {
+        abort(404);
+    }
+
+    $fullPath = $disk->path($path);
+
+    return response()->file($fullPath, [
+        'Content-Type' => \Illuminate\Support\Facades\File::mimeType($fullPath) ?: 'application/octet-stream',
+        'Cache-Control' => 'public, max-age=31536000',
+    ]);
+})->where('path', '.*')->name('storage.local');
+
 // Password reset (guest)
 Route::get('forgot-password', [PasswordResetController::class, 'create'])->name('password.request')->middleware('guest');
 Route::post('forgot-password', [PasswordResetController::class, 'store'])->name('password.email')->middleware('guest');
