@@ -95,9 +95,8 @@
                 </td>
                 <td style="width: 32%;" class="doc-meta">
                     <div class="title">WorkOrder</div>
-                    <div class="row"><strong>ID:</strong> #{{ $workOrder->id }}</div>
-                    <div class="row"><strong>Contesto:</strong> {{ $workOrder->context_type_label }}</div>
-                    <div class="row"><strong>Riferimento:</strong> {{ $workOrder->context_reference }}</div>
+                    <div class="row"><strong>TicketID:</strong> #{{ $workOrder->id }}</div>
+                    <div class="row"><strong>Data:</strong> {{ $workOrder->created_at->format('d/m/Y H:i') }}</div>
                     <div class="row"><strong>Stato:</strong> {{ $workOrder->status_label }}</div>
                 </td>
             </tr>
@@ -107,7 +106,7 @@
     <div class="page-footer small muted">
         Documento generato il {{ now()->format('d/m/Y H:i') }} - Operatore {{ $worker->name ?: ('#' . $worker->id) }}
     </div>
-
+<!--
     <div class="section">
         <span class="chip">{{ $workOrder->context_type_label }}</span>
         <span class="chip">{{ $workOrder->status_label }}</span>
@@ -116,35 +115,46 @@
         @endif
     </div>
 
+    -->
+
     <table class="box-table">
         <tr>
             <td style="width: 50%; padding-right: 6px;">
                 <div class="box">
-                    <div class="subtitle">Cliente e contesto</div>
+                    <div class="subtitle">Cliente</div>
                     <div><strong>{{ $workOrder->context_customer_name ?: 'Cliente non specificato' }}</strong></div>
                     @if($customer)
                         <div class="small muted" style="margin-top: 4px;">
                             @if(!empty($customer->customer_code))Codice {{ $customer->customer_code }}@endif
                             @if(!empty($customer->customer_code) && !empty($customer->vat_number)) - @endif
                             @if(!empty($customer->vat_number))P.IVA {{ $customer->vat_number }}@endif
+                            @if((!empty($customer->customer_code) || !empty($customer->vat_number)) && !empty($customer->tax_code)) - @endif
+                            @if(!empty($customer->tax_code))CF {{ $customer->tax_code }}@endif
                         </div>
+                        @if(!empty($customer->address))
+                            <div class="small muted" style="margin-top: 2px;">{{ str_replace(["\r\n", "\n", "\r"], ' ', $customer->address) }}</div>
+                        @endif
+                        <div class="small muted" style="margin-top: 2px;">
+                            @if(!empty($customer->phone)){{ $customer->phone }}@endif
+                            @if(!empty($customer->phone) && !empty($customer->email)) - @endif
+                            @if(!empty($customer->email)){{ $customer->email }}@endif
+                        </div>
+                        @if(!empty($customer->pec))
+                            <div class="small muted" style="margin-top: 2px;">PEC {{ $customer->pec }}</div>
+                        @endif
                     @endif
-                    @if($workOrder->context_title)
-                        <div style="margin-top: 8px;"><strong>Titolo:</strong> {{ $workOrder->context_title }}</div>
-                    @endif
-                    <div style="margin-top: 8px;"><strong>Team:</strong> {{ optional($workOrder->team)->name ?: '-' }}</div>
-                    <div style="margin-top: 4px;"><strong>Operatore:</strong> {{ $worker->name ?: '-' }}</div>
+
                 </div>
             </td>
             <td style="width: 50%; padding-left: 6px;">
                 <div class="box">
                     <div class="subtitle">Timeline</div>
                     <div><strong>Ore totali:</strong> {{ sprintf('%d:%02d', $hours, $minutes) }}</div>
-                    <div style="margin-top: 4px;"><strong>Inizio WO:</strong> {{ $workOrder->started_at ? $workOrder->started_at->format('d/m/Y H:i') : 'Non iniziata' }}</div>
-                    <div style="margin-top: 4px;"><strong>Completata:</strong> {{ $workOrder->completed_at ? $workOrder->completed_at->format('d/m/Y H:i') : 'Non completata' }}</div>
-                    <div style="margin-top: 4px;"><strong>Chiusa:</strong> {{ $workOrder->closed_at ? $workOrder->closed_at->format('d/m/Y H:i') : 'Non chiusa' }}</div>
-                    <div style="margin-top: 4px;"><strong>Riaperta:</strong> {{ $workOrder->reopened_at ? $workOrder->reopened_at->format('d/m/Y H:i') : 'Mai riaperta' }}</div>
-                </div>
+                    @if($workOrder->context_title)
+                        <div style="margin-top: 4px;"><strong>Titolo:</strong> {{ $workOrder->context_title }}</div>
+                    @endif
+                    <div style="margin-top: 4px;"><strong>Team:</strong> {{ optional($workOrder->team)->name ?: '-' }}</div>
+                    <div style="margin-top: 4px;"><strong>Operatore:</strong> {{ $worker->name ?: '-' }}</div>     </div>
             </td>
         </tr>
     </table>
@@ -184,11 +194,7 @@
                     <th style="width: 18%;">Inizio</th>
                     <th style="width: 18%;">Fine</th>
                     <th style="width: 10%;" class="right">Min</th>
-                    @if($isTicket)
-                        <th style="width: 10%;" class="right">Extra</th>
-                        <th style="width: 10%;" class="right">Differiti</th>
-                    @endif
-                    <th style="width: {{ $isTicket ? '16%' : '36%' }};">Nota</th>
+                    <th style="width: 36%;">Nota</th>
                 </tr>
             </thead>
             <tbody>
@@ -198,10 +204,10 @@
                         <td>{{ $entry->started_at ? $entry->started_at->format('d/m/Y H:i') : '-' }}</td>
                         <td>{{ $entry->ended_at ? $entry->ended_at->format('d/m/Y H:i') : '-' }}</td>
                         <td class="right">{{ $entry->minutes ?? '-' }}</td>
-                        @if($isTicket)
+                        {{-- @if($isTicket)
                             <td class="right">{{ $entry->extra_minutes ?? 0 }}</td>
                             <td class="right">{{ $entry->deferred_minutes ?? 0 }}</td>
-                        @endif
+                        @endif --}}
                         <td class="note">{{ $entry->note ?: '-' }}</td>
                     </tr>
                 @empty

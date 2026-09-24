@@ -136,13 +136,11 @@ class CompanySetting extends Model
     }
 
     /**
-     * Get formatted company name with legal form.
+     * Get formatted company name.
      */
     public function getFullNameAttribute(): string
     {
-        return $this->legal_form
-            ? "{$this->company_name} {$this->legal_form}"
-            : $this->company_name;
+        return $this->company_name;
     }
 
     /**
