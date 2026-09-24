@@ -61,11 +61,10 @@
             if (preg_match('/^https?:\/\//', $p)) {
                 $logoSrc = $p; // Requires dompdf remote enabled; prefer local paths
             } else {
-                $rel = ltrim($p, '/');
-                if (strpos($rel, 'storage/') === 0) {
-                    $logoSrc = public_path($rel);
-                } else {
-                    $logoSrc = public_path('storage/' . $rel);
+                $path = 'company-logos/' . basename($p);
+                $disk = \Illuminate\Support\Facades\Storage::disk('public');
+                if ($disk->exists($path)) {
+                    $logoSrc = $disk->path($path);
                 }
             }
         }
