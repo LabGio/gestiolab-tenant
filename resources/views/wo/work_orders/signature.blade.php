@@ -2,7 +2,9 @@
 
 @section('content')
 @php
-    $sigUrl = $workOrder->signature?->signature_path ? route('wo.work-orders.signature-image', $workOrder) : null;
+    $sigUrl = $workOrder->signature?->signature_path
+        ? route('wo.work-orders.signature-image', $workOrder) . '?v=' . ($workOrder->signature->updated_at?->timestamp ?? time())
+        : null;
 @endphp
 
 <div class="wo-page-intro mb-4">

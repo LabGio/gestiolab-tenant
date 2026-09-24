@@ -7,7 +7,9 @@
         array_flip(\App\Models\WorkOrder::WORKER_MANAGEABLE_STATUSES)
     );
     $statusClass = \App\Models\WorkOrder::STATUS_BADGE_CLASSES[$workOrder->status] ?? 'bg-secondary';
-    $signatureUrl = $workOrder->signature?->signature_path ? route('wo.work-orders.signature-image', $workOrder) : null;
+    $signatureUrl = $workOrder->signature?->signature_path
+        ? route('wo.work-orders.signature-image', $workOrder) . '?v=' . ($workOrder->signature->updated_at?->timestamp ?? time())
+        : null;
     $draftKey = 'wo-time-draft-' . $workOrder->id;
     $isClosed = $workOrder->isClosed();
     $editingEntryId = (int) old('edit_entry_id', 0);
@@ -203,10 +205,12 @@
                                         <td>{{ $e->started_at ? $e->started_at->format('d/m/Y H:i') : '-' }}</td>
                                         <td>{{ $e->ended_at ? $e->ended_at->format('d/m/Y H:i') : '-' }}</td>
                                         <td class="text-end">{{ $e->minutes ?? '-' }}</td>
+                                        <!--
                                         @if($workOrder->workOrderable instanceof \App\Models\Ticket)
                                             <td class="text-end">{{ $e->extra_minutes ?? 0 }}</td>
                                             <td class="text-end">{{ $e->deferred_minutes ?? 0 }}</td>
                                         @endif
+                                        -->
                                         <td class="text-end">
                                             <div class="d-inline-flex flex-wrap justify-content-end gap-2">
                                                 <a href="{{ route('wo.work-orders.time.pdf', [$workOrder, $e]) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
