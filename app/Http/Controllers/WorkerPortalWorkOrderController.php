@@ -57,7 +57,7 @@ class WorkerPortalWorkOrderController extends Controller
         /** @var Worker $worker */
         $worker = Auth::guard('worker')->user();
 
-        $workOrder->load(['workOrderable', 'team', 'workers', 'timeEntries' => function ($q) use ($worker) {
+        $workOrder->load(['workOrderable', 'team', 'workers', 'ddts', 'timeEntries' => function ($q) use ($worker) {
             $q->where('worker_id', $worker->id)->orderByDesc('started_at');
         }, 'signature', 'closedBy', 'reopenedBy']);
         $workOrder->loadMorph('workOrderable', [

@@ -22,9 +22,12 @@ class DdtWorkOrderController extends Controller
         $workOrder = $ddt->workOrder;
         if (!$workOrder) {
             $workOrder = WorkOrder::create([
-                'ddt_id' => $ddt->id,
                 'status' => WorkOrder::STATUS_OPEN,
+                'work_orderable_type' => Ddt::class,
+                'work_orderable_id' => $ddt->id,
             ]);
+            $ddt->workOrder()->associate($workOrder);
+            $ddt->save();
             $ddt->setRelation('workOrder', $workOrder);
         }
 
@@ -41,9 +44,12 @@ class DdtWorkOrderController extends Controller
         $workOrder = $ddt->workOrder;
         if (!$workOrder) {
             $workOrder = WorkOrder::create([
-                'ddt_id' => $ddt->id,
                 'status' => WorkOrder::STATUS_OPEN,
+                'work_orderable_type' => Ddt::class,
+                'work_orderable_id' => $ddt->id,
             ]);
+            $ddt->workOrder()->associate($workOrder);
+            $ddt->save();
         }
 
         $data = $request->validate([

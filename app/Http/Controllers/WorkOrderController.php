@@ -234,9 +234,16 @@ class WorkOrderController extends Controller
             return $workOrder;
         }
 
-        $workOrder = $owner->workOrder()->create(array_merge([
+        $workOrder = WorkOrder::create(array_merge([
             'status' => WorkOrder::STATUS_OPEN,
+            'work_orderable_type' => $owner::class,
+            'work_orderable_id' => $owner->getKey(),
         ], $defaults));
+
+        if ($owner instanceof Ddt) {
+            $owner->workOrder()->associate($workOrder);
+            $owner->save();
+        }
 
         $owner->setRelation('workOrder', $workOrder);
 

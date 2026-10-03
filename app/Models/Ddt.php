@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Ddt extends Model
 {
@@ -18,6 +17,7 @@ class Ddt extends Model
         'shipping_address_id',
         'order_id',
         'invoice_id',
+        'work_order_id',
         'ddt_date',
         'total',
         'status',
@@ -79,9 +79,9 @@ class Ddt extends Model
         return $this->hasMany(DdtItem::class);
     }
 
-    public function workOrder(): MorphOne
+    public function workOrder(): BelongsTo
     {
-        return $this->morphOne(WorkOrder::class, 'workOrderable', 'work_orderable_type', 'work_orderable_id');
+        return $this->belongsTo(WorkOrder::class);
     }
 
     public function scopeType($query, string $type)

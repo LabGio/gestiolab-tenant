@@ -3,11 +3,11 @@ Data: 2026-02-10
 
 Obiettivo
 - Gestire WorkOrder (WO) per lavori eseguiti da operai, con login dedicata, team, registrazione ore e firma cliente su smartphone.
-- Unico collegamento con il gestionale: la WorkOrder è collegata 1:1 ad un DDT.
+- Una WorkOrder può avere più DDT, generati durante le diverse giornate di intervento.
 
 Concetti chiave
 - DDT: Documento di Trasporto (entità già esistente nel gestionale).
-- WorkOrder: entità 1:1 con DDT (una WO per ogni DDT, e viceversa).
+- WorkOrder: intervento assegnato a operai/team; può avere zero o più DDT.
 - Operaio (Worker): account dedicato con login al portale /wo.
 - Team: gruppo di operai; può essere assegnato alla WO.
 - Ore (Time Entries): registrazioni start/stop per operaio.
@@ -82,14 +82,21 @@ FLOW 3 — Operai: login, ore e firma (Portale /wo)
   - operaio assegnato alla WO o al team della WO
 
 3) Dettaglio WorkOrder
-- Si vede DDT collegato, cliente, descrizione, note cliente, stato, firma.
+- Si vedono cliente, descrizione, note cliente, stato, firma e storico DDT.
 
-4) Registrazione ore (timer)
+4) DDT dell'intervento
+- Aprire “DDT dell'intervento” e selezionare “Nuovo DDT”.
+- Cercare prodotti per nome, SKU o barcode e inserire quantità/seriali.
+- Prezzi e totale sono in sola lettura e vengono calcolati dal catalogo.
+- L'operaio può modificare, firmare il destinatario o eliminare DDT fino alla chiusura della WO.
+- DDT fatturati restano consultabili ma non modificabili o eliminabili.
+
+5) Registrazione ore (timer)
 - Avvia timer: crea una riga time entry con started_at=now()
 - Ferma timer: imposta ended_at=now() e calcola minutes
 - Vincolo: un solo timer aperto per operaio per quella WO.
 
-5) Firma cliente (smartphone)
+6) Firma cliente (smartphone)
 - Nel dettaglio WO, click “Firma cliente”
 - Inserire “Nome firmatario”
 - Firmare sul canvas con dito/pennino
@@ -106,7 +113,7 @@ FLOW 4 — Verifica firma e stampa DDT PDF
   - Firma presente/non presente
 
 2) DDT PDF
-- Se la firma è presente, viene mostrata nel PDF del DDT.
+- Ogni DDT ha la propria firma destinatario e il proprio PDF.
 
 
 ============================================================
@@ -129,7 +136,7 @@ Casi tipici e checklist rapida
 
 
 ============================================================
-Note su “unico collegamento con il DDT”
+Note sul collegamento con i DDT
 ============================================================
-- La WorkOrder non nasce da ordini/ticket/fatture.
-- Entry-point sempre e solo dal DDT: la WO ha foreign key ddt_id e un vincolo unique su ddt_id.
+- La WorkOrder può nascere da DDT o ticket.
+- I DDT creati dal portale hanno `work_order_id`: una WO può avere più documenti, un DDT appartiene a una sola WO.

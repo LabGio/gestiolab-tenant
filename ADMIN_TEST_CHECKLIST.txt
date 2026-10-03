@@ -151,7 +151,7 @@ Percorsi: /workers e /work-teams
     - descrizione lavoro, note cliente, note interne
     - pianificazione (inizio/fine)
     - team assegnato e/o operai specifici
-[ ] Verifica persistenza e che la WorkOrder sia 1:1 col DDT (non duplicabile)
+[ ] Verifica persistenza della WorkOrder e del DDT origine
 
 10.3 Portale operaio (/wo)
 [ ] Login operaio: /wo/login
@@ -163,6 +163,13 @@ Percorsi: /workers e /work-teams
     - GET /wo/work-orders/{workOrder}/signature
     - POST /wo/work-orders/{workOrder}/signature (salva PNG)
 [ ] Verifica visibilità firma in backoffice e nel PDF DDT (se previsto)
+[ ] DDT dell'intervento:
+    - GET /wo/work-orders/{workOrder}/ddts
+    - crea più DDT con materiali, quantità e seriali
+    - verifica prezzi/totali in sola lettura e firma destinatario per ogni DDT
+    - verifica che DDT di altre WO e di altri operai non siano accessibili
+    - verifica blocco create/modifica/firma/elimina dopo chiusura WO
+    - verifica blocco modifica/eliminazione per DDT già fatturati
 
 
 11) FATTURE (INVOICES) + PDF + XML
@@ -339,8 +346,8 @@ Ripetere rapidamente:
 
 SPAZIO NOTE
 - Problemi trovati:
-  - 
+  -
 - Dati usati (cliente/prodotto/ticket ecc.):
-  - 
+  -
 - Esito finale:
-  - 
+  -

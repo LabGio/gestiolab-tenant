@@ -38,6 +38,7 @@ use App\Http\Controllers\AgendaItemController;
 use App\Http\Controllers\SalesCaseController;
 use App\Http\Controllers\WorkerAuthController;
 use App\Http\Controllers\WorkerPortalAgendaController;
+use App\Http\Controllers\WorkerPortalDdtController;
 use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
 use App\Http\Controllers\WorkTeamController;
@@ -150,6 +151,17 @@ if (config('features.workorder')) {
                 Route::get('agenda/{agendaItem}/edit', [WorkerPortalAgendaController::class, 'edit'])->name('agenda.edit');
                 Route::put('agenda/{agendaItem}', [WorkerPortalAgendaController::class, 'update'])->name('agenda.update');
             }
+
+            Route::get('work-orders/{workOrder}/ddts', [WorkerPortalDdtController::class, 'index'])->name('work-orders.ddts.index');
+            Route::get('work-orders/{workOrder}/ddts/create', [WorkerPortalDdtController::class, 'create'])->name('work-orders.ddts.create');
+            Route::post('work-orders/{workOrder}/ddts', [WorkerPortalDdtController::class, 'store'])->name('work-orders.ddts.store');
+            Route::get('work-orders/{workOrder}/ddts/{ddt}/edit', [WorkerPortalDdtController::class, 'edit'])->name('work-orders.ddts.edit');
+            Route::put('work-orders/{workOrder}/ddts/{ddt}', [WorkerPortalDdtController::class, 'update'])->name('work-orders.ddts.update');
+            Route::delete('work-orders/{workOrder}/ddts/{ddt}', [WorkerPortalDdtController::class, 'destroy'])->name('work-orders.ddts.destroy');
+            Route::get('work-orders/{workOrder}/ddts/{ddt}/pdf', [WorkerPortalDdtController::class, 'pdf'])->name('work-orders.ddts.pdf');
+            Route::get('work-orders/{workOrder}/ddts/{ddt}/signature', [WorkerPortalDdtController::class, 'signatureForm'])->name('work-orders.ddts.signature');
+            Route::post('work-orders/{workOrder}/ddts/{ddt}/signature', [WorkerPortalDdtController::class, 'storeSignature'])->name('work-orders.ddts.signature.store');
+            Route::get('work-orders/{workOrder}/ddts/{ddt}/signature-image', [WorkerPortalDdtController::class, 'showSignatureImage'])->name('work-orders.ddts.signature-image');
 
             Route::get('work-orders', [WorkerPortalWorkOrderController::class, 'index'])->name('work-orders.index');
             Route::get('work-orders/{workOrder}', [WorkerPortalWorkOrderController::class, 'show'])->name('work-orders.show');

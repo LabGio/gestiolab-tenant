@@ -13,7 +13,6 @@
     $draftKey = 'wo-time-draft-' . $workOrder->id;
     $isClosed = $workOrder->isClosed();
     $editingEntryId = (int) old('edit_entry_id', 0);
-    $timeEntryColspan = $workOrder->workOrderable instanceof \App\Models\Ticket ? 7 : 5;
     $lastTimeEntry = $workOrder->timeEntries->sortByDesc(fn($e) => $e->started_at ?? $e->created_at)->first();
     $customerEmail = trim((string) ($workOrder->workOrderable?->customer?->email ?? ''));
 @endphp
@@ -131,6 +130,35 @@
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
                     <div>
+                        <div class="wo-kicker mb-1">Materiali</div>
+                        <h2 class="h5 mb-0">DDT dell'intervento</h2>
+                    </div>
+                    <span class="wo-chip">{{ $workOrder->ddts->count() }} documenti</span>
+                </div>
+                @forelse($workOrder->ddts->take(3) as $ddt)
+                    <div class="d-flex justify-content-between gap-3 align-items-center py-2 border-top">
+                        <div>
+                            <div class="fw-semibold">{{ $ddt->ddt_number ?: ('DDT #' . $ddt->id) }}</div>
+                            <div class="wo-muted small">{{ $ddt->ddt_date ? $ddt->ddt_date->format('d/m/Y') : '-' }} · EUR {{ number_format((float) $ddt->total, 2, ',', '.') }}</div>
+                        </div>
+                        <a href="{{ route('wo.work-orders.ddts.pdf', [$workOrder, $ddt]) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">PDF</a>
+                    </div>
+                @empty
+                    <div class="wo-muted mb-3">Nessun DDT creato per questo intervento.</div>
+                @endforelse
+                <div class="wo-actions mt-3">
+                    <a href="{{ route('wo.work-orders.ddts.index', $workOrder) }}" class="btn btn-outline-secondary w-100">Vedi tutti i DDT</a>
+                    @unless($isClosed)
+                        <a href="{{ route('wo.work-orders.ddts.create', $workOrder) }}" class="btn btn-primary w-100">Nuovo DDT</a>
+                    @endunless
+                </div>
+            </div>
+        </div>
+
+        <div class="wo-card mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                    <div>
                         <div class="wo-kicker mb-1">Operatività</div>
                         <h2 class="h5 mb-0">Registra tempo</h2>
                     </div>
@@ -183,109 +211,75 @@
                 </div>
 
                 @if($workOrder->timeEntries->count())
-                    <div class="table-responsive">
-                        <table class="table table-sm wo-table align-middle mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Operatore</th>
-                                    <th>Inizio</th>
-                                    <th>Fine</th>
-                                    <th class="text-end">Min</th>
-                                    @if($workOrder->workOrderable instanceof \App\Models\Ticket)
-                                        <th class="text-end">Extra</th>
-                                        <th class="text-end">Differiti</th>
+                    <div class="wo-history-list">
+                        @foreach($workOrder->timeEntries as $e)
+                            <article class="wo-history-entry">
+                                <div class="d-flex justify-content-between align-items-start gap-3">
+                                    <div>
+                                        <div class="wo-kicker mb-1">Registrazione</div>
+                                        <div class="fw-semibold">{{ $e->started_at ? $e->started_at->format('d/m/Y H:i') : '-' }}</div>
+                                    </div>
+                                    <span class="wo-chip">{{ $e->minutes ?? 0 }} min</span>
+                                </div>
+
+                                <div class="wo-history-meta">
+                                    <div>
+                                        <span>Operatore</span>
+                                        <strong>{{ $e->worker?->name ?: 'Backoffice / import' }}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Fine</span>
+                                        <strong>{{ $e->ended_at ? $e->ended_at->format('d/m/Y H:i') : '-' }}</strong>
+                                    </div>
+                                </div>
+
+                                @if($e->note)
+                                    <div class="wo-history-note">{{ $e->note }}</div>
+                                @endif
+
+                                <div class="wo-history-actions">
+                                    <a href="{{ route('wo.work-orders.time.pdf', [$workOrder, $e]) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">PDF</a>
+                                    @if($customerEmail !== '')
+                                        <form method="POST" action="{{ route('wo.work-orders.time.send_pdf_email', [$workOrder, $e]) }}" onsubmit="return confirm('Inviare il PDF di questa registrazione al cliente ({{ $customerEmail }}) via email?')">
+                                            @csrf
+                                            <button class="btn btn-outline-primary btn-sm" type="submit">Invia email</button>
+                                        </form>
                                     @endif
-                                    <th class="text-end">Azioni</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($workOrder->timeEntries as $e)
-                                    <tr>
-                                        <td>{{ $e->worker?->name ?: 'Backoffice / import' }}</td>
-                                        <td>{{ $e->started_at ? $e->started_at->format('d/m/Y H:i') : '-' }}</td>
-                                        <td>{{ $e->ended_at ? $e->ended_at->format('d/m/Y H:i') : '-' }}</td>
-                                        <td class="text-end">{{ $e->minutes ?? '-' }}</td>
-                                        <!--
-                                        @if($workOrder->workOrderable instanceof \App\Models\Ticket)
-                                            <td class="text-end">{{ $e->extra_minutes ?? 0 }}</td>
-                                            <td class="text-end">{{ $e->deferred_minutes ?? 0 }}</td>
-                                        @endif
-                                        -->
-                                        <td class="text-end">
-                                            <div class="d-inline-flex flex-wrap justify-content-end gap-2">
-                                                <a href="{{ route('wo.work-orders.time.pdf', [$workOrder, $e]) }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
-                                                    PDF
-                                                </a>
-                                                @if($customerEmail !== '')
-                                                    <form method="POST" action="{{ route('wo.work-orders.time.send_pdf_email', [$workOrder, $e]) }}" onsubmit="return confirm('Inviare il PDF di questa registrazione al cliente ({{ $customerEmail }}) via email?')">
-                                                        @csrf
-                                                        <button class="btn btn-outline-primary btn-sm" type="submit">
-                                                            Invia email
-                                                        </button>
-                                                    </form>
-                                                @endif
-                                                <button class="btn btn-outline-secondary btn-sm" type="button" data-edit-entry="{{ $e->id }}">
-                                                    Modifica
-                                                </button>
-                                                <form method="POST" action="{{ route('wo.work-orders.time.destroy', [$workOrder, $e]) }}" onsubmit="return confirm('Eliminare questa registrazione ore? L\'operazione verra tracciata nel log admin.')">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button class="btn btn-outline-danger btn-sm" type="submit">Elimina</button>
-                                                </form>
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" data-edit-entry="{{ $e->id }}">Modifica</button>
+                                    <form method="POST" action="{{ route('wo.work-orders.time.destroy', [$workOrder, $e]) }}" onsubmit="return confirm('Eliminare questa registrazione ore? L\'operazione verra tracciata nel log admin.')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn btn-outline-danger btn-sm" type="submit">Elimina</button>
+                                    </form>
+                                </div>
+
+                                <div id="edit-entry-{{ $e->id }}" class="{{ $editingEntryId === (int) $e->id ? 'mt-3' : 'd-none' }}">
+                                    <form method="POST" action="{{ route('wo.work-orders.time.update', [$workOrder, $e]) }}" class="border rounded-3 p-3 bg-light">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="edit_entry_id" value="{{ $e->id }}">
+                                        <div class="row g-3">
+                                            <div class="col-md-6">
+                                                <label class="form-label wo-form-label">Data e ora</label>
+                                                <input type="text" name="started_at" class="form-control js-wo-datetime-picker" value="{{ $editingEntryId === (int) $e->id ? str_replace('T', ' ', old('started_at', optional($e->started_at)->format('Y-m-d H:i'))) : optional($e->started_at)->format('Y-m-d H:i') }}" autocomplete="off" required>
                                             </div>
-                                        </td>
-                                    </tr>
-                                    @if($e->note)
-                                        <tr>
-                                            <td colspan="{{ $timeEntryColspan }}" class="text-muted small">{{ $e->note }}</td>
-                                        </tr>
-                                    @endif
-                                    <tr id="edit-entry-{{ $e->id }}" class="{{ $editingEntryId === (int) $e->id ? '' : 'd-none' }}">
-                                        <td colspan="{{ $timeEntryColspan }}">
-                                            <form method="POST" action="{{ route('wo.work-orders.time.update', [$workOrder, $e]) }}" class="border rounded-3 p-3 bg-light">
-                                                @csrf
-                                                @method('PATCH')
-                                                <input type="hidden" name="edit_entry_id" value="{{ $e->id }}">
-                                                <div class="row g-3">
-                                                    <div class="col-md-4">
-                                                        <label class="form-label wo-form-label">Data e ora</label>
-                                                        <input
-                                                            type="text"
-                                                            name="started_at"
-                                                            class="form-control js-wo-datetime-picker"
-                                                            value="{{ $editingEntryId === (int) $e->id ? str_replace('T', ' ', old('started_at', optional($e->started_at)->format('Y-m-d H:i'))) : optional($e->started_at)->format('Y-m-d H:i') }}"
-                                                            autocomplete="off"
-                                                            required
-                                                        >
-                                                    </div>
-                                                    <div class="col-md-2">
-                                                        <label class="form-label wo-form-label">Ore</label>
-                                                        <input
-                                                            type="number"
-                                                            name="duration_hours"
-                                                            class="form-control"
-                                                            value="{{ $editingEntryId === (int) $e->id ? old('duration_hours', number_format(((int) ($e->minutes ?? 0)) / 60, 2, '.', '')) : number_format(((int) ($e->minutes ?? 0)) / 60, 2, '.', '') }}"
-                                                            min="0.5"
-                                                            step="0.5"
-                                                            inputmode="decimal"
-                                                            required
-                                                        >
-                                                    </div>
-                                                    <div class="col-md-6">
-                                                        <label class="form-label wo-form-label">Nota</label>
-                                                        <textarea name="note" class="form-control" rows="3">{{ $editingEntryId === (int) $e->id ? old('note', $e->note) : $e->note }}</textarea>
-                                                    </div>
-                                                    <div class="col-12 d-flex flex-wrap gap-2 justify-content-end">
-                                                        <button class="btn btn-primary btn-sm" type="submit">Salva modifica</button>
-                                                        <button class="btn btn-outline-secondary btn-sm" type="button" data-cancel-edit="{{ $e->id }}">Annulla</button>
-                                                    </div>
-                                                </div>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+                                            <div class="col-md-6">
+                                                <label class="form-label wo-form-label">Ore</label>
+                                                <input type="number" name="duration_hours" class="form-control" value="{{ $editingEntryId === (int) $e->id ? old('duration_hours', number_format(((int) ($e->minutes ?? 0)) / 60, 2, '.', '')) : number_format(((int) ($e->minutes ?? 0)) / 60, 2, '.', '') }}" min="0.5" step="0.5" inputmode="decimal" required>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label wo-form-label">Nota</label>
+                                                <textarea name="note" class="form-control" rows="3">{{ $editingEntryId === (int) $e->id ? old('note', $e->note) : $e->note }}</textarea>
+                                            </div>
+                                            <div class="col-12 d-grid gap-2 d-sm-flex justify-content-sm-end">
+                                                <button class="btn btn-primary btn-sm" type="submit">Salva modifica</button>
+                                                <button class="btn btn-outline-secondary btn-sm" type="button" data-cancel-edit="{{ $e->id }}">Annulla</button>
+                                            </div>
+                                        </div>
+                                    </form>
+                                </div>
+                            </article>
+                        @endforeach
                     </div>
                 @else
                     <div class="wo-muted">Nessuna registrazione.</div>

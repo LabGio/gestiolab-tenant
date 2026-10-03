@@ -2,8 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Faker\Provider\Company;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Schema;
@@ -15,31 +13,19 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-/*
-        User::firstOrCreate([
-            'email' => 'test@example.com',
-        ], [
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
-*/
-        // Create a deterministic test user if it doesn't exist
-        if (!User::where('email', 'test@example.com')->exists()) {
-            User::factory()->testUser()->create();
-        }
-
         // Keep seeding safe by default
         $this->truncateDomainTables();
 
         $this->call([
             RolesAndPermissionsSeeder::class,
+            PortalAccessSeeder::class,
             VatRateSeeder::class,
             NatureSeeder::class,
             PaymentMethodSeeder::class,
             CustomerSeeder::class,
             AddressSeeder::class,
             ContactSeeder::class,
+            TicketWorkOrderDemoSeeder::class,
             ProductCategorySeeder::class,
             ProductSeeder::class,
             SalesAgentDemoSeeder::class,
@@ -61,6 +47,13 @@ class DatabaseSeeder extends Seeder
 
         $tables = [
             // Children first
+            'work_order_signatures',
+            'work_order_time_entries',
+            'work_order_worker',
+            'work_team_worker',
+            'work_orders',
+            'ticket_work_logs',
+            'tickets',
             'sales_cases',
             'movimenti_contabili',
             'pagamento_scadenza',
@@ -89,6 +82,7 @@ class DatabaseSeeder extends Seeder
             'addresses',
             'subjects',
             'payment_methods',
+            'work_teams',
         ];
 
         Schema::disableForeignKeyConstraints();

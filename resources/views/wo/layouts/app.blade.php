@@ -181,6 +181,62 @@
             border-bottom: 0;
         }
 
+        .wo-history-list {
+            display: grid;
+            gap: 0.9rem;
+        }
+
+        .wo-history-entry {
+            padding: 1rem;
+            border: 1px solid var(--wo-border);
+            border-radius: 14px;
+            background: rgba(247, 249, 251, 0.8);
+        }
+
+        .wo-history-meta {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.75rem;
+            margin-top: 0.9rem;
+        }
+
+        .wo-history-meta span {
+            display: block;
+            margin-bottom: 0.15rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--wo-muted);
+        }
+
+        .wo-history-meta strong {
+            display: block;
+            overflow-wrap: anywhere;
+            font-size: 0.9rem;
+        }
+
+        .wo-history-note {
+            margin-top: 0.9rem;
+            padding: 0.75rem;
+            border-left: 3px solid var(--wo-accent);
+            background: rgba(252, 163, 17, 0.08);
+            overflow-wrap: anywhere;
+            white-space: pre-line;
+        }
+
+        .wo-history-actions {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.5rem;
+            margin-top: 0.9rem;
+        }
+
+        .wo-history-actions > *,
+        .wo-history-actions .btn {
+            width: 100%;
+        }
+
         .wo-alert {
             border: 0;
             border-radius: 18px;
@@ -195,6 +251,11 @@
 
             .wo-stat-value {
                 font-size: 1.2rem;
+            }
+
+            .wo-history-meta,
+            .wo-history-actions {
+                grid-template-columns: 1fr;
             }
         }
     </style>

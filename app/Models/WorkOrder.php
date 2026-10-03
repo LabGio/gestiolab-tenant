@@ -98,6 +98,11 @@ class WorkOrder extends Model
         return $this->hasMany(WorkOrderTimeEntry::class);
     }
 
+    public function ddts(): HasMany
+    {
+        return $this->hasMany(Ddt::class)->orderByDesc('ddt_date')->orderByDesc('id');
+    }
+
     public function signature(): HasOne
     {
         return $this->hasOne(WorkOrderSignature::class);
