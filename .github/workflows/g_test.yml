@@ -1,0 +1,87 @@
+name: Deploy completo G_TEST
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+
+    steps:
+
+      # --------------------------------------------------
+      # CHECKOUT
+      # --------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      # --------------------------------------------------
+      # PHP
+      # --------------------------------------------------
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, bcmath, pdo, pdo_mysql, openssl
+          coverage: none
+
+      # --------------------------------------------------
+      # COMPOSER
+      # --------------------------------------------------
+      - name: Install Composer dependencies
+        run: |
+          composer install \
+            --no-dev \
+            --optimize-autoloader \
+            --no-interaction \
+            --prefer-dist
+
+      # --------------------------------------------------
+      # NODE
+      # --------------------------------------------------
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      # --------------------------------------------------
+      # VITE
+      # --------------------------------------------------
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build assets Vite
+        run: npm run build
+
+      # --------------------------------------------------
+      # FTP DEPLOY
+      # --------------------------------------------------
+      - name: Deploy Laravel via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+
+          protocol: ftp
+          port: 21
+
+          local-dir: ./
+          server-dir: www.labsoftware.it/project/g_test/
+
+          dangerous-clean-slate: false
+
+          log-level: standard
+
+          exclude: |
+            **/.git/**
+            **/.github/**
+            **/node_modules/**
+            **/tests/**
+            **/storage/logs/**
+            **/.env
+            **/.env.*
+            **/phpunit.xml
+            **/phpunit.xml.dist
+            **/README.md
