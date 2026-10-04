@@ -18,8 +18,8 @@
         .page-header { position: fixed; top: -110px; left: 0; right: 0; }
         .page-footer { position: fixed; bottom: -45px; left: 0; right: 0; }
         .header-layout td, .company-layout td, .box-table td { border: none; padding: 0; vertical-align: top; }
-        .company-logo-cell { width: 85px; padding-right: 10px; }
-        .company-logo-cell img { max-height: 60px; }
+        .company-logo-cell { width: 110px; padding-right: 4px; }
+        .company-logo-cell img { display: block; height: 80px; max-width: 100%; width: auto; }
         .company-name { font-size: 16px; font-weight: 700; }
         .doc-meta { text-align: right; }
         .doc-meta .row { margin-top: 2px; }

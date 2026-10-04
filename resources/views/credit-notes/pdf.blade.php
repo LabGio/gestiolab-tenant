@@ -12,7 +12,7 @@
         .company { font-size: 16px; font-weight: 700; }
         .meta { margin-bottom: 10px; }
         .logo { margin-bottom: 10px; }
-        .logo img { max-height: 60px; }
+        .logo img { display: block; height: 80px; max-width: 100%; width: auto; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 12px; table-layout: fixed; }
         th, td { border: 1px solid #ddd; padding: 6px; text-align: left; vertical-align: top; }
         th { background: #f5f5f5; }
@@ -22,7 +22,7 @@
         .header-layout td { border: none; padding: 0; vertical-align: top; }
         .company-layout { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
         .company-layout td { border: none; padding: 0; vertical-align: top; }
-        .company-logo-cell { width: 85px; padding-right: 10px; }
+        .company-logo-cell { width: 110px; padding-right: 4px; }
         .company-logo-cell .logo { margin-bottom: 0; }
         .company-details { padding-top: 2px; font-size: 11px; line-height: 1.25; }
         .doc-meta { text-align: right; }
