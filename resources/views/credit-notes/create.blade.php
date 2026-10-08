@@ -140,7 +140,9 @@
                                     @endphp
                                     <select class="form-select" name="items[{{ $i }}][vat_rate]">
                                         @foreach($vatRates as $rate)
-                                            @php($rateValue = (float) $rate)
+                                            @php
+                                                $rateValue = (float) $rate;
+                                            @endphp
                                             <option value="{{ $rateValue }}" {{ $selectedVat === $rateValue ? 'selected' : '' }}>{{ rtrim(rtrim(number_format($rateValue, 2, '.', ''), '0'), '.') }}%</option>
                                         @endforeach
                                     </select>
