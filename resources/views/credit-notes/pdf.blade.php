@@ -106,6 +106,9 @@
 
         $inv = $creditNote->invoice ?? null;
         $invLabel = $inv ? ($inv->invoice_number ?: ('#' . $inv->id)) : null;
+        $paymentMethodName = $inv?->paymentMethod?->name
+            ?? $inv?->customer?->paymentMethod?->name
+            ?? $cust?->paymentMethod?->name;
     @endphp
 
     <div class="page-header">
@@ -174,6 +177,7 @@
                                     <div class="muted">{{ $custTaxLine }}</div>
                                 @endif
                                 <div style="margin-top:4px;">{{ $custLine ?: '-' }}</div>
+                                <div style="margin-top:4px;"><strong>Modalità di pagamento:</strong> {{ $paymentMethodName ?: '-' }}</div>
                             </td>
                         </tr>
                     </table>

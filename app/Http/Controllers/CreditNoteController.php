@@ -456,7 +456,7 @@ class CreditNoteController extends Controller
 
     public function pdf(CreditNote $credit_note)
     {
-        $creditNote = CreditNote::with('customer', 'invoice', 'items.product')->findOrFail($credit_note->id);
+        $creditNote = CreditNote::with('customer.paymentMethod', 'invoice.customer.paymentMethod', 'invoice.paymentMethod', 'items.product')->findOrFail($credit_note->id);
 
         $companyData = $this->companyService->getCompanyDataForPdf();
 

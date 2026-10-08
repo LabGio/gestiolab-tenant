@@ -171,6 +171,7 @@
         if (!empty($cust?->vat_number)) { $custTax[] = 'P.IVA ' . $cust->vat_number; }
         if (!empty($cust?->tax_code)) { $custTax[] = 'C.F. ' . $cust->tax_code; }
         $custTaxLine = implode(' — ', $custTax);
+        $paymentMethodName = $invoice->paymentMethod?->name ?? $cust?->paymentMethod?->name;
     @endphp
 
     <div class="meta">
@@ -188,6 +189,7 @@
                                     <div class="muted">{{ $custTaxLine }}</div>
                                 @endif
                                 <div style="margin-top:4px;">{{ $custLine ?: '-' }}</div>
+                                <div style="margin-top:4px;"><strong>Modalità di pagamento:</strong> {{ $paymentMethodName ?: '-' }}</div>
                             </td>
                         </tr>
                     </table>

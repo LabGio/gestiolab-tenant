@@ -832,7 +832,7 @@ class InvoiceController extends Controller
 
 	public function pdf(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
+		$invoice = Invoice::with('customer.paymentMethod', 'paymentMethod', 'shippingAddress', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
 
 		if (!$invoice->isAdvance() && $invoice->advanceInvoices->isNotEmpty()) {
 			$advanceCompensation = (float) $invoice->advanceInvoices->sum(function ($advance) {
@@ -854,7 +854,7 @@ class InvoiceController extends Controller
 
 	public function sendPdfEmail(string $id)
 	{
-		$invoice = Invoice::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
+		$invoice = Invoice::with('customer.paymentMethod', 'paymentMethod', 'shippingAddress', 'items.product', 'items.serials', 'advanceInvoices')->findOrFail($id);
 
 		$email = trim((string) ($invoice->customer?->email ?? ''));
 		if ($email === '') {
