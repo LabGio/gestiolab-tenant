@@ -28,6 +28,14 @@
                 <span style="display:inline-block; font-size:1.6rem; font-weight:800; color:#000;">€ {{ number_format($creditNote->total, 2, ',', '.') }}</span>
             </p>
             <p class="card-text"><strong>Stato:</strong> {{ $status_it[$creditNote->status] ?? $creditNote->status }}</p>
+            @if($creditNote->refund_method || $creditNote->refund_date || $creditNote->refund_reference)
+                <p class="card-text">
+                    <strong>Dati rimborso:</strong>
+                    @if($creditNote->refund_method)Modalità: {{ $creditNote->refund_method }}@endif
+                    @if($creditNote->refund_date){{ $creditNote->refund_method ? ' — ' : '' }}Data: {{ $creditNote->refund_date->format('d/m/Y') }}@endif
+                    @if($creditNote->refund_reference){{ ($creditNote->refund_method || $creditNote->refund_date) ? ' — ' : '' }}Riferimento: {{ $creditNote->refund_reference }}@endif
+                </p>
+            @endif
             @if(!empty($creditNote->notes))
                 <p class="card-text"><strong>Note:</strong> {!! nl2br(e($creditNote->notes)) !!}</p>
             @endif

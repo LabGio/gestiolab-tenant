@@ -70,17 +70,28 @@
             }
         }
 
-        $totalWithVat = $creditNote->items->sum(function($it){
-            return ($it->subtotal ?? 0) * (1 + (($it->vat_rate ?? 22.00) / 100));
-        });
         $totalVat = $creditNote->items->sum(function($it){
-            return ($it->subtotal ?? 0) * (($it->vat_rate ?? 22.00) / 100);
+            return round(($it->subtotal ?? 0) * (($it->vat_rate ?? 22.00) / 100), 2);
         });
+        $totalWithVat = (float) $creditNote->items->sum('subtotal') + $totalVat;
         $statusLabels = [
             'draft' => 'Bozza',
             'issued' => 'Emessa',
         ];
         $statusLabel = $statusLabels[$creditNote->status] ?? $creditNote->status;
+        $vatSummary = [];
+        foreach ($creditNote->items as $item) {
+            $rate = (float) ($item->vat_rate ?? 22.00);
+            $nature = $rate === 0.0
+                ? ($item->product?->nature?->nome ?? 'Natura non specificata')
+                : null;
+            $key = number_format($rate, 2, '.', '') . '|' . ($nature ?? '');
+            if (!isset($vatSummary[$key])) {
+                $vatSummary[$key] = ['rate' => $rate, 'nature' => $nature, 'taxable' => 0.0, 'vat' => 0.0];
+            }
+            $vatSummary[$key]['taxable'] += (float) ($item->subtotal ?? 0);
+            $vatSummary[$key]['vat'] += round((float) ($item->subtotal ?? 0) * ($rate / 100), 2);
+        }
 
         $cust = $creditNote->customer ?? null;
         $custAddr = null;
@@ -107,13 +118,23 @@
         $custTax = [];
         if (!empty($cust?->vat_number)) { $custTax[] = 'P.IVA ' . $cust->vat_number; }
         if (!empty($cust?->tax_code)) { $custTax[] = 'C.F. ' . $cust->tax_code; }
+        if (!empty($cust?->sdi_code)) { $custTax[] = 'SDI ' . $cust->sdi_code; }
+        if (!empty($cust?->pec)) { $custTax[] = 'PEC ' . $cust->pec; }
         $custTaxLine = implode(' — ', $custTax);
+        $customerContact = implode(' — ', array_filter([
+            $cust?->phone ? 'Tel: ' . $cust->phone : null,
+            $cust?->email ? 'Email: ' . $cust->email : null,
+        ]));
 
         $inv = $creditNote->invoice ?? null;
         $invLabel = $inv ? ($inv->invoice_number ?: ('#' . $inv->id)) : null;
         $paymentMethodName = $inv?->paymentMethod?->name
             ?? $inv?->customer?->paymentMethod?->name
             ?? $cust?->paymentMethod?->name;
+        $paymentMethodLabel = $inv
+            ? 'Modalità fattura originaria (non indica il rimborso)'
+            : 'Modalità predefinita cliente (non indica il rimborso)';
+        $invoiceDateLabel = $inv?->invoice_date?->format('d/m/Y');
     @endphp
 
     <div class="page-header">
@@ -139,6 +160,20 @@
                                             {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
                                         </div>
                                     @endif
+                                        @if(!empty($company['legal_form']) || !empty($company['share_capital']) || !empty($company['in_liquidation']))
+                                            <div>
+                                                @if(!empty($company['legal_form'])){{ $company['legal_form'] }}@endif
+                                                @if(!empty($company['share_capital']))
+                                                    {{ !empty($company['legal_form']) ? ' — ' : '' }}Capitale sociale € {{ number_format((float) $company['share_capital'], 2, ',', '.') }}
+                                                    @if(!empty($company['share_capital_status']))
+                                                        ({{ $company['share_capital_status'] === 'fully_paid' ? 'interamente versato' : 'parzialmente versato' }})
+                                                    @endif
+                                                @endif
+                                                @if(!empty($company['in_liquidation']))
+                                                    {{ (!empty($company['legal_form']) || !empty($company['share_capital'])) ? ' — ' : '' }}In liquidazione
+                                                @endif
+                                            </div>
+                                        @endif
                                     @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
                                     <div>
                                         @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
@@ -156,12 +191,15 @@
                     </div>
                 </td>
                 <td style="width: 32%;" class="doc-meta">
-                    <div class="title">Nota di Credito</div>
+                    <div class="title">Nota di credito (TD04)</div>
                     <div class="row"><strong>Numero:</strong> {{ $creditNote->credit_note_number ?? $creditNote->id }}</div>
                     <div class="row"><strong>Data:</strong> {{ $creditNote->credit_note_date ? $creditNote->credit_note_date->format('d/m/Y') : '' }}</div>
                     <div class="row"><strong>Stato:</strong> {{ $statusLabel }}</div>
                     @if(!empty($invLabel))
                         <div class="row"><strong>Da fattura:</strong> {{ $invLabel }}</div>
+                        @if($invoiceDateLabel)
+                            <div class="row"><strong>Data fattura:</strong> {{ $invoiceDateLabel }}</div>
+                        @endif
                     @endif
                 </td>
             </tr>
@@ -182,8 +220,42 @@
                                 @if(!empty($custTaxLine))
                                     <div class="muted">{{ $custTaxLine }}</div>
                                 @endif
-                                <div style="margin-top:4px;">{{ $custLine ?: '-' }}</div>
-                                <div style="margin-top:4px;"><strong>Modalità di pagamento:</strong> {{ $paymentMethodName ?: '-' }}</div>
+                                @if(!empty($customerContact))
+                                    <div class="muted">{{ $customerContact }}</div>
+                                @endif
+                                <div style="margin-top:4px;">{{ $custLine ?: '-' }}@if($custAddr && !empty($custAddr->country_code) && strtoupper($custAddr->country_code) !== 'IT') — {{ strtoupper($custAddr->country_code) }}@endif</div>
+                                <div style="margin-top:4px;"><strong>{{ $paymentMethodLabel }}:</strong> {{ $paymentMethodName ?: '-' }}</div>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="meta">
+        <table class="boxes">
+            <tr>
+                <td>
+                    <table class="box">
+                        <tr>
+                            <th>Dati rimborso</th>
+                        </tr>
+                        <tr>
+                            <td>
+                                @if($creditNote->refund_method || $creditNote->refund_date || $creditNote->refund_reference)
+                                    @if($creditNote->refund_method)
+                                        <div><strong>Modalità:</strong> {{ $creditNote->refund_method }}</div>
+                                    @endif
+                                    @if($creditNote->refund_date)
+                                        <div><strong>Data:</strong> {{ $creditNote->refund_date->format('d/m/Y') }}</div>
+                                    @endif
+                                    @if($creditNote->refund_reference)
+                                        <div><strong>Riferimento:</strong> {{ $creditNote->refund_reference }}</div>
+                                    @endif
+                                @else
+                                    Rimborso non registrato
+                                @endif
                             </td>
                         </tr>
                     </table>
@@ -249,10 +321,37 @@
         </tbody>
     </table>
 
+    @if(!empty($vatSummary))
+        <table>
+            <thead>
+                <tr>
+                    <th>Riepilogo IVA</th>
+                    <th class="right">Imponibile</th>
+                    <th class="right">Imposta</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($vatSummary as $vatRow)
+                    <tr>
+                        <td>
+                            {{ number_format($vatRow['rate'], 2, ',', '.') }}%
+                            @if($vatRow['nature']) — Natura: {{ $vatRow['nature'] }}@endif
+                        </td>
+                        <td class="right">€ {{ number_format($vatRow['taxable'], 2, ',', '.') }}</td>
+                        <td class="right">€ {{ number_format($vatRow['vat'], 2, ',', '.') }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <div>
         <strong>Note:</strong>
         <div style="margin-top:6px;">{{ $creditNote->notes ?? '-' }}</div>
     </div>
+    @if(!empty($company['invoice_footer']))
+        <div class="product-meta" style="margin-top:8px;">{!! nl2br(e($company['invoice_footer'])) !!}</div>
+    @endif
 
     <script type="text/php">
         if (isset($pdf)) {

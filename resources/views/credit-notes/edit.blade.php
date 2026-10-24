@@ -60,6 +60,24 @@
             <textarea class="form-control" id="notes" name="notes" rows="3">{{ old('notes', $creditNote->notes ?? '') }}</textarea>
         </div>
 
+        <fieldset class="border rounded p-3 mt-3">
+            <legend class="float-none w-auto px-2 fs-6">Dati rimborso (facoltativi)</legend>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label for="refund_method" class="form-label">Modalità rimborso</label>
+                    <input type="text" class="form-control" id="refund_method" name="refund_method" maxlength="100" value="{{ old('refund_method', $creditNote->refund_method) }}">
+                </div>
+                <div class="col-md-4">
+                    <label for="refund_date" class="form-label">Data rimborso</label>
+                    <input type="date" class="form-control" id="refund_date" name="refund_date" value="{{ old('refund_date', $creditNote->refund_date?->toDateString()) }}">
+                </div>
+                <div class="col-md-4">
+                    <label for="refund_reference" class="form-label">Riferimento rimborso</label>
+                    <input type="text" class="form-control" id="refund_reference" name="refund_reference" maxlength="255" value="{{ old('refund_reference', $creditNote->refund_reference) }}">
+                </div>
+            </div>
+        </fieldset>
+
         <div class="form-group">
             <div>
                 <div class="d-flex justify-content-end align-items-baseline gap-3 flex-wrap" aria-live="polite">

@@ -79,6 +79,13 @@ class CompanyService
             'tax_info' => $company->tax_info,
             'rea_info' => $company->rea_info,
             'share_capital' => $company->share_capital,
+            'share_capital_status' => $company->share_capital_status,
+            'legal_form' => $company->legal_form,
+            'in_liquidation' => $company->in_liquidation,
+            'bank_name' => $company->bank_name,
+            'iban' => $company->iban,
+            'swift_bic' => $company->swift_bic,
+            'invoice_footer' => $company->invoice_footer,
             'logo_path' => $company->logo_path,
         ];
     }

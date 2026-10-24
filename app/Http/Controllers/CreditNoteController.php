@@ -218,6 +218,9 @@ class CreditNoteController extends Controller
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
             'notes' => 'nullable|string',
+            'refund_method' => 'nullable|string|max:100',
+            'refund_date' => 'nullable|date',
+            'refund_reference' => 'nullable|string|max:255',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
@@ -238,6 +241,9 @@ class CreditNoteController extends Controller
             'total' => $request->total,
             'status' => $request->status,
             'notes' => $request->notes,
+            'refund_method' => $request->input('refund_method'),
+            'refund_date' => $request->input('refund_date') ?: null,
+            'refund_reference' => $request->input('refund_reference'),
         ]);
 
         if ($request->filled('quote_number')) {
@@ -396,6 +402,9 @@ class CreditNoteController extends Controller
             'total' => 'required|numeric|min:0',
             'status' => 'required|string|max:255',
             'notes' => 'nullable|string',
+            'refund_method' => 'nullable|string|max:100',
+            'refund_date' => 'nullable|date',
+            'refund_reference' => 'nullable|string|max:255',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
@@ -418,6 +427,9 @@ class CreditNoteController extends Controller
             'total' => $request->total,
             'status' => $request->status,
             'notes' => $request->notes,
+            'refund_method' => $request->input('refund_method'),
+            'refund_date' => $request->input('refund_date') ?: null,
+            'refund_reference' => $request->input('refund_reference'),
         ]);
 
         if ($request->filled('quote_number')) {
@@ -456,7 +468,7 @@ class CreditNoteController extends Controller
 
     public function pdf(CreditNote $credit_note)
     {
-        $creditNote = CreditNote::with('customer.paymentMethod', 'invoice.customer.paymentMethod', 'invoice.paymentMethod', 'items.product')->findOrFail($credit_note->id);
+        $creditNote = CreditNote::with('customer.paymentMethod', 'customer.addresses', 'invoice.customer.paymentMethod', 'invoice.paymentMethod', 'items.product.nature')->findOrFail($credit_note->id);
 
         $companyData = $this->companyService->getCompanyDataForPdf();
 

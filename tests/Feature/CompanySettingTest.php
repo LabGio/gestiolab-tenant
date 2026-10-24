@@ -132,6 +132,13 @@ class CompanySettingTest extends TestCase
             'company_name' => 'PDF Test Company',
             'legal_form' => 'SRL',
             'vat_number' => 'IT12345678901',
+            'bank_name' => 'Banca Test',
+            'iban' => 'IT60X0542811101000000123456',
+            'swift_bic' => 'TESTITMM',
+            'share_capital' => 10000,
+            'share_capital_status' => 'fully_paid',
+            'in_liquidation' => false,
+            'invoice_footer' => 'Condizioni di vendita',
             'is_active' => true,
         ]);
 
@@ -144,8 +151,14 @@ class CompanySettingTest extends TestCase
         $this->assertArrayHasKey('name', $pdfData);
         $this->assertArrayHasKey('address', $pdfData);
         $this->assertArrayHasKey('vat_number', $pdfData);
-        $this->assertEquals('PDF Test Company SRL', $pdfData['name']);
+        $this->assertEquals('PDF Test Company', $pdfData['name']);
+        $this->assertSame('SRL', $pdfData['legal_form']);
         $this->assertEquals('IT12345678901', $pdfData['vat_number']);
+        $this->assertSame('Banca Test', $pdfData['bank_name']);
+        $this->assertSame('IT60X0542811101000000123456', $pdfData['iban']);
+        $this->assertSame('TESTITMM', $pdfData['swift_bic']);
+        $this->assertSame('fully_paid', $pdfData['share_capital_status']);
+        $this->assertSame('Condizioni di vendita', $pdfData['invoice_footer']);
     }
 
     public function test_company_data_for_electronic_invoice(): void
@@ -200,4 +213,3 @@ class CompanySettingTest extends TestCase
         $this->assertEquals($company1->id, $company3->id);
     }
 }
-

@@ -21,6 +21,9 @@ class CreditNote extends Model
         'total',
         'status',
         'notes',
+        'refund_method',
+        'refund_date',
+        'refund_reference',
 
         // FatturaPA (ciclo attivo)
         'fatturapa_key',
@@ -40,6 +43,7 @@ class CreditNote extends Model
 
     protected $casts = [
         'credit_note_date' => 'date',
+        'refund_date' => 'date',
         'total' => 'decimal:2',
 
         'fatturapa_sent_at' => 'datetime',
