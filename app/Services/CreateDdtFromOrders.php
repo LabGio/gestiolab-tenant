@@ -11,10 +11,12 @@ use Illuminate\Validation\ValidationException;
 
 class CreateDdtFromOrders
 {
+    public function __construct(private readonly InventoryStockService $inventoryStockService) {}
+
     /**
      * Crea un unico DDT partendo da N ordini (stesso cliente), spedendo le quantità residue.
      *
-     * @param Collection<int,Order>|array<int,Order> $orders
+     * @param  Collection<int,Order>|array<int,Order>  $orders
      */
     public function execute(Collection|array $orders): Ddt
     {
@@ -23,7 +25,7 @@ class CreateDdtFromOrders
         return DB::transaction(function () use ($collection) {
             if ($collection->isEmpty()) {
                 throw ValidationException::withMessages([
-                    'orders' => 'Seleziona almeno un ordine.'
+                    'orders' => 'Seleziona almeno un ordine.',
                 ]);
             }
 
@@ -34,7 +36,7 @@ class CreateDdtFromOrders
             $customerIds = $collection->pluck('customer_id')->unique()->values();
             if ($customerIds->count() !== 1) {
                 throw ValidationException::withMessages([
-                    'orders' => 'Gli ordini selezionati devono appartenere allo stesso cliente.'
+                    'orders' => 'Gli ordini selezionati devono appartenere allo stesso cliente.',
                 ]);
             }
 
@@ -45,7 +47,7 @@ class CreateDdtFromOrders
 
             if ($orderItemIds->isEmpty()) {
                 throw ValidationException::withMessages([
-                    'orders' => 'Gli ordini selezionati non hanno righe.'
+                    'orders' => 'Gli ordini selezionati non hanno righe.',
                 ]);
             }
 
@@ -111,13 +113,14 @@ class CreateDdtFromOrders
                 }
             }
 
-            if (!$createdAny) {
+            if (! $createdAny) {
                 throw ValidationException::withMessages([
-                    'orders' => 'Impossibile creare un DDT: non ci sono quantità residue da spedire negli ordini selezionati.'
+                    'orders' => 'Impossibile creare un DDT: non ci sono quantità residue da spedire negli ordini selezionati.',
                 ]);
             }
 
             $ddt->update(['total' => $total]);
+            $this->inventoryStockService->syncDeliveredDdt($ddt, auth()->id());
 
             return $ddt;
         });

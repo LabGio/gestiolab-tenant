@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\DdtController;
@@ -235,6 +236,8 @@ Route::middleware('auth')->group(function () {
 
     Route::resource('products', ProductController::class);
     Route::patch('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
+    Route::get('stock-movements', [StockMovementController::class, 'index'])->name('stock-movements.index');
+    Route::post('stock-movements', [StockMovementController::class, 'store'])->name('stock-movements.store');
 
     Route::post('products/{product}/serials', [ProductSerialController::class, 'store'])->name('products.serials.store');
     Route::patch('products/{product}/serials/{serial}', [ProductSerialController::class, 'update'])->name('products.serials.update');
@@ -528,4 +531,3 @@ Route::middleware('auth')->group(function () {
     Route::get('audit-logs/detailed', [AuditLogController::class, 'detailed'])->name('audit.detailed')->middleware('role:admin');
     Route::delete('audit-logs', [AuditLogController::class, 'destroyAll'])->name('audit.destroy_all')->middleware('role:admin');
 });
-

@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Mail\DdtPdfMail;
-use App\Models\Ddt;
 use App\Models\Address;
 use App\Models\Customer;
+use App\Models\Ddt;
 use App\Models\DdtFreightType;
 use App\Models\DdtGoodsAppearance;
 use App\Models\DdtReason;
@@ -17,9 +17,10 @@ use App\Models\Product;
 use App\Services\CompanyService;
 use App\Services\ContoTerziService;
 use App\Services\CreateDdtFromOrders;
+use App\Services\InventoryStockService;
 use App\Services\ProductSerialDdtLinker;
-use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -30,15 +31,24 @@ use Illuminate\Validation\ValidationException;
 class DdtController extends Controller
 {
     private CompanyService $companyService;
+
     private ContoTerziService $contoTerziService;
+
     private ProductSerialDdtLinker $productSerialDdtLinker;
 
-    public function __construct(CompanyService $companyService, ContoTerziService $contoTerziService, ProductSerialDdtLinker $productSerialDdtLinker)
-    {
+    private InventoryStockService $inventoryStockService;
+
+    public function __construct(
+        CompanyService $companyService,
+        ContoTerziService $contoTerziService,
+        ProductSerialDdtLinker $productSerialDdtLinker,
+        InventoryStockService $inventoryStockService
+    ) {
         $this->middleware('auth');
         $this->companyService = $companyService;
         $this->contoTerziService = $contoTerziService;
         $this->productSerialDdtLinker = $productSerialDdtLinker;
+        $this->inventoryStockService = $inventoryStockService;
     }
 
     public function index()
@@ -68,13 +78,13 @@ class DdtController extends Controller
 
             $query->where(function ($q) use ($search, $matchingStatusCodes) {
                 $q->where('ddt_number', 'like', "%{$search}%")
-                  ->orWhere('status', 'like', "%{$search}%")
-                  ->when(!empty($matchingStatusCodes), function ($qs) use ($matchingStatusCodes) {
-                      $qs->orWhereIn('status', $matchingStatusCodes);
-                  })
-                  ->orWhereHas('customer', function ($qc) use ($search) {
-                      $qc->where('company_name', 'like', "%{$search}%");
-                  });
+                    ->orWhere('status', 'like', "%{$search}%")
+                    ->when(! empty($matchingStatusCodes), function ($qs) use ($matchingStatusCodes) {
+                        $qs->orWhereIn('status', $matchingStatusCodes);
+                    })
+                    ->orWhereHas('customer', function ($qc) use ($search) {
+                        $qc->where('company_name', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -83,8 +93,8 @@ class DdtController extends Controller
         if (in_array($sort, $allowedSorts, true)) {
             if ($sort === 'customer') {
                 $query->leftJoin('subjects as customers', 'ddts.customer_id', '=', 'customers.id')
-                      ->select('ddts.*')
-                      ->orderBy('customers.company_name', $direction);
+                    ->select('ddts.*')
+                    ->orderBy('customers.company_name', $direction);
             } else {
                 $query->orderBy($sort, $direction);
             }
@@ -109,6 +119,7 @@ class DdtController extends Controller
             ->filter()
             ->map(function ($num) {
                 $pos = strrpos($num, '-');
+
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
@@ -208,10 +219,10 @@ class DdtController extends Controller
             ->get();
 
         $formatted = $addresses->map(function (Address $a) {
-            $street = trim(($a->street ?? '') . (empty($a->street_number) ? '' : ' ' . $a->street_number));
-            $cityLine = trim(($a->zip_code ?? '') . ' ' . ($a->city ?? ''));
-            if (!empty($a->province)) {
-                $cityLine = trim($cityLine . ' (' . strtoupper((string) $a->province) . ')');
+            $street = trim(($a->street ?? '').(empty($a->street_number) ? '' : ' '.$a->street_number));
+            $cityLine = trim(($a->zip_code ?? '').' '.($a->city ?? ''));
+            if (! empty($a->province)) {
+                $cityLine = trim($cityLine.' ('.strtoupper((string) $a->province).')');
             }
 
             $parts = array_values(array_filter([
@@ -219,7 +230,7 @@ class DdtController extends Controller
                 $street,
                 $a->additional_info ? (string) $a->additional_info : null,
                 $cityLine,
-                (!empty($a->country_code) && strtoupper((string) $a->country_code) !== 'IT') ? strtoupper((string) $a->country_code) : null,
+                (! empty($a->country_code) && strtoupper((string) $a->country_code) !== 'IT') ? strtoupper((string) $a->country_code) : null,
             ], fn ($v) => $v !== null && trim((string) $v) !== ''));
 
             return [
@@ -284,7 +295,7 @@ class DdtController extends Controller
                 ->ofType('SHIPPING')
                 ->exists();
 
-            if (!$valid) {
+            if (! $valid) {
                 throw ValidationException::withMessages([
                     'shipping_address_id' => 'Indirizzo di spedizione non valido per il cliente selezionato.',
                 ]);
@@ -294,7 +305,7 @@ class DdtController extends Controller
         $thirdPartyEnabled = (bool) config('features.third_party');
         $ddtType = $request->input('ddt_type', 'normal');
 
-        if (!$thirdPartyEnabled && $ddtType === 'third_party_outbound') {
+        if (! $thirdPartyEnabled && $ddtType === 'third_party_outbound') {
             throw ValidationException::withMessages([
                 'ddt_type' => 'La gestione conto terzi è disattivata.',
             ]);
@@ -306,7 +317,7 @@ class DdtController extends Controller
                 'principal_customer_id' => 'required|integer|exists:subjects,id',
             ]);
 
-            $rows = collect((array) $request->items)->map(function ($item) use ($request) {
+            $rows = collect((array) $request->items)->map(function ($item) {
                 return [
                     'product_id' => (int) ($item['product_id'] ?? 0),
                     'quantity' => (float) ($item['quantity'] ?? 0),
@@ -407,6 +418,7 @@ class DdtController extends Controller
             }
 
             $this->productSerialDdtLinker->syncForDdt($ddt, $serialIdsByDdtItemId);
+            $this->inventoryStockService->syncDeliveredDdt($ddt, $request->user()?->id);
         });
 
         return redirect()->route('ddts.index')->with('success', 'DDT creato con successo.');
@@ -427,14 +439,14 @@ class DdtController extends Controller
 
     public function show(string $id)
     {
-		$ddt = Ddt::with(
+        $ddt = Ddt::with(
             'customer',
-        'principalCustomer',
-        'inboundDdt',
+            'principalCustomer',
+            'inboundDdt',
             'shippingAddress',
             'items.product',
-        'items.serials',
-        'items.thirdPartyPriceList',
+            'items.serials',
+            'items.thirdPartyPriceList',
             'items.orderItem.order',
             'order',
             'invoice',
@@ -443,13 +455,14 @@ class DdtController extends Controller
             'workOrder.timeEntries.worker',
             'workOrder.signature'
         )->findOrFail($id);
+
         return view('ddts.show', compact('ddt'));
     }
 
     public function edit(string $id)
     {
-		$ddt = Ddt::with('customer', 'principalCustomer', 'inboundDdt', 'items.product', 'items.processingTypeModel', 'items.serials')->findOrFail($id);
-        if (!empty($ddt->invoice_id)) {
+        $ddt = Ddt::with('customer', 'principalCustomer', 'inboundDdt', 'items.product', 'items.processingTypeModel', 'items.serials')->findOrFail($id);
+        if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica non consentita.');
         }
         $customers = Customer::all();
@@ -508,6 +521,7 @@ class DdtController extends Controller
             ->filter()
             ->map(function ($num) {
                 $pos = strrpos($num, '-');
+
                 return $pos !== false ? (int) substr($num, $pos + 1) : 0;
             })->toArray();
 
@@ -534,8 +548,8 @@ class DdtController extends Controller
 
     public function editSignatures(string $id)
     {
-		$ddt = Ddt::with('customer', 'shippingAddress')->findOrFail($id);
-        if (!empty($ddt->invoice_id)) {
+        $ddt = Ddt::with('customer', 'shippingAddress')->findOrFail($id);
+        if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica firme non consentita.');
         }
 
@@ -545,7 +559,7 @@ class DdtController extends Controller
     public function updateSignatures(Request $request, string $id)
     {
         $ddt = Ddt::findOrFail($id);
-        if (!empty($ddt->invoice_id)) {
+        if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica firme non consentita.');
         }
 
@@ -569,9 +583,9 @@ class DdtController extends Controller
             ->with('success', 'Firme DDT aggiornate con successo.');
     }
 
-        public function showSignatureImage(string $id, string $kind)
+    public function showSignatureImage(string $id, string $kind)
     {
-		$ddt = Ddt::findOrFail($id);
+        $ddt = Ddt::findOrFail($id);
 
         $path = match ($kind) {
             'driver' => $ddt->driver_signature_path,
@@ -594,7 +608,7 @@ class DdtController extends Controller
     public function update(Request $request, string $id)
     {
         $ddt = Ddt::findOrFail($id);
-        if (!empty($ddt->invoice_id)) {
+        if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica non consentita.');
         }
 
@@ -647,7 +661,7 @@ class DdtController extends Controller
                 ->ofType('SHIPPING')
                 ->exists();
 
-            if (!$valid) {
+            if (! $valid) {
                 throw ValidationException::withMessages([
                     'shipping_address_id' => 'Indirizzo di spedizione non valido per il cliente selezionato.',
                 ]);
@@ -657,7 +671,7 @@ class DdtController extends Controller
         $thirdPartyEnabled = (bool) config('features.third_party');
         $ddtType = $request->input('ddt_type', 'normal');
 
-        if (!$thirdPartyEnabled && $ddtType === 'third_party_outbound') {
+        if (! $thirdPartyEnabled && $ddtType === 'third_party_outbound') {
             throw ValidationException::withMessages([
                 'ddt_type' => 'La gestione conto terzi è disattivata.',
             ]);
@@ -735,6 +749,7 @@ class DdtController extends Controller
             }
 
             $this->productSerialDdtLinker->syncForDdt($ddt, $serialIdsByDdtItemId, $oldSerialIds);
+            $this->inventoryStockService->syncDeliveredDdt($ddt, $request->user()?->id);
         });
 
         if ($ddtType === 'third_party_outbound' && $ddt->inbound_ddt_id) {
@@ -747,7 +762,7 @@ class DdtController extends Controller
     public function destroy(string $id)
     {
         $ddt = Ddt::findOrFail($id);
-        if (!empty($ddt->invoice_id)) {
+        if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: eliminazione non consentita.');
         }
 
@@ -760,7 +775,10 @@ class DdtController extends Controller
             ->values()
             ->all();
 
-        $ddt->delete();
+        DB::transaction(function () use ($ddt) {
+            $this->inventoryStockService->syncDeliveredDdt($ddt, request()->user()?->id, false);
+            $ddt->delete();
+        });
         $this->productSerialDdtLinker->refreshSerialStatuses($serialIds, $ddt->getConnectionName());
 
         return redirect()->route('ddts.index')->with('success', 'DDT eliminato con successo.');
@@ -768,7 +786,7 @@ class DdtController extends Controller
 
     public function pdf(string $id)
     {
-		$ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
+        $ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
 
         $companyData = $this->companyService->getCompanyDataForPdf();
 
@@ -776,13 +794,14 @@ class DdtController extends Controller
             ->setOption('enable_php', true)
             ->setPaper('a4', 'portrait');
 
-        $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';
+        $filename = 'ddt_'.($ddt->ddt_number ?: $ddt->id).'.pdf';
+
         return $pdf->stream($filename);
     }
 
     public function sendPdfEmail(string $id)
     {
-		$ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
+        $ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
 
         $email = trim((string) ($ddt->customer?->email ?? ''));
         if ($email === '') {
@@ -795,7 +814,7 @@ class DdtController extends Controller
             ->setOption('enable_php', true)
             ->setPaper('a4', 'portrait');
 
-        $filename = 'ddt_' . ($ddt->ddt_number ?: $ddt->id) . '.pdf';
+        $filename = 'ddt_'.($ddt->ddt_number ?: $ddt->id).'.pdf';
 
         try {
             $pdfContent = $pdf->output();
@@ -815,7 +834,7 @@ class DdtController extends Controller
             return redirect()->back()->with('error', 'Invio email non riuscito. Controlla la configurazione mail e riprova.');
         }
 
-        return redirect()->back()->with('success', 'DDT inviato via email a ' . $email . '.');
+        return redirect()->back()->with('success', 'DDT inviato via email a '.$email.'.');
     }
 
     private function ddtBaseSequenceForYear(int $year): int
@@ -823,7 +842,7 @@ class DdtController extends Controller
         $startYear = config('accounting.document_numbering.start_year');
         $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
 
-        if (!$isConfiguredYear) {
+        if (! $isConfiguredYear) {
             return 1;
         }
 
@@ -866,7 +885,7 @@ class DdtController extends Controller
     }
 
     /**
-     * @param array<int,array<string,mixed>> $items
+     * @param  array<int,array<string,mixed>>  $items
      */
     private function validateSerialSelections(array $items): void
     {
@@ -898,7 +917,7 @@ class DdtController extends Controller
             $product = $trackedProducts->get($productId);
             $hasSerialTracking = $product && (int) ($product->serials_count ?? 0) > 0;
 
-            if (!$hasSerialTracking) {
+            if (! $hasSerialTracking) {
                 continue;
             }
 
@@ -914,7 +933,7 @@ class DdtController extends Controller
             }
         }
 
-        if (!empty($messages)) {
+        if (! empty($messages)) {
             throw ValidationException::withMessages($messages);
         }
     }
@@ -955,9 +974,9 @@ class DdtController extends Controller
 
     private function storeSignatureDataUrl(string $dataUrl, string $kind, int $ddtId): string
     {
-        if (!str_starts_with($dataUrl, 'data:image/png;base64,')) {
+        if (! str_starts_with($dataUrl, 'data:image/png;base64,')) {
             throw ValidationException::withMessages([
-                $kind . '_signature_data' => 'Firma non valida (atteso PNG).',
+                $kind.'_signature_data' => 'Firma non valida (atteso PNG).',
             ]);
         }
 
@@ -966,12 +985,12 @@ class DdtController extends Controller
 
         if ($binary === false) {
             throw ValidationException::withMessages([
-                $kind . '_signature_data' => 'Firma non valida (base64).',
+                $kind.'_signature_data' => 'Firma non valida (base64).',
             ]);
         }
 
-        $fileName = 'ddt_' . $ddtId . '_' . $kind . '_' . now()->format('Ymd_His') . '_' . Str::random(8) . '.png';
-        $path = 'ddt-signatures/' . $fileName;
+        $fileName = 'ddt_'.$ddtId.'_'.$kind.'_'.now()->format('Ymd_His').'_'.Str::random(8).'.png';
+        $path = 'ddt-signatures/'.$fileName;
         Storage::disk('public')->put($path, $binary);
 
         return $path;
@@ -979,7 +998,7 @@ class DdtController extends Controller
 
     private function deleteSignaturePath(?string $path): void
     {
-        if (!empty($path)) {
+        if (! empty($path)) {
             Storage::disk('public')->delete(ltrim((string) $path, '/'));
         }
     }

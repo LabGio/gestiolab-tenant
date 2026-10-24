@@ -59,8 +59,19 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label for="stock" class="form-label">Disponibilità</label>
-                <input type="number" step="0.001" min="0" class="form-control" id="stock" name="stock" required>
+                <label for="stock" class="form-label">Giacenza iniziale</label>
+                <input type="number" step="0.001" min="0" class="form-control" id="stock" name="stock" value="{{ old('stock', 0) }}" required>
+            </div>
+            <div class="col-md-2">
+                <label for="minimum_stock" class="form-label">Soglia sottoscorta</label>
+                <input type="number" step="0.001" min="0" class="form-control" id="minimum_stock" name="minimum_stock" value="{{ old('minimum_stock', 0) }}">
+            </div>
+            <div class="col-md-3">
+                <input type="hidden" name="tracks_stock" value="0">
+                <div class="form-check mt-4">
+                    <input type="checkbox" class="form-check-input" id="tracks_stock" name="tracks_stock" value="1" {{ old('tracks_stock') ? 'checked' : '' }}>
+                    <label class="form-check-label" for="tracks_stock">Gestisci giacenza e sottoscorta</label>
+                </div>
             </div>
         </div>
 

@@ -11,9 +11,11 @@ use Illuminate\Validation\ValidationException;
 
 class CreateDdtFromOrder
 {
+    public function __construct(private readonly InventoryStockService $inventoryStockService) {}
+
     /**
-     * @param array<int,float|int|string>|array<string,mixed> $quantitiesByOrderItemId  [order_item_id => quantity]
-     * @param array<string,mixed> $attributes
+     * @param  array<int,float|int|string>|array<string,mixed>  $quantitiesByOrderItemId  [order_item_id => quantity]
+     * @param  array<string,mixed>  $attributes
      */
     public function execute(Order $order, array $quantitiesByOrderItemId = [], array $attributes = []): Ddt
     {
@@ -22,7 +24,7 @@ class CreateDdtFromOrder
 
             if ($order->items->isEmpty()) {
                 throw ValidationException::withMessages([
-                    'order' => 'Impossibile creare un DDT: l\'ordine non ha righe.'
+                    'order' => 'Impossibile creare un DDT: l\'ordine non ha righe.',
                 ]);
             }
 
@@ -54,7 +56,7 @@ class CreateDdtFromOrder
 
             if (empty($requested)) {
                 throw ValidationException::withMessages([
-                    'items' => 'Impossibile creare un DDT: non ci sono quantità residue da spedire.'
+                    'items' => 'Impossibile creare un DDT: non ci sono quantità residue da spedire.',
                 ]);
             }
 
@@ -78,15 +80,15 @@ class CreateDdtFromOrder
             $total = 0;
             foreach ($requested as $orderItemId => $qty) {
                 $orderItem = $order->items->firstWhere('id', $orderItemId);
-                if (!$orderItem) {
+                if (! $orderItem) {
                     throw ValidationException::withMessages([
-                        'items' => 'Riga ordine non valida (id: ' . $orderItemId . ').'
+                        'items' => 'Riga ordine non valida (id: '.$orderItemId.').',
                     ]);
                 }
 
                 if ($qty > $orderItem->remaining_quantity) {
                     throw ValidationException::withMessages([
-                        'items' => 'Quantità richiesta superiore al residuo per ' . ($orderItem->product->name ?? 'prodotto') . '.'
+                        'items' => 'Quantità richiesta superiore al residuo per '.($orderItem->product->name ?? 'prodotto').'.',
                     ]);
                 }
 
@@ -109,6 +111,7 @@ class CreateDdtFromOrder
             }
 
             $ddt->update(['total' => $total]);
+            $this->inventoryStockService->syncDeliveredDdt($ddt, auth()->id());
 
             return $ddt;
         });

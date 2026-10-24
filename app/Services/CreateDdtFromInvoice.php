@@ -11,13 +11,14 @@ use Illuminate\Validation\ValidationException;
 
 class CreateDdtFromInvoice
 {
-    public function __construct(private ProductSerialDdtLinker $productSerialDdtLinker)
-    {
-    }
+    public function __construct(
+        private ProductSerialDdtLinker $productSerialDdtLinker,
+        private InventoryStockService $inventoryStockService
+    ) {}
 
     /**
-     * @param array<int,float|int|string>|array<string,mixed> $quantitiesByInvoiceItemId  [invoice_item_id => quantity]
-     * @param array<string,mixed> $attributes
+     * @param  array<int,float|int|string>|array<string,mixed>  $quantitiesByInvoiceItemId  [invoice_item_id => quantity]
+     * @param  array<string,mixed>  $attributes
      */
     public function execute(Invoice $invoice, array $quantitiesByInvoiceItemId = [], array $attributes = []): Ddt
     {
@@ -26,7 +27,7 @@ class CreateDdtFromInvoice
 
             if ($invoice->items->isEmpty()) {
                 throw ValidationException::withMessages([
-                    'invoice' => 'Impossibile creare un DDT: la fattura non ha righe.'
+                    'invoice' => 'Impossibile creare un DDT: la fattura non ha righe.',
                 ]);
             }
 
@@ -75,15 +76,15 @@ class CreateDdtFromInvoice
 
             if (empty($requested)) {
                 throw ValidationException::withMessages([
-                    'items' => 'Impossibile creare un DDT: non ci sono quantità residue da spedire.'
+                    'items' => 'Impossibile creare un DDT: non ci sono quantità residue da spedire.',
                 ]);
             }
 
             // If not provided, fallback to invoice shipping address or customer default
-            if (!$shippingAddressId) {
+            if (! $shippingAddressId) {
                 $shippingAddressId = $invoice->shipping_address_id ? (int) $invoice->shipping_address_id : null;
             }
-            if (!$shippingAddressId) {
+            if (! $shippingAddressId) {
                 $default = Address::query()
                     ->where('customer_id', $invoice->customer_id)
                     ->ofType('SHIPPING')
@@ -108,9 +109,9 @@ class CreateDdtFromInvoice
             $serialIdsByDdtItemId = [];
             foreach ($requested as $invoiceItemId => $qty) {
                 $invoiceItem = $invoice->items->firstWhere('id', $invoiceItemId);
-                if (!$invoiceItem) {
+                if (! $invoiceItem) {
                     throw ValidationException::withMessages([
-                        'items' => 'Riga fattura non valida (id: ' . $invoiceItemId . ').'
+                        'items' => 'Riga fattura non valida (id: '.$invoiceItemId.').',
                     ]);
                 }
 
@@ -119,7 +120,7 @@ class CreateDdtFromInvoice
 
                 if ($qty > $remaining) {
                     throw ValidationException::withMessages([
-                        'items' => 'Quantità richiesta superiore al residuo per ' . ($invoiceItem->product->name ?? 'prodotto') . '.'
+                        'items' => 'Quantità richiesta superiore al residuo per '.($invoiceItem->product->name ?? 'prodotto').'.',
                     ]);
                 }
 
@@ -179,6 +180,7 @@ class CreateDdtFromInvoice
             $ddt->update(['total' => $total]);
 
             $this->productSerialDdtLinker->syncForDdt($ddt, $serialIdsByDdtItemId);
+            $this->inventoryStockService->syncDeliveredDdt($ddt, auth()->id());
 
             return $ddt;
         });

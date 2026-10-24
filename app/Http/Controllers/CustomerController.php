@@ -4,9 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\PaymentMethod;
-use App\Support\ItalianTaxId;
+use App\Services\SubjectDataService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
 class CustomerController extends Controller
 {
@@ -14,6 +13,7 @@ class CustomerController extends Controller
     {
         $this->middleware('auth');
     }
+
     /**
      * Display a listing of the resource.
      */
@@ -32,10 +32,10 @@ class CustomerController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('company_name', 'like', "%{$search}%")
-                  ->orWhere('customer_code', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%")
-                  ->orWhere('vat_number', 'like', "%{$search}%");
+                    ->orWhere('customer_code', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('vat_number', 'like', "%{$search}%");
             });
         }
 
@@ -61,36 +61,10 @@ class CustomerController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, SubjectDataService $subjects)
     {
-        $request->merge([
-            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
-            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
-        ]);
-
-        $request->validate([
-            'customer_code' => 'required|string|max:20|unique:subjects,customer_code',
-            'company_name' => 'required|string|max:100',
-            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
-            'tax_code' => 'nullable|string|max:16',
-            'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
-            'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
-            'is_third_party_principal' => 'nullable|boolean',
-            'payment_terms' => 'nullable|integer',
-            'payment_method_id' => 'nullable|exists:payment_methods,id',
-            'credit_limit' => 'nullable|numeric',
-            'currency_code' => 'nullable|string|max:3',
-            'notes' => 'nullable|string',
-            'email' => 'required|email|unique:subjects,email',
-            'phone' => 'nullable|string|max:20',
-        ]);
-
-        $data = $request->only([
-            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','payment_method_id','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
-        ]);
-        $data['is_third_party_principal'] = $request->boolean('is_third_party_principal');
-
-        Customer::create($data);
+        $data = $subjects->validate($request, 'customer');
+        $subjects->save($data, 'customer');
 
         return redirect()->route('customers.index')->with('success', 'Cliente creato con successo.');
     }
@@ -131,38 +105,11 @@ class CustomerController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $id, SubjectDataService $subjects)
     {
         $customer = Customer::findOrFail($id);
-
-        $request->merge([
-            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
-            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
-        ]);
-
-        $request->validate([
-            'customer_code' => 'required|string|max:20|unique:subjects,customer_code,' . $customer->id,
-            'company_name' => 'required|string|max:100',
-            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
-            'tax_code' => 'nullable|string|max:16',
-            'customer_type' => 'nullable|in:COMPANY,FREELANCE,PRIVATE',
-            'status' => 'nullable|in:ACTIVE,INACTIVE,SUSPENDED',
-            'is_third_party_principal' => 'nullable|boolean',
-            'payment_terms' => 'nullable|integer',
-            'payment_method_id' => 'nullable|exists:payment_methods,id',
-            'credit_limit' => 'nullable|numeric',
-            'currency_code' => 'nullable|string|max:3',
-            'notes' => 'nullable|string',
-            'email' => 'required|email|unique:subjects,email,' . $customer->id,
-            'phone' => 'nullable|string|max:20',
-        ]);
-
-        $data = $request->only([
-            'customer_code','company_name','vat_number','tax_code','customer_type','status','payment_terms','payment_method_id','credit_limit','currency_code','notes','email','phone','created_by','is_third_party_principal'
-        ]);
-        $data['is_third_party_principal'] = $request->boolean('is_third_party_principal');
-
-        $customer->update($data);
+        $data = $subjects->validate($request, 'customer', $customer);
+        $subjects->save($data, 'customer', $customer);
 
         return redirect()->route('customers.index')->with('success', 'Cliente aggiornato con successo.');
     }

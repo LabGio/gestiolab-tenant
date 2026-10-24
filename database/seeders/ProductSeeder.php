@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Services\InventoryStockService;
 use Faker\Factory;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -16,7 +17,7 @@ class ProductSeeder extends Seeder
     /**
      * Run the database seeds.
      */
-    public function run(): void
+    public function run(InventoryStockService $inventory): void
     {
         $categoryIds = ProductCategory::query()->pluck('id')->all();
         if (empty($categoryIds)) {
@@ -34,7 +35,8 @@ class ProductSeeder extends Seeder
 
             $name = Str::title($faker->unique()->words($faker->numberBetween(2, 4), true));
 
-            Product::create([
+            $initialStock = $faker->numberBetween(0, 250);
+            $product = Product::create([
                 'sku' => sprintf('SKU-%06d', $i),
                 'barcode' => (string) $faker->unique()->ean13(),
                 'name' => $name,
@@ -42,10 +44,14 @@ class ProductSeeder extends Seeder
                 'cost_price' => $cost,
                 'selling_price' => $selling,
                 'vat_rate' => $vatRates[array_rand($vatRates)],
-                'stock' => $faker->numberBetween(0, 250),
+                'stock' => 0,
+                'minimum_stock' => 5,
+                'tracks_stock' => true,
                 'category_id' => $categoryIds[array_rand($categoryIds)],
                 'is_active' => true,
             ]);
+
+            $inventory->recordOpeningStock($product, $initialStock, null);
         }
     }
 }

@@ -8,6 +8,9 @@
             <a href="{{ route('product-categories.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-tags"></i> Categorie
             </a>
+            <a href="{{ route('stock-movements.index') }}" class="btn btn-outline-primary">
+                <i class="bi bi-boxes"></i> Magazzino
+            </a>
             <a href="{{ route('products.create') }}" class="btn btn-primary">
                 <i class="bi bi-plus-circle"></i> Aggiungi Prodotto
             </a>

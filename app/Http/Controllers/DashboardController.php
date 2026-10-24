@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\Quote;
 use App\Models\ReceivedInvoice;
 use App\Models\SalesCase;
+use App\Services\FinancialDashboardService;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -21,7 +22,7 @@ class DashboardController extends Controller
         $this->middleware('auth');
     }
 
-    public function index(): View
+    public function index(FinancialDashboardService $financialDashboard): View
     {
         $now = now();
         $monthStart = $now->copy()->startOfMonth();
@@ -29,56 +30,7 @@ class DashboardController extends Controller
 
         $accounting = [];
         if (config('features.accounting')) {
-            // Contabilita' base (MTD/YTD): usa solo i dati disponibili (totali fatture e fatture passive).
-            // Nota: non esistono scadenze/pagamenti dettagliati, quindi la distinzione avviene tramite `status`.
-            $monthRange = [$monthStart->toDateString(), $now->toDateString()];
-            $yearRange = [$yearStart->toDateString(), $now->toDateString()];
-
-            $revenueMonth = (float) Invoice::query()
-                ->whereBetween('invoice_date', $monthRange)
-                ->where('status', '!=', 'draft')
-                ->sum('total');
-
-            $cashInMonth = (float) Invoice::query()
-                ->whereBetween('invoice_date', $monthRange)
-                ->where('status', 'paid')
-                ->sum('total');
-
-            $receivablesOpen = (float) Invoice::query()
-                ->where('status', 'sent')
-                ->sum('total');
-
-            $expensesMonth = (float) ReceivedInvoice::query()
-                ->whereBetween('invoice_date', $monthRange)
-                ->sum('total');
-
-            $revenueYear = (float) Invoice::query()
-                ->whereBetween('invoice_date', $yearRange)
-                ->where('status', '!=', 'draft')
-                ->sum('total');
-
-            $expensesYear = (float) ReceivedInvoice::query()
-                ->whereBetween('invoice_date', $yearRange)
-                ->sum('total');
-
-            $accounting = [
-                'mtd' => [
-                    'revenue' => $revenueMonth,
-                    'cash_in' => $cashInMonth,
-                    'expenses' => $expensesMonth,
-                    'profit' => $revenueMonth - $expensesMonth,
-                ],
-                'ytd' => [
-                    'revenue' => $revenueYear,
-                    'expenses' => $expensesYear,
-                    'profit' => $revenueYear - $expensesYear,
-                ],
-                'open' => [
-                    'receivables' => $receivablesOpen,
-                    'draft_count' => Invoice::where('status', 'draft')->count(),
-                    'sent_count' => Invoice::where('status', 'sent')->count(),
-                ],
-            ];
+            $accounting = $financialDashboard->summarize($monthStart, $yearStart, $now);
         }
 
         $stats = [

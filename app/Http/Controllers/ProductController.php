@@ -6,7 +6,9 @@ use App\Models\Nature;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ReceivedInvoice;
+use App\Services\InventoryStockService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
@@ -61,7 +63,7 @@ class ProductController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, InventoryStockService $inventory)
     {
         $messages = [
             'sku.regex' => 'Il codice interno può contenere solo lettere, numeri e trattini e non può superare ' . Product::SKU_MAX_LENGTH . ' caratteri.',
@@ -87,19 +89,29 @@ class ProductController extends Controller
                 Rule::requiredIf(fn () => (float) $request->input('vat_rate', 0) === 0.0),
             ],
             'stock' => 'required|numeric|min:0|regex:/^\d+(\.\d{1,3})?$/',
+            'minimum_stock' => 'nullable|numeric|min:0|regex:/^\d+(\.\d{1,3})?$/',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
         ], $messages, $attributes);
 
         $data = $request->only([
-            'sku','barcode','name','description','cost_price','selling_price','vat_rate','nature_id','stock','category_id'
+            'sku','barcode','name','description','cost_price','selling_price','vat_rate','nature_id','minimum_stock','category_id'
         ]);
+        $openingStock = (float) $request->input('stock', 0);
+        $data['stock'] = 0;
+        $data['minimum_stock'] = $data['minimum_stock'] ?? 0;
+        $data['tracks_stock'] = $request->boolean('tracks_stock') || $openingStock > 0;
         if ((float) ($data['vat_rate'] ?? 0) !== 0.0) {
             $data['nature_id'] = null;
         }
         $data['is_active'] = $request->has('is_active') ? (bool) $request->input('is_active') : true;
 
-        $product = Product::create($data);
+        $product = DB::transaction(function () use ($data, $openingStock, $inventory, $request) {
+            $product = Product::create($data);
+            $inventory->recordOpeningStock($product, $openingStock, $request->user()?->id);
+
+            return $product;
+        });
 
         if ($request->expectsJson() || $request->wantsJson()) {
             return response()->json([
@@ -220,14 +232,17 @@ class ProductController extends Controller
                 'exists:nature,id',
                 Rule::requiredIf(fn () => (float) $request->input('vat_rate', 0) === 0.0),
             ],
-            'stock' => 'required|numeric|min:0|regex:/^\d+(\.\d{1,3})?$/',
+            'minimum_stock' => 'nullable|numeric|min:0|regex:/^\d+(\.\d{1,3})?$/',
+            'tracks_stock' => 'nullable|boolean',
             'category_id' => 'nullable|exists:product_categories,id',
             'is_active' => 'nullable|boolean',
         ], $messages, $attributes);
 
         $data = $request->only([
-            'sku','barcode','name','description','cost_price','selling_price','vat_rate','nature_id','stock','category_id'
+            'sku','barcode','name','description','cost_price','selling_price','vat_rate','nature_id','minimum_stock','category_id'
         ]);
+        $data['minimum_stock'] = $data['minimum_stock'] ?? 0;
+        $data['tracks_stock'] = $request->boolean('tracks_stock');
         if ((float) ($data['vat_rate'] ?? 0) !== 0.0) {
             $data['nature_id'] = null;
         }

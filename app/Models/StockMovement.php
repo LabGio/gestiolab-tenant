@@ -12,11 +12,14 @@ class StockMovement extends Model
 
     protected $fillable = [
         'product_id',
+        'ddt_id',
         'received_invoice_id',
         'received_invoice_line_id',
         'direction',
         'quantity',
         'reason',
+        'created_by',
+        'notes',
         'meta',
     ];
 
@@ -33,6 +36,16 @@ class StockMovement extends Model
     public function receivedInvoice(): BelongsTo
     {
         return $this->belongsTo(ReceivedInvoice::class);
+    }
+
+    public function ddt(): BelongsTo
+    {
+        return $this->belongsTo(Ddt::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function receivedInvoiceLine(): BelongsTo

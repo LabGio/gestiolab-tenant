@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PaymentMethod;
 use App\Models\ReceivedInvoice;
 use App\Models\Subject;
-use App\Support\ItalianTaxId;
+use App\Services\SubjectDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -77,55 +77,10 @@ class SubjectController extends Controller
         return view('subjects.create', compact('role', 'paymentMethods'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, SubjectDataService $subjectData): RedirectResponse
     {
-        $request->merge([
-            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
-            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
-            'pec' => filled($request->input('pec')) ? strtolower(trim((string) $request->input('pec'))) : null,
-            'sdi_code' => filled($request->input('sdi_code')) ? strtoupper(trim((string) $request->input('sdi_code'))) : null,
-        ]);
-
-        $validated = $request->validate([
-            'customer_code' => ['nullable', 'string', 'max:20', 'unique:subjects,customer_code'],
-            'company_name' => ['required', 'string', 'max:150'],
-            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
-            'tax_code' => ['nullable', 'string', 'max:16'],
-            'pec' => ['nullable', 'email', 'max:100'],
-            'sdi_code' => ['nullable', 'string', 'size:7', 'regex:/^[A-Z0-9]{7}$/'],
-            'customer_type' => ['nullable', 'in:COMPANY,FREELANCE,PRIVATE'],
-            'status' => ['required', 'in:ACTIVE,INACTIVE,SUSPENDED'],
-            'is_third_party_principal' => ['nullable', 'boolean'],
-            'payment_terms' => ['nullable', 'integer', 'min:0', 'max:3650'],
-            'payment_method_id' => ['nullable', 'exists:payment_methods,id'],
-            'credit_limit' => ['nullable', 'numeric', 'min:0'],
-            'currency_code' => ['nullable', 'string', 'max:3'],
-            'address' => ['nullable', 'string'],
-            'email' => ['nullable', 'email', 'max:100', 'unique:subjects,email'],
-            'phone' => ['nullable', 'string', 'max:20'],
-            'dichiarazione_intento_protocollo' => ['nullable', 'string', 'max:50', 'required_with:dichiarazione_intento_data'],
-            'dichiarazione_intento_data' => ['nullable', 'date', 'required_with:dichiarazione_intento_protocollo'],
-            'notes' => ['nullable', 'string'],
-            'is_customer' => ['nullable', 'boolean'],
-            'is_supplier' => ['nullable', 'boolean'],
-        ]);
-
-        $validated['is_customer'] = $request->boolean('is_customer');
-        $validated['is_supplier'] = $request->boolean('is_supplier');
-        $validated['is_third_party_principal'] = $request->boolean('is_third_party_principal');
-        $validated['customer_code'] = null;
-
-        if (!$validated['is_customer'] && !$validated['is_supplier']) {
-            return back()->withErrors(['is_customer' => 'Seleziona almeno un ruolo tra Cliente e Fornitore.'])->withInput();
-        }
-
-        if (!$validated['is_customer']) {
-            $validated['customer_code'] = null;
-            $validated['customer_type'] = null;
-            $validated['credit_limit'] = $validated['credit_limit'] ?? 0;
-        }
-
-        $subject = Subject::create($validated);
+        $validated = $subjectData->validate($request, 'subject');
+        $subject = $subjectData->save($validated, 'subject');
 
         return redirect()->route('subjects.show', $subject)->with('success', 'Soggetto creato con successo.');
     }
@@ -153,65 +108,10 @@ class SubjectController extends Controller
         return view('subjects.edit', compact('subject', 'paymentMethods'));
     }
 
-    public function update(Request $request, Subject $subject): RedirectResponse
+    public function update(Request $request, Subject $subject, SubjectDataService $subjectData): RedirectResponse
     {
-        $request->merge([
-            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
-            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
-            'pec' => filled($request->input('pec')) ? strtolower(trim((string) $request->input('pec'))) : null,
-            'sdi_code' => filled($request->input('sdi_code')) ? strtoupper(trim((string) $request->input('sdi_code'))) : null,
-        ]);
-
-        $emailUnique = 'unique:subjects,email';
-        if ($subject->id) {
-            $emailUnique .= ',' . $subject->id;
-        }
-
-        $codeUnique = 'unique:subjects,customer_code';
-        if ($subject->id) {
-            $codeUnique .= ',' . $subject->id;
-        }
-
-        $validated = $request->validate([
-            'customer_code' => ['nullable', 'string', 'max:20', $codeUnique],
-            'company_name' => ['required', 'string', 'max:150'],
-            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/'],
-            'tax_code' => ['nullable', 'string', 'max:16'],
-            'pec' => ['nullable', 'email', 'max:100'],
-            'sdi_code' => ['nullable', 'string', 'size:7', 'regex:/^[A-Z0-9]{7}$/'],
-            'customer_type' => ['nullable', 'in:COMPANY,FREELANCE,PRIVATE'],
-            'status' => ['required', 'in:ACTIVE,INACTIVE,SUSPENDED'],
-            'is_third_party_principal' => ['nullable', 'boolean'],
-            'payment_terms' => ['nullable', 'integer', 'min:0', 'max:3650'],
-            'payment_method_id' => ['nullable', 'exists:payment_methods,id'],
-            'credit_limit' => ['nullable', 'numeric', 'min:0'],
-            'currency_code' => ['nullable', 'string', 'max:3'],
-            'address' => ['nullable', 'string'],
-            'email' => ['nullable', 'email', 'max:100', $emailUnique],
-            'phone' => ['nullable', 'string', 'max:20'],
-            'dichiarazione_intento_protocollo' => ['nullable', 'string', 'max:50', 'required_with:dichiarazione_intento_data'],
-            'dichiarazione_intento_data' => ['nullable', 'date', 'required_with:dichiarazione_intento_protocollo'],
-            'notes' => ['nullable', 'string'],
-            'is_customer' => ['nullable', 'boolean'],
-            'is_supplier' => ['nullable', 'boolean'],
-        ]);
-
-        $validated['is_customer'] = $request->boolean('is_customer');
-        $validated['is_supplier'] = $request->boolean('is_supplier');
-        $validated['is_third_party_principal'] = $request->boolean('is_third_party_principal');
-        $validated['customer_code'] = null;
-
-        if (!$validated['is_customer'] && !$validated['is_supplier']) {
-            return back()->withErrors(['is_customer' => 'Seleziona almeno un ruolo tra Cliente e Fornitore.'])->withInput();
-        }
-
-        if (!$validated['is_customer']) {
-            $validated['customer_code'] = null;
-            $validated['customer_type'] = null;
-            $validated['credit_limit'] = $validated['credit_limit'] ?? 0;
-        }
-
-        $subject->update($validated);
+        $validated = $subjectData->validate($request, 'subject', $subject);
+        $subjectData->save($validated, 'subject', $subject);
 
         return redirect()->route('subjects.show', $subject)->with('success', 'Soggetto aggiornato con successo.');
     }

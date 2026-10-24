@@ -70,8 +70,15 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label for="stock" class="form-label">Disponibilità</label>
-                <input type="number" step="0.001" min="0" class="form-control" id="stock" name="stock" value="{{ $product->stock }}" required>
+                <label for="minimum_stock" class="form-label">Soglia sottoscorta</label>
+                <input type="number" step="0.001" min="0" class="form-control" id="minimum_stock" name="minimum_stock" value="{{ old('minimum_stock', $product->minimum_stock) }}">
+            </div>
+            <div class="col-md-3">
+                <input type="hidden" name="tracks_stock" value="0">
+                <div class="form-check mt-4">
+                    <input type="checkbox" class="form-check-input" id="tracks_stock" name="tracks_stock" value="1" {{ old('tracks_stock', $product->tracks_stock) ? 'checked' : '' }}>
+                    <label class="form-check-label" for="tracks_stock">Gestisci giacenza e sottoscorta</label>
+                </div>
             </div>
         </div>
 

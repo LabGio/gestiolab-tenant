@@ -2,21 +2,20 @@
 
 namespace App\Services;
 
-use App\Models\ReceivedInvoice;
-use App\Models\ReceivedInvoiceLine;
 use App\Models\CodiceIva;
 use App\Models\FatturapaNotification;
-use App\Models\Supplier;
 use App\Models\Product;
+use App\Models\ReceivedInvoice;
+use App\Models\ReceivedInvoiceLine;
 use App\Models\StockMovement;
-use App\Services\ProductMatchingService;
+use App\Models\Supplier;
 use App\Services\Accounting\AccountingService;
-use SimpleXMLElement;
+use Exception;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\DB;
+use SimpleXMLElement;
 use Symfony\Component\Process\Process;
-use Exception;
 
 /**
  * Servizio per la gestione della fatturazione passiva
@@ -37,7 +36,8 @@ class PassiveInvoiceService
             return $this->fatturapaService;
         }
 
-        $this->fatturapaService = new FatturapaService();
+        $this->fatturapaService = new FatturapaService;
+
         return $this->fatturapaService;
     }
 
@@ -71,28 +71,29 @@ class PassiveInvoiceService
         $existing = ReceivedInvoice::where('fatturapa_key', $key)->first();
         if ($existing) {
             // Best-effort link.
-            if (empty($existing->notification_id) && !empty($notification->fatturapa_notification_id)) {
+            if (empty($existing->notification_id) && ! empty($notification->fatturapa_notification_id)) {
                 $existing->update(['notification_id' => $notification->fatturapa_notification_id]);
             }
+
             return $existing;
         }
 
         $localPath = (string) ($notification->file_path ?? '');
         if ($localPath === '') {
             $uri = $data['URI'] ?? null;
-            if (!is_string($uri) || trim($uri) === '') {
+            if (! is_string($uri) || trim($uri) === '') {
                 throw new Exception('File non presente e URI mancante nella notifica Pool.');
             }
 
             $fileName = $notification->file_name
                 ?: basename((string) (parse_url($uri, PHP_URL_PATH) ?: ''))
-                ?: ('pool_' . $notification->id);
+                ?: ('pool_'.$notification->id);
             $fileName = $this->sanitizeFileName($fileName);
 
-            $localPath = 'fatturapa/pool/' . $fileName;
-            if (!Storage::disk('local')->exists($localPath)) {
+            $localPath = 'fatturapa/pool/'.$fileName;
+            if (! Storage::disk('local')->exists($localPath)) {
                 $content = $this->service()->downloadFile($uri);
-                if (!is_string($content) || $content === '') {
+                if (! is_string($content) || $content === '') {
                     throw new Exception('Download fallito (file vuoto o non disponibile).');
                 }
                 Storage::disk('local')->put($localPath, $content);
@@ -104,8 +105,8 @@ class PassiveInvoiceService
             ]);
         }
 
-        if (!Storage::disk('local')->exists($localPath)) {
-            throw new Exception('File non trovato nello storage locale: ' . $localPath);
+        if (! Storage::disk('local')->exists($localPath)) {
+            throw new Exception('File non trovato nello storage locale: '.$localPath);
         }
 
         $absolute = Storage::disk('local')->path($localPath);
@@ -118,7 +119,7 @@ class PassiveInvoiceService
             $xmlContent = file_get_contents($absolute);
         }
 
-        if (!is_string($xmlContent) || trim($xmlContent) === '') {
+        if (! is_string($xmlContent) || trim($xmlContent) === '') {
             throw new Exception('Contenuto XML non disponibile dopo estrazione.');
         }
 
@@ -126,11 +127,11 @@ class PassiveInvoiceService
         $baseName = (string) ($data['NomeFile'] ?? $data['Name'] ?? basename($localPath));
         $baseName = $this->sanitizeFileName($baseName);
         $baseName = preg_replace('/\.p7m$/i', '', $baseName) ?: $baseName;
-        if (!str_ends_with(mb_strtolower($baseName), '.xml')) {
+        if (! str_ends_with(mb_strtolower($baseName), '.xml')) {
             $baseName .= '.xml';
         }
 
-        $receivedPath = 'fatturapa/received/' . $baseName;
+        $receivedPath = 'fatturapa/received/'.$baseName;
         Storage::disk('local')->put($receivedPath, $xmlContent);
 
         $invoice = $this->processReceivedInvoiceXml(
@@ -141,11 +142,11 @@ class PassiveInvoiceService
             true
         );
 
-        if (!$invoice) {
+        if (! $invoice) {
             throw new Exception('Impossibile creare la fattura ricevuta dal file XML.');
         }
 
-        if (!empty($notification->fatturapa_notification_id)) {
+        if (! empty($notification->fatturapa_notification_id)) {
             $invoice->update(['notification_id' => $notification->fatturapa_notification_id]);
         }
 
@@ -156,7 +157,7 @@ class PassiveInvoiceService
     {
         // We rely on openssl CLI. Extracts content without certificate validation.
         $outFile = tempnam(sys_get_temp_dir(), 'fp_xml_');
-        if (!is_string($outFile) || $outFile === '') {
+        if (! is_string($outFile) || $outFile === '') {
             throw new Exception('Impossibile creare file temporaneo per estrazione XML.');
         }
 
@@ -178,6 +179,7 @@ class PassiveInvoiceService
             if ($process->isSuccessful() && file_exists($outFile) && filesize($outFile) > 0) {
                 $xml = file_get_contents($outFile) ?: '';
                 @unlink($outFile);
+
                 return $this->normalizeXmlContent($xml);
             }
 
@@ -185,7 +187,7 @@ class PassiveInvoiceService
         }
 
         @unlink($outFile);
-        throw new Exception('Estrazione XML da .p7m fallita: ' . ($lastError ?: 'errore sconosciuto'));
+        throw new Exception('Estrazione XML da .p7m fallita: '.($lastError ?: 'errore sconosciuto'));
     }
 
     private function normalizeXmlContent(string $content): string
@@ -206,6 +208,7 @@ class PassiveInvoiceService
         $fileName = trim($fileName);
         $fileName = str_replace(['\\', '/'], '_', $fileName);
         $fileName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $fileName) ?: 'file';
+
         return ltrim($fileName, '.');
     }
 
@@ -218,8 +221,9 @@ class PassiveInvoiceService
             // Ottiene la lista dei documenti ricevuti
             $paalData = $this->service()->getPaal();
 
-            if (!$paalData) {
+            if (! $paalData) {
                 Log::warning('Nessun dato PAAL ricevuto da FatturaPA');
+
                 return [];
             }
 
@@ -251,6 +255,7 @@ class PassiveInvoiceService
             Log::error('Errore nel download delle fatture ricevute', [
                 'error' => $e->getMessage(),
             ]);
+
             return [];
         }
     }
@@ -287,14 +292,14 @@ class PassiveInvoiceService
             $report['paal_source'] = $paalResult['source'] ?? null;
             $report['paal_cache_stored_at'] = $paalResult['cache_stored_at'] ?? null;
 
-            if (!$paalData) {
+            if (! $paalData) {
                 $error = [
                     'type' => 'no_paal_data',
                     'message' => 'Nessun dato PAAL ricevuto da FatturaPA',
                     'source' => $paalResult['source'] ?? null,
                 ];
 
-                if (!empty($paalResult['error']) && is_array($paalResult['error'])) {
+                if (! empty($paalResult['error']) && is_array($paalResult['error'])) {
                     $error = array_merge($error, $paalResult['error']);
                 }
 
@@ -308,6 +313,7 @@ class PassiveInvoiceService
                         $direction = ($doc['Direzione'] ?? $doc['Direction'] ?? '');
                         if ($direction !== 'ricezione') {
                             $report['skipped_wrong_direction']++;
+
                             continue;
                         }
 
@@ -316,19 +322,22 @@ class PassiveInvoiceService
                         $rowKey = $doc['Key'] ?? $doc['RowKey'] ?? null;
                         $fatturaaKey = $doc['Id'] ?? $doc['InvoiceId'] ?? null;
 
-                        if (!$rowKey) {
+                        if (! $rowKey) {
                             $report['skipped_missing_key']++;
+
                             continue;
                         }
 
                         if ($fatturaaKey && ReceivedInvoice::where('fatturapa_key', $fatturaaKey)->exists()) {
                             $report['skipped_already_present']++;
+
                             continue;
                         }
 
                         $invoice = $this->downloadReceivedInvoiceOrFail($doc);
-                        if (!$invoice) {
+                        if (! $invoice) {
                             $report['skipped_unknown']++;
+
                             continue;
                         }
 
@@ -370,6 +379,7 @@ class PassiveInvoiceService
                 'error' => $e->getMessage(),
                 'document' => $docData,
             ]);
+
             return null;
         }
     }
@@ -383,7 +393,7 @@ class PassiveInvoiceService
         $rowKey = $docData['Key'] ?? $docData['RowKey'] ?? null;
         $fatturaaKey = $docData['Id'] ?? $docData['InvoiceId'] ?? null;
 
-        if (!$rowKey || $direzione !== 'ricezione') {
+        if (! $rowKey || $direzione !== 'ricezione') {
             return null;
         }
 
@@ -392,26 +402,27 @@ class PassiveInvoiceService
             Log::debug('Fattura ricevuta già presente nel sistema', [
                 'fatturapa_key' => $fatturaaKey,
             ]);
+
             return null;
         }
 
         // Avvia il download
         $downloadStartData = $this->service()->downloadStart($direzione, $rowKey);
 
-        if (!$downloadStartData || !isset($downloadStartData['Complete'])) {
+        if (! $downloadStartData || ! isset($downloadStartData['Complete'])) {
             throw new Exception('Impossibile avviare il download da FatturaPA');
         }
 
         // Scarica il file XML
         $xmlContent = $this->service()->downloadFile($downloadStartData['Complete']);
 
-        if (!$xmlContent) {
+        if (! $xmlContent) {
             throw new Exception('Errore durante il download del file');
         }
 
         // Salva il file
-        $fileName = $downloadStartData['Name'] ?? 'fattura_' . time() . '.xml';
-        $filePath = 'fatturapa/received/' . $fileName;
+        $fileName = $downloadStartData['Name'] ?? 'fattura_'.time().'.xml';
+        $filePath = 'fatturapa/received/'.$fileName;
         Storage::disk('local')->put($filePath, $xmlContent);
 
         // Processa il file XML
@@ -450,10 +461,10 @@ class PassiveInvoiceService
             libxml_clear_errors();
             libxml_use_internal_errors($prev);
 
-            if (!$xml) {
+            if (! $xml) {
                 $first = $errors[0] ?? null;
-                $details = $first ? (trim((string) $first->message) . ' (line ' . (int) $first->line . ')') : 'errore sconosciuto';
-                throw new Exception('Impossibile parsare il file XML: ' . $details);
+                $details = $first ? (trim((string) $first->message).' (line '.(int) $first->line.')') : 'errore sconosciuto';
+                throw new Exception('Impossibile parsare il file XML: '.$details);
             }
 
             // Estrai i dati dalla fattura
@@ -484,7 +495,7 @@ class PassiveInvoiceService
                         $supplier->restore();
                     }
 
-                    if (!$supplier) {
+                    if (! $supplier) {
                         $supplier = Supplier::create([
                             'company_name' => $supplierName,
                             'vat_number' => $supplierVat,
@@ -504,7 +515,7 @@ class PassiveInvoiceService
                         $supplier->restore();
                     }
 
-                    if (!$supplier) {
+                    if (! $supplier) {
                         $supplier = Supplier::create([
                             'company_name' => $supplierName,
                             'vat_number' => null,
@@ -538,7 +549,7 @@ class PassiveInvoiceService
             // - In ordinaria: prima nota + partita doppia automatica
             if (config('features.accounting')) {
                 try {
-                    (new AccountingService())->registerPrimaNotaFromReceivedInvoice($receivedInvoice);
+                    (new AccountingService)->registerPrimaNotaFromReceivedInvoice($receivedInvoice);
                 } catch (\Throwable $e) {
                     // Non blocchiamo il flusso di import: la contabilità può essere attivata/affinata dopo.
                     Log::warning('Registrazione contabile automatica fallita', [
@@ -602,7 +613,7 @@ class PassiveInvoiceService
         if ($supplierName === '') {
             $nome = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Anagrafica']/*[local-name()='Nome']") ?? '');
             $cognome = (string) ($this->xpathFirstText($xml, "//*[local-name()='CedentePrestatore']//*[local-name()='Anagrafica']/*[local-name()='Cognome']") ?? '');
-            $supplierName = trim($nome . ' ' . $cognome);
+            $supplierName = trim($nome.' '.$cognome);
         }
         $data['supplier_name'] = $supplierName;
 
@@ -641,7 +652,7 @@ class PassiveInvoiceService
             $data['total'] = $subtotal + $vatAmount;
         }
 
-        if (!is_string($data['invoice_date']) || trim($data['invoice_date']) === '') {
+        if (! is_string($data['invoice_date']) || trim($data['invoice_date']) === '') {
             throw new Exception('Data fattura mancante nel file XML (DatiGeneraliDocumento/Data).');
         }
 
@@ -658,14 +669,14 @@ class PassiveInvoiceService
     public function extractInvoiceSummaryFromXmlContent(string $content): ?array
     {
         $xmlString = $this->tryExtractXmlString($content);
-        if (!$xmlString) {
+        if (! $xmlString) {
             return null;
         }
 
         $prev = libxml_use_internal_errors(true);
         try {
             $xml = simplexml_load_string($xmlString);
-            if (!$xml instanceof SimpleXMLElement) {
+            if (! $xml instanceof SimpleXMLElement) {
                 return null;
             }
 
@@ -870,7 +881,7 @@ class PassiveInvoiceService
                 ]);
 
                 // New lines default to auto
-                if (!$line->exists) {
+                if (! $line->exists) {
                     $line->accounting_mode = 'auto';
                     $line->inventory_mode = 'auto';
                 }
@@ -890,18 +901,18 @@ class PassiveInvoiceService
             try {
                 $company = \App\Models\CompanySetting::active();
                 $piano = \App\Models\PianoDeiConti::defaultFor($company);
-                $svc = new AccountingService();
+                $svc = new AccountingService;
                 $contoCosto = $svc->getOrCreateSystemAccount($piano, 'purchases_expense');
-                if (!$line->conto_id) {
+                if (! $line->conto_id) {
                     $line->conto_id = $contoCosto->id;
                 }
 
-                if (!$line->codice_iva_id) {
+                if (! $line->codice_iva_id) {
                     $line->loadMissing('conto');
                     $line->codice_iva_id = $line->conto?->default_codice_iva_id;
                 }
 
-                if (!$line->codice_iva_id) {
+                if (! $line->codice_iva_id) {
                     $nature = trim((string) ($line->natura_iva ?? ''));
                     $rate = round((float) ($line->aliquota_iva ?? 0), 2);
                     $vatCode = CodiceIva::query()
@@ -933,11 +944,11 @@ class PassiveInvoiceService
             $changed = false;
             $meta = is_array($line->meta) ? $line->meta : [];
 
-            if (!$line->product_id) {
+            if (! $line->product_id) {
                 $code = trim((string) ($line->product_code ?? ''));
                 if ($code !== '') {
                     $product = Product::query()->where('sku', $code)->first();
-                    if (!$product) {
+                    if (! $product) {
                         $product = Product::query()->where('barcode', $code)->first();
                     }
                     if ($product) {
@@ -952,7 +963,7 @@ class PassiveInvoiceService
             }
 
             // Fallback: supplier-specific alias matching based on line description
-            if (!$line->product_id && $invoice->supplier_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
+            if (! $line->product_id && $invoice->supplier_id && is_string($line->descrizione) && trim($line->descrizione) !== '') {
                 try {
                     $svc = app(ProductMatchingService::class);
                     $match = $svc->matchReceivedInvoiceLine($invoice, $line);
@@ -1007,20 +1018,23 @@ class PassiveInvoiceService
 
         DB::transaction(function () use ($invoice, $lines, &$created, &$skipped) {
             foreach ($lines as $line) {
-                if (!$line->product_id || !$line->inventory_qty || $line->inventory_qty <= 0) {
+                if (! $line->product_id || ! $line->inventory_qty || $line->inventory_qty <= 0) {
                     $skipped++;
+
                     continue;
                 }
 
                 // unique constraint on received_invoice_line_id prevents duplicates
                 if (StockMovement::query()->where('received_invoice_line_id', $line->id)->exists()) {
                     $skipped++;
+
                     continue;
                 }
 
                 $product = Product::lockForUpdate()->find($line->product_id);
-                if (!$product) {
+                if (! $product) {
                     $skipped++;
+
                     continue;
                 }
 
@@ -1038,6 +1052,7 @@ class PassiveInvoiceService
                 ]);
 
                 $product->stock = round((float) $product->stock + (float) $line->inventory_qty, 3);
+                $product->tracks_stock = true;
                 $product->save();
 
                 $created++;
@@ -1162,8 +1177,8 @@ class PassiveInvoiceService
             }
 
             if ((float) $product->stock < (float) $movement->quantity) {
-                $label = trim((string) ($product->name ?? 'prodotto ID ' . $movement->product_id));
-                $blockers[] = 'Giacenza insufficiente per annullare il carico di ' . $label . '.';
+                $label = trim((string) ($product->name ?? 'prodotto ID '.$movement->product_id));
+                $blockers[] = 'Giacenza insufficiente per annullare il carico di '.$label.'.';
             }
         }
 
@@ -1182,11 +1197,12 @@ class PassiveInvoiceService
     private function xpathFirstText(SimpleXMLElement $xml, string $expression): ?string
     {
         $nodes = $xml->xpath($expression);
-        if ($nodes === false || !isset($nodes[0])) {
+        if ($nodes === false || ! isset($nodes[0])) {
             return null;
         }
 
         $value = trim((string) $nodes[0]);
+
         return $value !== '' ? $value : null;
     }
 
@@ -1269,7 +1285,7 @@ class PassiveInvoiceService
      */
     public function downloadXmlFile(ReceivedInvoice $invoice): string
     {
-        if (!Storage::disk('local')->exists($invoice->xml_file_path)) {
+        if (! Storage::disk('local')->exists($invoice->xml_file_path)) {
             throw new Exception('File XML non trovato');
         }
 
@@ -1291,10 +1307,10 @@ class PassiveInvoiceService
         libxml_clear_errors();
         libxml_use_internal_errors($prev);
 
-        if (!$xml) {
+        if (! $xml) {
             $first = $errors[0] ?? null;
-            $details = $first ? (trim((string) $first->message) . ' (line ' . (int) $first->line . ')') : 'errore sconosciuto';
-            throw new Exception('Impossibile parsare il file XML: ' . $details);
+            $details = $first ? (trim((string) $first->message).' (line '.(int) $first->line.')') : 'errore sconosciuto';
+            throw new Exception('Impossibile parsare il file XML: '.$details);
         }
 
         $this->syncReceivedInvoiceLinesFromXml($invoice, $xml);
@@ -1316,9 +1332,9 @@ class PassiveInvoiceService
             if (isset($xml->FatturaBody->Allegati)) {
                 foreach ($xml->FatturaBody->Allegati as $allegato) {
                     $attachments[] = [
-                        'nome_attacco' => (string)$allegato->NomeAttacco ?? '',
-                        'formato_attacco' => (string)$allegato->FormatoAttacco ?? '',
-                        'descrizione_attacco' => (string)$allegato->DescrizioneAttacco ?? '',
+                        'nome_attacco' => (string) $allegato->NomeAttacco ?? '',
+                        'formato_attacco' => (string) $allegato->FormatoAttacco ?? '',
+                        'descrizione_attacco' => (string) $allegato->DescrizioneAttacco ?? '',
                     ];
                 }
             }
@@ -1330,6 +1346,7 @@ class PassiveInvoiceService
                 'invoice_id' => $invoice->id,
                 'error' => $e->getMessage(),
             ]);
+
             return [];
         }
     }

@@ -15,9 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class WorkOrderDdtService
 {
-    public function __construct(private readonly ProductSerialDdtLinker $serialLinker)
-    {
-    }
+    public function __construct(
+        private readonly ProductSerialDdtLinker $serialLinker,
+        private readonly InventoryStockService $inventoryStockService
+    ) {}
 
     public function catalog(): Collection
     {
@@ -66,6 +67,7 @@ class WorkOrderDdtService
             ]);
 
             $this->replaceItems($ddt, $data['items']);
+            $this->inventoryStockService->syncDeliveredDdt($ddt, auth()->id());
 
             return $ddt;
         });
@@ -91,6 +93,7 @@ class WorkOrderDdtService
             ]);
 
             $this->replaceItems($ddt, $data['items']);
+            $this->inventoryStockService->syncDeliveredDdt($ddt, auth()->id());
         });
     }
 
@@ -109,6 +112,7 @@ class WorkOrderDdtService
             $this->deleteSignature($ddt->recipient_signature_path);
             $this->deleteSignature($ddt->driver_signature_path);
             $connection = $ddt->getConnectionName();
+            $this->inventoryStockService->syncDeliveredDdt($ddt, auth()->id(), false);
             $ddt->delete();
             $this->serialLinker->refreshSerialStatuses($serialIds, $connection);
         });
@@ -197,7 +201,7 @@ class WorkOrderDdtService
         $workOrder->loadMissing('workOrderable');
         $customer = $workOrder->workOrderable?->customer;
 
-        if (!$customer instanceof Customer) {
+        if (! $customer instanceof Customer) {
             throw ValidationException::withMessages([
                 'work_order' => 'La WorkOrder non ha un cliente valido per creare un DDT.',
             ]);
@@ -218,7 +222,7 @@ class WorkOrderDdtService
             ->ofType('SHIPPING')
             ->exists();
 
-        if (!$valid) {
+        if (! $valid) {
             throw ValidationException::withMessages([
                 'shipping_address_id' => 'Indirizzo di spedizione non valido per il cliente della WorkOrder.',
             ]);
@@ -233,7 +237,7 @@ class WorkOrderDdtService
 
         foreach ($items as $index => $item) {
             $product = $products->get((int) $item['product_id']);
-            if (!$product || (int) $product->serials_count === 0) {
+            if (! $product || (int) $product->serials_count === 0) {
                 continue;
             }
 
@@ -256,7 +260,7 @@ class WorkOrderDdtService
 
     private function storeSignatureDataUrl(string $dataUrl, int $ddtId): string
     {
-        if (!str_starts_with($dataUrl, 'data:image/png;base64,')) {
+        if (! str_starts_with($dataUrl, 'data:image/png;base64,')) {
             throw ValidationException::withMessages([
                 'recipient_signature_data' => 'Firma non valida (atteso PNG).',
             ]);
@@ -269,7 +273,7 @@ class WorkOrderDdtService
             ]);
         }
 
-        $path = 'ddt-signatures/ddt_' . $ddtId . '_recipient_' . now()->format('Ymd_His') . '_' . Str::random(8) . '.png';
+        $path = 'ddt-signatures/ddt_'.$ddtId.'_recipient_'.now()->format('Ymd_His').'_'.Str::random(8).'.png';
         Storage::disk('public')->put($path, $binary);
 
         return $path;
@@ -277,7 +281,7 @@ class WorkOrderDdtService
 
     private function deleteSignature(?string $path): void
     {
-        if (!empty($path)) {
+        if (! empty($path)) {
             Storage::disk('public')->delete(ltrim($path, '/'));
         }
     }

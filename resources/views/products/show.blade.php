@@ -39,7 +39,9 @@
                 @if((float) $product->vat_rate === 0.0)
                     <p class="card-text"><strong>Natura IVA:</strong> {{ $product->nature?->nome ?? '—' }}</p>
                 @endif
-                <p class="card-text"><strong>Disponibilità:</strong> {{ $product->stock }}</p>
+                <p class="card-text"><strong>Disponibilità:</strong> {{ number_format((float) $product->stock, 3, ',', '.') }}</p>
+                <p class="card-text"><strong>Soglia sottoscorta:</strong> {{ number_format((float) $product->minimum_stock, 3, ',', '.') }}</p>
+                <p class="card-text"><strong>Gestione magazzino:</strong> {{ $product->tracks_stock ? 'Attiva' : 'Non attiva' }}</p>
                 <p class="card-text"><strong>Attivo:</strong> {{ $product->is_active ? 'Sì' : 'No' }}</p>
         </div>
     </div>
@@ -188,6 +190,7 @@
         </div>
     </div>
 
+    <a href="{{ route('stock-movements.index', ['product_id' => $product->id]) }}" class="btn btn-outline-primary mt-3">Movimenti magazzino</a>
     <a href="{{ route('products.edit', $product) }}" class="btn btn-warning mt-3">Modifica</a>
     <a href="{{ route('products.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
 </div>

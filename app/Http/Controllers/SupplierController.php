@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Supplier;
-use App\Support\ItalianTaxId;
+use App\Services\SubjectDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -52,10 +52,10 @@ class SupplierController extends Controller
         return view('suppliers.create');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, SubjectDataService $subjects): RedirectResponse
     {
-        $data = $this->validateData($request);
-        $supplier = Supplier::create($data);
+        $data = $subjects->validate($request, 'supplier');
+        $supplier = $subjects->save($data, 'supplier');
 
         return redirect()
             ->route('suppliers.show', $supplier)
@@ -79,10 +79,10 @@ class SupplierController extends Controller
         return view('suppliers.edit', compact('supplier'));
     }
 
-    public function update(Request $request, Supplier $supplier): RedirectResponse
+    public function update(Request $request, Supplier $supplier, SubjectDataService $subjects): RedirectResponse
     {
-        $data = $this->validateData($request, $supplier->id);
-        $supplier->update($data);
+        $data = $subjects->validate($request, 'supplier', $supplier);
+        $subjects->save($data, 'supplier', $supplier);
 
         return redirect()
             ->route('suppliers.show', $supplier)
@@ -106,30 +106,5 @@ class SupplierController extends Controller
         return redirect()
             ->route('suppliers.index')
             ->with('success', 'Fornitore ripristinato');
-    }
-
-    private function validateData(Request $request, ?int $ignoreId = null): array
-    {
-        $request->merge([
-            'vat_number' => ItalianTaxId::normalizeVat($request->input('vat_number')),
-            'tax_code' => ItalianTaxId::normalizeTaxCode($request->input('tax_code')),
-        ]);
-
-        $vatUnique = 'unique:subjects,vat_number';
-        if ($ignoreId) {
-            $vatUnique .= ',' . $ignoreId;
-        }
-
-        return $request->validate([
-            'company_name' => ['required', 'string', 'max:150'],
-            'vat_number' => ['nullable', 'string', 'max:20', 'regex:/^\d{11}$/', $vatUnique],
-            'tax_code' => ['nullable', 'string', 'max:16'],
-            'address' => ['nullable', 'string'],
-            'email' => ['nullable', 'email', 'max:100'],
-            'phone' => ['nullable', 'string', 'max:20'],
-            'payment_terms' => ['nullable', 'integer', 'min:0', 'max:3650'],
-            'status' => ['required', 'in:ACTIVE,INACTIVE'],
-            'notes' => ['nullable', 'string'],
-        ]);
     }
 }

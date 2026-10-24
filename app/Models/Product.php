@@ -10,8 +10,6 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Modello per la gestione dei prodotti.
- *
- * @package App\Models
  */
 class Product extends Model
 {
@@ -31,6 +29,8 @@ class Product extends Model
         'vat_rate',
         'nature_id',
         'stock',
+        'minimum_stock',
+        'tracks_stock',
         'category_id',
         'is_active',
     ];
@@ -41,6 +41,8 @@ class Product extends Model
         'vat_rate' => 'decimal:2',
         'nature_id' => 'integer',
         'stock' => 'decimal:3',
+        'minimum_stock' => 'decimal:3',
+        'tracks_stock' => 'boolean',
         'is_active' => 'boolean',
     ];
 
@@ -57,6 +59,11 @@ class Product extends Model
     public function serials(): HasMany
     {
         return $this->hasMany(ProductSerial::class);
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
     }
 
     public function receivedInvoiceLines(): HasMany
