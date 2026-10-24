@@ -81,6 +81,17 @@
         $totalVat = $invoice->items->sum(function($it){
             return ($it->subtotal ?? 0) * (($it->vat_rate ?? 22.00) / 100);
         });
+        $advanceCompensation = !$invoice->isAdvance() ? (float) $invoice->advanceInvoices->sum(function($advance) {
+            return (float) ($advance->pivot->amount_used ?? ($advance->advance_amount ?? $advance->total ?? 0));
+        }) : 0;
+        $totalWithVat = max(0, $totalWithVat - $advanceCompensation);
+        $statusLabels = [
+            'draft' => 'Bozza',
+            'sent' => 'Inviata',
+            'partially_paid' => 'Parzialmente pagata',
+            'paid' => 'Pagata',
+        ];
+        $statusLabel = $statusLabels[$invoice->status] ?? $invoice->status;
     @endphp
 
     <div class="page-header">
@@ -98,14 +109,14 @@
                                     </td>
                                 @endif
                                 <td class="company-details">
-                                    <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
-                                    <div>
-                                        @if(!empty($company['address']) || !empty($company['tax_info']))
+                                    @if(!empty($company['name']))
+                                        <div class="company">{{ $company['name'] }}</div>
+                                    @endif
+                                    @if(!empty($company['address']) || !empty($company['tax_info']))
+                                        <div>
                                             {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
-                                        @else
-                                            Via Esempio 1 — CAP Città — P.IVA 0000000000
-                                        @endif
-                                    </div>
+                                        </div>
+                                    @endif
                                     @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
                                     <div>
                                         @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
@@ -126,6 +137,7 @@
                     <div class="title">Fattura</div>
                     <div class="row"><strong>Numero:</strong> {{ $invoice->invoice_number ?? $invoice->id }}</div>
                     <div class="row"><strong>Data:</strong> {{ $invoice->invoice_date ? $invoice->invoice_date->format('d/m/Y') : '' }}</div>
+                    <div class="row"><strong>Stato:</strong> {{ $statusLabel }}</div>
                 </td>
             </tr>
         </table>

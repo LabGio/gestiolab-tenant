@@ -76,6 +76,11 @@
         $totalVat = $creditNote->items->sum(function($it){
             return ($it->subtotal ?? 0) * (($it->vat_rate ?? 22.00) / 100);
         });
+        $statusLabels = [
+            'draft' => 'Bozza',
+            'issued' => 'Emessa',
+        ];
+        $statusLabel = $statusLabels[$creditNote->status] ?? $creditNote->status;
 
         $cust = $creditNote->customer ?? null;
         $custAddr = null;
@@ -126,14 +131,14 @@
                                     </td>
                                 @endif
                                 <td class="company-details">
-                                    <div class="company">{{ $company['name'] ?? 'La tua Azienda' }}</div>
-                                    <div>
-                                        @if(!empty($company['address']) || !empty($company['tax_info']))
+                                    @if(!empty($company['name']))
+                                        <div class="company">{{ $company['name'] }}</div>
+                                    @endif
+                                    @if(!empty($company['address']) || !empty($company['tax_info']))
+                                        <div>
                                             {{ str_replace(["\r\n","\n","\r"], ' ', $company['address'] ?? '') }}@if(!empty($company['address']) && !empty($company['tax_info'])) — @endif{{ $company['tax_info'] ?? '' }}
-                                        @else
-                                            Via Esempio 1 — CAP Città — P.IVA 0000000000
-                                        @endif
-                                    </div>
+                                        </div>
+                                    @endif
                                     @if(!empty($company['rea_info']) || !empty($company['phone']) || !empty($company['email']) || !empty($company['website']))
                                     <div>
                                         @if(!empty($company['rea_info'])){{ $company['rea_info'] }}@endif
@@ -154,6 +159,7 @@
                     <div class="title">Nota di Credito</div>
                     <div class="row"><strong>Numero:</strong> {{ $creditNote->credit_note_number ?? $creditNote->id }}</div>
                     <div class="row"><strong>Data:</strong> {{ $creditNote->credit_note_date ? $creditNote->credit_note_date->format('d/m/Y') : '' }}</div>
+                    <div class="row"><strong>Stato:</strong> {{ $statusLabel }}</div>
                     @if(!empty($invLabel))
                         <div class="row"><strong>Da fattura:</strong> {{ $invLabel }}</div>
                     @endif
@@ -242,5 +248,34 @@
             @endforeach
         </tbody>
     </table>
+
+    <div>
+        <strong>Note:</strong>
+        <div style="margin-top:6px;">{{ $creditNote->notes ?? '-' }}</div>
+    </div>
+
+    <script type="text/php">
+        if (isset($pdf)) {
+            $generatedAt = "{{ now()->format('d/m/Y H:i') }}";
+            $leftText = "Documento generato il " . $generatedAt;
+            $size = 8;
+            $font = $fontMetrics->get_font("DejaVu Sans", "normal");
+            $y = $pdf->get_height() - 18;
+            $marginLeft = 20;
+            $marginRight = 20;
+
+            $pdf->page_text($marginLeft, $y, $leftText, $font, $size, [0.45, 0.45, 0.45]);
+
+            $pageCount = method_exists($pdf, 'get_page_count') ? (int) $pdf->get_page_count() : (isset($PAGE_COUNT) ? (int) $PAGE_COUNT : null);
+            if (!empty($pageCount) && $pageCount > 1) {
+                $rightText = "Pagina {PAGE_NUM} di {PAGE_COUNT}";
+                $rightTextForWidth = "Pagina " . $pageCount . " di " . $pageCount;
+                $rightWidth = $fontMetrics->get_text_width($rightTextForWidth, $font, $size);
+                $xRight = $pdf->get_width() - $rightWidth - $marginRight;
+                $pdf->page_text($xRight, $y, $rightText, $font, $size, [0.45, 0.45, 0.45]);
+            }
+        }
+    </script>
+
 </body>
 </html>
