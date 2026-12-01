@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 // use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Models\User;
-use Tests\TestCase;
+use Tests\LegacyBusinessTestCase as TestCase;
 
 class ExampleTest extends TestCase
 {

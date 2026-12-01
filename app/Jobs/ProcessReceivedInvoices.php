@@ -27,6 +27,7 @@ class ProcessReceivedInvoices implements ShouldQueue
      */
     public function handle(): void
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         try {
             Log::info('Inizio processing fatture ricevute');
 

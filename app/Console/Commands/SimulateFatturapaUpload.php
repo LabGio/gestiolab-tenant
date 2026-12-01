@@ -33,6 +33,7 @@ class SimulateFatturapaUpload extends Command
      */
     public function handle()
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         // Se richiesto, mostra la lista delle fatture
         if ($this->option('list')) {
             $this->listInvoices();

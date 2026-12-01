@@ -14,7 +14,7 @@ use App\Services\FinancialDashboardService;
 use App\Services\InventoryStockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
-use Tests\TestCase;
+use Tests\LegacyBusinessTestCase as TestCase;
 
 class FinancialInventorySubjectTest extends TestCase
 {

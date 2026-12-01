@@ -67,7 +67,7 @@ Route::get('/', function () {
         return redirect()->route('login')->with('error', 'Devi effettuare il login per accedere a questa pagina.');
     }
     return view('welcome');
-});
+})->middleware('tenant:web,allow-guest');
 
 // Authentication routes
 Route::get('login', function (Request $request) {
@@ -140,7 +140,7 @@ if (config('features.workorder')) {
 
         Route::post('logout', [WorkerAuthController::class, 'logout'])->name('logout')->middleware('auth:worker');
 
-        Route::middleware('auth:worker')->group(function () {
+        Route::middleware(['auth:worker', 'tenant:worker'])->group(function () {
             Route::get('/', function () {
                 return redirect()->route(config('features.agenda') ? 'wo.agenda.index' : 'wo.work-orders.index');
             })->name('home');
@@ -187,7 +187,7 @@ if (config('features.sales_agents')) {
         Route::post('login', [AgentAuthController::class, 'login'])->name('login.submit')->middleware('guest:agent');
         Route::post('logout', [AgentAuthController::class, 'logout'])->name('logout')->middleware('auth:agent');
 
-        Route::middleware('auth:agent')->group(function () {
+        Route::middleware(['auth:agent', 'tenant:agent'])->group(function () {
             Route::get('/', function () {
                 return redirect()->route(config('features.agenda') ? 'sa.agenda.index' : 'sa.sales-cases.index');
             })->name('home');
@@ -216,8 +216,9 @@ if (config('features.sales_agents')) {
 }
 
 // Raggruppiamo qui tutte le rotte protette usando il middleware di auth standard
-Route::middleware('auth')->group(function () {
-    Route::post('logout', [AuthController::class, 'logout'])->name('logout');
+Route::post('logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
+
+Route::middleware(['auth', 'tenant:web'])->group(function () {
 
     Route::resource('subjects', SubjectController::class);
     Route::patch('subjects/{subject}/restore', [SubjectController::class, 'restore'])->name('subjects.restore');

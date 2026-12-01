@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Notifications\AgentResetPassword;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -12,6 +13,11 @@ class Agent extends Authenticatable
 {
     use HasFactory;
     use Notifiable;
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
 
     protected $fillable = [
         'name',

@@ -32,7 +32,7 @@ class UserController extends Controller
 
     public function create()
     {
-        $roles = Role::query()->orderBy('name')->get();
+        $roles = Role::query()->where('guard_name', 'web')->orderBy('name')->get();
 
         return view('users.create', compact('roles'));
     }
@@ -42,7 +42,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['nullable', 'string', Rule::exists('roles', 'name')],
+            'role' => ['nullable', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
         ]);
 
         // Generate a random temporary password and immediately send a reset link.
@@ -74,7 +74,7 @@ class UserController extends Controller
 
     public function edit(User $user)
     {
-        $roles = Role::query()->orderBy('name')->get();
+        $roles = Role::query()->where('guard_name', 'web')->orderBy('name')->get();
 
         return view('users.edit', compact('user', 'roles'));
     }
@@ -85,7 +85,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['nullable', 'confirmed', $this->passwordRule()],
-            'role' => ['nullable', 'string', Rule::exists('roles', 'name')],
+            'role' => ['nullable', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
         ]);
 
         $user->name = $validated['name'];

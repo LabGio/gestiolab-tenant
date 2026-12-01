@@ -13,6 +13,7 @@ class ProductsCheckUnmatched extends Command
 
     public function handle(): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $supplierId = $this->option('supplier');
         $status = trim((string) $this->option('status'));
         $limit = (int) $this->option('limit');

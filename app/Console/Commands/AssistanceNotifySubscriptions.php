@@ -13,6 +13,7 @@ class AssistanceNotifySubscriptions extends Command
 
     public function handle(AssistanceNotificationService $service): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $dryRun = (bool) $this->option('dry-run');
 
         $counts = $service->notifySubscriptions(dryRun: $dryRun);

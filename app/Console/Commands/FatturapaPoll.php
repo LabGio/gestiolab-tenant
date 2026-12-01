@@ -14,6 +14,7 @@ class FatturapaPoll extends Command
 
     public function handle(): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $apiKey = (string) config('fatturapa.api_key', config('services.fatturapa.api_key', ''));
         if ($apiKey === '') {
             $this->error('FATTURAPA_API_KEY non configurata');

@@ -50,6 +50,11 @@ return [
             'driver' => 'session',
             'provider' => 'agents',
         ],
+
+        'platform' => [
+            'driver' => 'session',
+            'provider' => 'platform_accounts',
+        ],
     ],
 
     /*
@@ -83,6 +88,11 @@ return [
         'agents' => [
             'driver' => 'eloquent',
             'model' => App\Models\Agent::class,
+        ],
+
+        'platform_accounts' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\PlatformAccount::class,
         ],
 
         // 'users' => [

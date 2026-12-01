@@ -17,6 +17,7 @@ class ProductsBackfillSupplierCodeAliases extends Command
 
     public function handle(ProductMatchingService $matcher): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $supplierFilter = $this->option('supplier');
         $limit = max(0, (int) $this->option('limit'));
         $dryRun = (bool) $this->option('dry-run');

@@ -13,6 +13,7 @@ class AgendaSendReminderEmails extends Command
 
     public function handle(AgendaService $agendaService): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $counts = $agendaService->sendDueReminderEmails((bool) $this->option('dry-run'));
 
         $this->info('Done.');

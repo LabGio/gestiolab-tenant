@@ -18,6 +18,7 @@ class FatturapaPoolDownloadFiles extends Command
 
     public function handle(): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $limit = (int) $this->option('limit');
         $pendingOnly = (bool) ((int) $this->option('pending-only'));
         $onlyPassive = (bool) ((int) $this->option('only-passive'));

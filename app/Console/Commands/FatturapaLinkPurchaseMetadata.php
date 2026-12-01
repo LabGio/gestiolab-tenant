@@ -13,6 +13,7 @@ class FatturapaLinkPurchaseMetadata extends Command
 
     public function handle(): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $dryRun = (bool) $this->option('dry-run');
         $limit = (int) $this->option('limit');
         $limit = max(0, $limit);

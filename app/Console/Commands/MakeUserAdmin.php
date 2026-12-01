@@ -16,6 +16,7 @@ class MakeUserAdmin extends Command
 
     public function handle(): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $email = (string) $this->argument('email');
 
         $user = User::where('email', $email)->first();

@@ -3,8 +3,16 @@
 namespace App\Providers;
 
 use App\Services\CompanyService;
+use App\Services\TenantContext;
 use App\Support\DbAuditLogger;
+use App\Support\TenantTransitionLock;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Foundation\Console\Kernel as LaravelConsoleKernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(TenantContext::class);
         $this->app->singleton(CompanyService::class, function ($app) {
             return new CompanyService();
         });
@@ -27,6 +36,31 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         DbAuditLogger::boot();
+
+        Event::listen(CommandStarting::class, function (CommandStarting $event): void {
+            if (in_array($event->command, ['queue:work', 'queue:listen', 'schedule:run', 'schedule:work'], true)) {
+                TenantTransitionLock::deny();
+            }
+        });
+
+        $this->app->booted(function (): void {
+            $kernel = $this->app->make(ConsoleKernel::class);
+            if ($kernel instanceof LaravelConsoleKernel) {
+                $kernel->rerouteSymfonyCommandEvents();
+            }
+        });
+
+        Queue::looping(function (): bool {
+            static $reported = false;
+            app(TenantContext::class)->clear();
+
+            if (!$reported) {
+                Log::warning(TenantTransitionLock::MESSAGE . ' Il worker non preleva job.');
+                $reported = true;
+            }
+
+            return false;
+        });
 
         $vatRates = collect([0, 4, 5, 10, 22]);
 
@@ -49,4 +83,3 @@ class AppServiceProvider extends ServiceProvider
         View::share('vatRates', $vatRates);
     }
 }
-

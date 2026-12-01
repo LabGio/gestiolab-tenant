@@ -14,6 +14,7 @@ class FatturapaTestConnection extends Command
 
     public function handle()
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
         $this->info('  Test Configurazione FatturaPA');
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');

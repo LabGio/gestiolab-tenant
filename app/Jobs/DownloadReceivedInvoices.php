@@ -28,6 +28,7 @@ class DownloadReceivedInvoices implements ShouldQueue
      */
     public function handle(): void
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         try {
             $correlationId = (string) Str::uuid();
             Log::withContext([

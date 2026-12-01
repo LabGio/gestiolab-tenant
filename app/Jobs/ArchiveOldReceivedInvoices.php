@@ -27,6 +27,7 @@ class ArchiveOldReceivedInvoices implements ShouldQueue
      */
     public function handle(): void
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         try {
             Log::info('Inizio archiviazione fatture ricevute', [
                 'days_old' => $this->daysOld,

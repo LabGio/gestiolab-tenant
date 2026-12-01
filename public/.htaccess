@@ -5,6 +5,9 @@
 
     RewriteEngine On
 
+    # Block direct access to public storage during the tenant transition.
+    RewriteRule ^storage(?:/|$) - [F,NC,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

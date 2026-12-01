@@ -1,0 +1,107 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ArchiveOldReceivedInvoices;
+use App\Jobs\DownloadPoolNotificationFiles;
+use App\Jobs\DownloadReceivedInvoices;
+use App\Jobs\PollFatturapaNotifications;
+use App\Jobs\ProcessReceivedInvoices;
+use App\Models\User;
+use App\Support\TenantTransitionLock;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Tests\TestCase;
+
+class TenantTransitionLockTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_business_requests_are_blocked_before_binding_even_for_existing_accounts(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get('/products/999999999')->assertStatus(503);
+        $this->post('/products', [])->assertStatus(503);
+        $this->get('/storage/private-document.pdf')->assertStatus(503);
+        $this->get('/cron/schedule')->assertStatus(503);
+    }
+
+    public function test_health_and_login_page_remain_available_but_login_submission_is_blocked(): void
+    {
+        $this->get('/up')->assertOk();
+        $this->get('/login')->assertOk();
+        $this->post('/login', [])->assertStatus(503);
+        $this->post('/wo/login', [])->assertStatus(503);
+        $this->post('/sa/login', [])->assertStatus(503);
+    }
+
+    public function test_public_logo_and_logout_remain_available(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('company-logos/test-logo.png', 'test logo');
+
+        $this->get('/company-logo/test-logo.png')->assertOk();
+        $this->actingAs(User::factory()->create())->post('/logout')->assertRedirect(route('login'));
+    }
+
+    #[DataProvider('jobs')]
+    public function test_business_jobs_cannot_be_executed_directly(string $job): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(TenantTransitionLock::MESSAGE);
+        (new $job())->handle();
+    }
+
+    public static function jobs(): array
+    {
+        return [
+            [ArchiveOldReceivedInvoices::class],
+            [DownloadPoolNotificationFiles::class],
+            [DownloadReceivedInvoices::class],
+            [PollFatturapaNotifications::class],
+            [ProcessReceivedInvoices::class],
+        ];
+    }
+
+    public function test_queue_worker_is_paused_without_popping_a_pending_job(): void
+    {
+        $id = DB::table('jobs')->insertGetId([
+            'queue' => 'default',
+            'payload' => '{}',
+            'attempts' => 0,
+            'reserved_at' => null,
+            'available_at' => time(),
+            'created_at' => time(),
+        ]);
+
+        $this->assertFalse(Event::until(new Looping('database', 'default')));
+
+        try {
+            Artisan::call('queue:work', ['connection' => 'database', '--once' => true]);
+            $this->fail('Il worker non deve partire durante la conversione.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(TenantTransitionLock::MESSAGE, $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('jobs', ['id' => $id, 'attempts' => 0, 'reserved_at' => null]);
+    }
+
+    public function test_scheduler_and_business_commands_fail_explicitly(): void
+    {
+        foreach (['schedule:run', 'assistance:expire-subscriptions'] as $command) {
+            try {
+                Artisan::call($command);
+                $this->fail("Il comando {$command} deve essere bloccato.");
+            } catch (RuntimeException $exception) {
+                $this->assertSame(TenantTransitionLock::MESSAGE, $exception->getMessage());
+            }
+        }
+    }
+}

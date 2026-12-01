@@ -23,6 +23,7 @@ class DownloadPoolNotificationFiles implements ShouldQueue
 
     public function handle(): void
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $query = FatturapaNotification::query();
 
         if ($this->pendingOnly) {

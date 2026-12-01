@@ -28,6 +28,7 @@ class PollFatturapaNotifications implements ShouldQueue
      */
     public function handle(): void
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         try {
             Log::info('Inizio polling notifiche FatturaPA');
 

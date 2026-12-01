@@ -13,6 +13,7 @@ class BackfillContoDeducibilitaPercentuale extends Command
 
     public function handle(): int
     {
+        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
         $value = round((float) $this->argument('value'), 2);
 
         if ($value < 0 || $value > 100) {
