@@ -1,0 +1,432 @@
+PIANO PER TRASFORMARE GESTIOLAB IN MULTI-TENANT
+Versione di lavoro - 30 novembre 2026
+
+1. SCOPO E COME USARE QUESTO DOCUMENTO
+
+Un tenant è un'azienda che usa GestioLab. Il risultato desiderato è una sola
+applicazione capace di servire più aziende, mantenendo separati dati, utenti,
+documenti, file, integrazioni e moduli attivi.
+
+Questo documento è un piano, non una modifica al software. Ogni blocco contiene
+una spiegazione semplice e un prompt da fornire all'assistente in una sessione
+successiva. Eseguire i blocchi nell'ordine indicato, uno alla volta. Prima di
+passare al successivo, verificare risultato, test e decisioni aperte. Non
+avviare la conversione in produzione finché i passaggi di sicurezza, migrazione
+e collaudo non sono stati completati e approvati.
+
+Nei prompt, «fermati» significa che l'assistente deve chiedere una decisione,
+non scegliere automaticamente. Ogni modifica futura deve rispettare i dati
+esistenti, i cambiamenti già presenti nel progetto e le normali procedure di
+backup e approvazione.
+
+2. SITUAZIONE ATTUALE VERIFICATA NEL PROGETTO
+
+- L'applicazione usa Laravel 12, PHP 8.2 o superiore e Spatie Permission.
+- Le opzioni in config/features.php provengono da variabili d'ambiente comuni
+  all'intera installazione. Alcune rotte in routes/web.php e attività in
+  routes/console.php vengono registrate solo se la funzione è attiva durante
+  l'avvio: non è sufficiente cambiare un valore dopo aver caricato le rotte.
+- Le variabili documentate in config/features.php sono:
+  FEATURE_DDT_FROM_INVOICE, FEATURE_WORKORDER, FEATURE_ASSISTANCE,
+  FEATURE_ACCOUNTING, FEATURE_FATTURAPA_SEND, FEATURE_THIRD_PARTY,
+  FEATURE_SALES_AGENTS e FEATURE_AGENDA. FEATURE_AGENDA non è presente nel
+  file .env esaminato, ma ha comunque un valore predefinito nel codice.
+  Anche variabili non presenti in .env possono quindi influenzare il risultato.
+- CompanySetting::active() seleziona un'azienda attiva senza un tenant;
+  CompanyService usa la chiave cache active_company_settings. Entrambi vanno
+  ripensati per evitare che un'azienda veda impostazioni di un'altra.
+- Esistono tre tipi di accesso, con guard web, worker e agent; le relative
+  credenziali, sessioni e autorizzazioni richiedono una verifica separata.
+- FatturaPA usa configurazione, credenziali, cache, job, file e polling
+  attualmente impostati a livello applicazione. Le attività pianificate
+  includono anche assistenza e promemoria agenda. Esistono inoltre cron CLI
+  in cron/ e rotte HTTP nel CronController, importanti per hosting condivisi.
+- La numerazione usa DOCNUM_START_YEAR e DOCNUM_*_START. Prodotti, documenti,
+  utenti e altre entità hanno vincoli di unicità da valutare caso per caso.
+- Le rotte company-logo e storage possono servire file dal disco pubblico;
+  occorre distinguere esplicitamente file pubblici e documenti riservati,
+  anche quando è presente il collegamento diretto public/storage.
+- AuditLogController contiene un'operazione truncate sull'intera tabella:
+  un amministratore di tenant non deve poter cancellare i log degli altri.
+- L'elenco deriva da una ricognizione del codice, non è un censimento
+  esaustivo. Nella futura implementazione occorre ripetere l'inventario
+  completo, comprese query dirette, viste, comandi, cron e test.
+
+3. PROPOSTA TECNICA INIZIALE, DA APPROVARE
+
+Proposta da confrontare con le esigenze effettive: database applicativo
+condiviso, identificativo tenant_id sulle informazioni aziendali, contesto
+tenant esplicito, vincoli e controlli di accesso su ogni operazione. I dati
+veramente comuni, come alcune tabelle geografiche, possono rimanere condivisi
+solo dopo una classificazione. Un utente potrebbe appartenere a più tenant,
+ma questa scelta deve essere confermata.
+
+Alternativa: un database separato per ogni tenant. Offre un confine diverso,
+ma richiede più lavoro su provisioning, connessioni, migrazioni, backup e
+hosting. Non adottare automaticamente né questa soluzione né un pacchetto
+aggiuntivo senza verificarne compatibilità, costi e supporto.
+
+Nessun identificativo inviato dal browser, nessun menu nascosto e nessun
+semplice global scope Eloquent costituiscono da soli una garanzia di
+isolamento. I prompt successivi prevedono controlli complementari e test
+negativi. In assenza di tenant certo e autorizzato, le operazioni aziendali
+devono fallire in modo esplicito.
+
+======================================================================
+BLOCCO 0 - DECISIONI DI PROGETTO
+======================================================================
+Spiegazione: prima di scrivere codice decidiamo come si distinguono le
+aziende e chi può entrare. Queste scelte condizionano tutto il resto.
+
+PROMPT:
+«Analizza questo piano e il progetto aggiornato. Senza modificare codice,
+presenta un confronto pratico tra database condiviso con tenant_id e database
+separato per tenant, considerando isolamento, costi, manutenzione, backup,
+hosting attuale e migrazioni. Proponi una scelta motivata.
+Chiedimi e registra le decisioni su:
+1) identificazione tenant: sottodominio, dominio dedicato, percorso o scelta
+   dopo il login; verifica DNS, HTTPS e vincoli dell'hosting;
+2) un utente, operaio o agente può appartenere a più aziende? Come avviene
+   l'eventuale cambio azienda?
+3) chi crea e sospende i tenant: amministratore piattaforma, cliente o altro?
+4) i moduli disattivati devono conservare dati e rimanere riattivabili?
+5) quali dati di catalogo sono comuni e quali personalizzabili?
+6) ogni azienda dispone di proprie credenziali FatturaPA e di propria posta,
+   oppure esistono account condivisi? Come si identifica il titolare degli
+   eventi esterni?
+7) quali esigenze di esportazione, conservazione, cancellazione e ripristino
+   per singolo tenant sono richieste?
+Non iniziare lo sviluppo prima delle risposte. Restituisci decisioni,
+alternative, rischi, dipendenze e criteri di accettazione aggiornati.»
+
+Risultato atteso: scelte approvate, compreso il modello di identità e le
+modalità di accesso, senza cambiamenti al software.
+
+======================================================================
+BLOCCO 1 - INVENTARIO E BASE DI CONFRONTO
+======================================================================
+Spiegazione: facciamo l'elenco completo di ciò che appartiene a un'azienda e
+salviamo una fotografia del comportamento attuale prima di modificarlo.
+
+PROMPT:
+«In base alle decisioni del blocco 0, analizza modelli, migrazioni, relazioni,
+tabelle ponte e polimorfiche, rotte, controller, form request, servizi,
+viste, middleware, guard, permessi, comandi, job, cron, storage, cache e
+integrazioni. Per ogni tabella indica: condivisa o tenant, proprietà diretta
+o derivata, relazioni, indici, vincoli e strategia per i dati esistenti.
+Controlla DB::table, SQL diretto, import/export, soft delete, binding delle
+rotte, validazioni exists/unique, ricerca, conteggi, dashboard e observer:
+uno scope Eloquent non protegge necessariamente questi percorsi.
+Elenca per ogni modulo tutte le superfici che lo attivano o lo usano.
+Inventaria tutte le variabili d'ambiente lette in config, app, script e cron,
+incluse quelle assenti da .env. Riporta nomi e significato, mai valori segreti.
+Esegui i test pertinenti disponibili e registra risultati, eventuali errori
+preesistenti e ambiente di prova; non cambiare dati di produzione.
+Produci una matrice verificabile e segnala le decisioni ancora necessarie.»
+
+Risultato atteso: inventario completo, baseline dei test e lista dei rischi.
+
+======================================================================
+BLOCCO 2 - FONDAZIONI E CONTESTO TENANT
+======================================================================
+Spiegazione: introduciamo il concetto di azienda e il modo sicuro per
+riconoscerla, senza ancora esporre tutte le funzionalità.
+
+PROMPT:
+«Implementa le fondamenta secondo il modello approvato. Introduci tenant con
+identificativo stabile, nome, stato e dati minimi; separa ruoli piattaforma e
+ruoli aziendali. Implementa un servizio di contesto esplicito, risolto da una
+fonte attendibile secondo il metodo scelto e verificato rispetto all'utente.
+Per tenant inesistente, sospeso, ambiguo o non autorizzato nega l'accesso;
+non usare automaticamente il primo tenant disponibile.
+Definisci eccezioni esplicite per login, salute e operazioni di piattaforma.
+Assicurati che il contesto sia disponibile prima di binding, autorizzazioni
+e query aziendali, e venga ripulito tra richieste e tra job di processi
+riutilizzati. Non modificare la configurazione globale in modo che un tenant
+possa contaminare il successivo.
+Aggiungi test di risoluzione, cambio tenant, accesso non autorizzato,
+sospensione e richieste consecutive; verifica route cache e config cache.»
+
+Risultato atteso: riconoscimento affidabile del tenant e test verdi, senza
+accessi impliciti ad altre aziende.
+
+======================================================================
+BLOCCO 3 - DATI E RELAZIONI ISOLATI
+======================================================================
+Spiegazione: clienti, prodotti, ordini e tutte le altre informazioni devono
+appartenere all'azienda corretta, non solo apparire filtrati sullo schermo.
+
+PROMPT:
+«Applica gradualmente la strategia dati approvata alla matrice del blocco 1.
+Se si usa un database condiviso, aggiungi tenant_id dove necessario con
+migrazioni progressive, indici e vincoli; assegna proprietà anche ai record
+figli e alle tabelle ponte quando serve a garantire integrità e prestazioni.
+Definisci protezioni database e applicative per impedire relazioni tra tenant
+diversi, incluse relazioni polimorfiche e tabelle senza tenant_id diretto.
+Applica filtri obbligatori a letture, scritture, binding, query dirette,
+aggregazioni e operazioni massive; non consentire tenant_id da input utente
+senza verifica. Verifica exists, unique, importazioni e soft delete.
+Rivedi tutti gli indici globali: per esempio SKU, barcode, nome prodotto,
+numero ordine, documento di conto terzi e codici, decidendo se siano globali
+o unici per tenant. Conserva esplicitamente i vincoli delle tabelle condivise.
+Correggi accesso a CompanySetting::active()/first() e alla cache dell'azienda.
+Testa due tenant con stessi codici e tentativi di lettura, modifica,
+cancellazione e associazione incrociata, anche tramite ID manipolati.»
+
+Risultato atteso: dati e relazioni separati anche in presenza degli stessi
+codici aziendali o di richieste costruite manualmente.
+
+======================================================================
+BLOCCO 4 - UTENTI, ACCESSI E PERMESSI
+======================================================================
+Spiegazione: una persona deve vedere soltanto le aziende per cui è autorizzata
+e avere in ciascuna il ruolo corretto.
+
+PROMPT:
+«Implementa appartenenze, accesso e scelta/cambio tenant secondo il blocco 0
+per tutti i guard web, worker e agent. Stabilisci se email e identità siano
+globali oppure per tenant, senza introdurre ambiguità al login.
+Adegua sessioni, logout, reset password, inviti, link, autorizzazioni,
+policy e binding; un reset non deve permettere accessi incrociati.
+Valuta l'uso delle teams di Spatie Permission o una soluzione equivalente:
+progetta migrazioni per ruoli e assegnazioni esistenti, guard, cache e
+ripristino del team attivo. Un ruolo admin di un tenant non è admin globale.
+Rivedi ogni percorso di amministrazione utenti e portali operai/agenti.
+Testa stesso utente con ruoli differenti, utenze sospese, sessioni concorrenti
+e accessi diretti a dati o portali di un'altra azienda.»
+
+Risultato atteso: autenticazione e permessi coerenti per ogni tenant e guard.
+
+======================================================================
+BLOCCO 5 - MODULI: DALLE VARIABILI .ENV AL TENANT
+======================================================================
+Spiegazione: ogni azienda può avere moduli diversi. Il file .env deve
+continuare a descrivere l'installazione, non cambiare a ogni visita.
+
+PROMPT:
+«Crea un catalogo unico dei moduli e impostazioni tenant persistenti,
+con nomi stabili, tipi validati e servizio centralizzato per conoscere lo
+stato effettivo. Copri tutte le opzioni:
+FEATURE_DDT_FROM_INVOICE, FEATURE_WORKORDER, FEATURE_ASSISTANCE,
+FEATURE_ACCOUNTING, FEATURE_FATTURAPA_SEND, FEATURE_THIRD_PARTY,
+FEATURE_SALES_AGENTS e FEATURE_AGENDA.
+Definisci esplicitamente le dipendenze: verifica almeno workorder con
+assistance, agenda con portali worker/agent, DDT da fattura, terzisti e
+fatturazione attiva/passiva. Non inventare dipendenze senza verificarle.
+Progetta eventuali interruttori di piattaforma come limite superiore
+separato: il risultato effettivo e la precedenza devono essere documentati.
+Migra il tenant esistente usando i valori effettivi della configurazione
+prima del cambio, inclusi default quando una variabile non è impostata;
+salva una sola volta l'esito e non leggere .env per ogni richiesta. Per i
+nuovi tenant definisci un profilo iniziale esplicito approvato.
+Sostituisci i controlli in rotte, controller, servizi, viste, menu, job,
+comandi e cron. Evita registrazione condizionale delle rotte dipendente dal
+tenant: usa controlli a tempo di richiesta compatibili con route cache.
+Un modulo disattivato deve bloccare anche accessi diretti e scritture; la
+conservazione dei dati segue la decisione del blocco 0. Gestisci esplicitamente
+notifiche e job già accodati quando un modulo viene disattivato.
+Testa due tenant con combinazioni opposte, richieste consecutive, route cache,
+accessi diretti, job, dipendenze e riattivazione senza perdita di dati.»
+
+Risultato atteso: moduli indipendenti per azienda, senza riavviare o
+riscrivere .env e senza affidarsi alla sola visibilità dei menu.
+
+======================================================================
+BLOCCO 6 - IMPOSTAZIONI AZIENDALI E NUMERAZIONE
+======================================================================
+Spiegazione: ogni azienda deve usare i propri dati fiscali e la propria
+sequenza di fatture, preventivi e altri documenti.
+
+PROMPT:
+«Associa impostazioni aziendali, indirizzi, logo, dati fiscali, piano dei
+conti e opzioni applicabili al tenant. Rivedi tutti i fallback a
+CompanySetting::active() o first() e non usare mai dati di un'altra azienda.
+Sposta le impostazioni DOCNUM_START_YEAR, DOCNUM_INVOICE_START,
+DOCNUM_CREDIT_NOTE_START, DOCNUM_DDT_START, DOCNUM_QUOTE_START e
+DOCNUM_ORDER_START nella configurazione aziendale, preservando il significato
+dell'anno iniziale e i valori effettivi del tenant esistente.
+Analizza anche le altre numerazioni, incluse quelle del conto terzi. Garantisci
+univocità nell'ambito corretto e generazione concorrente sicura, senza cambiare
+numeri storici o compromettere i requisiti fiscali; valida i duplicati prima
+di aggiungere vincoli. Rivedi generazione XML/PDF, anteprime e controlli.
+Testa stessa numerazione in due tenant, passaggio d'anno, valori iniziali,
+richieste concorrenti e continuità con documenti già emessi.»
+
+Risultato atteso: impostazioni e numerazioni autonome, senza duplicati nello
+stesso ambito e senza alterare documenti storici.
+
+======================================================================
+BLOCCO 7 - FATTURAPA, ASSISTENZA E ALTRE OPZIONI
+======================================================================
+Spiegazione: non ci sono solo moduli accesi o spenti; alcune opzioni e
+credenziali devono appartenere alla singola azienda.
+
+PROMPT:
+«Usa l'inventario per classificare ogni impostazione come infrastruttura
+globale, default di creazione, dato tenant o segreto tenant. Non spostare
+automaticamente tutte le variabili. Esamina in particolare:
+- FATTURAPA_API_KEY, API_BASE, TIMEOUT, HTTP_RETRIES, HTTP_RETRY_SLEEP_MS;
+- FATTURAPA_POLLING_ENABLED, POLLING_INTERVAL, POLLING_TIMEZONE;
+- FATTURAPA_PASSIVE_ENABLED, PASSIVE_AUTO_DOWNLOAD, PASSIVE_AUTO_PROCESS,
+  PASSIVE_ARCHIVE_DAYS, NOTIFICATIONS_ENABLED, NOTIFICATION_EMAIL;
+- FATTURAPA_PAAL_CACHE_ENABLED, PAAL_CACHE_MAX_STALE, PRODUCT_MATCH_THRESHOLD,
+  PRODUCT_MATCH_CACHE_TTL e le opzioni FATTURAPA_XML_*;
+- ASSISTANCE_CALLOUT_FEE, ASSISTANCE_CALLOUT_INCLUDED_MINUTES,
+  ASSISTANCE_HOURLY_RATE, ASSISTANCE_EXPIRING_DAYS_THRESHOLD e
+  ASSISTANCE_REMAINING_MINUTES_LOW_THRESHOLD;
+- ACCOUNTING_DEFAULT_REGIME e configurazioni di posta, mittente e recapiti.
+Verifica utilizzo reale, default e presenza delle variabili: alcune esistono
+solo in config o nel codice e potrebbero non essere in .env. Chiedi conferma
+per quelle la cui proprietà è incerta.
+Conserva i segreti cifrati con gestione sicura delle chiavi; non mostrarli
+in log, export, viste o test e prevedi rotazione e controllo accessi.
+Verifica come FatturaPA identifica account, notifiche e documenti, soprattutto
+se un account è condiviso: non smistare eventi a un tenant senza prova del
+proprietario. Adegua chiavi cache PAAL e matching, deduplicazione, webhook
+eventuali e invii. Testa credenziali distinte, assenti e revocate, eventi
+ambigui, errori del provider e nessuna contaminazione tra aziende.»
+
+Risultato atteso: impostazioni operative e segreti assegnati correttamente,
+senza compromettere l'integrazione con il fornitore esterno.
+
+======================================================================
+BLOCCO 8 - JOB, ATTIVITÀ PIANIFICATE E CRON
+======================================================================
+Spiegazione: le operazioni automatiche lavorano anche senza un utente
+collegato, quindi devono sapere per quale azienda stanno lavorando.
+
+PROMPT:
+«Adegua routes/console.php, tutti i job e comandi applicabili, cron/ e
+CronController. Un dispatcher di piattaforma selezioni i tenant eleggibili;
+ogni lavoro aziendale riceva un tenant_id verificato, inizializzi il contesto
+prima di istanziare servizi e lo ripulisca anche in caso di errore.
+Rispettare moduli, stato tenant e intervalli effettivi, inclusi polling
+FatturaPA, elaborazione fatture passive, assistenza e reminder agenda.
+Evita overlap, duplicazioni e invii ripetuti con lock e chiavi idempotenti
+nell'ambito giusto; gestisci retry, code fallite, tenant sospeso o cancellato.
+Non considerare un errore come successo e non esporre segreti negli output.
+Rivedi funzionamento CLI e HTTP su hosting condiviso, autenticazione dei cron
+e comandi manuali che devono richiedere il tenant o un'esplicita modalità
+piattaforma autorizzata. Documenta i comandi operativi e i loro limiti.
+Testa job consecutivi di tenant diversi nello stesso worker, retry, fallimenti,
+disattivazione durante l'attesa, frequenze differenti e doppia esecuzione.»
+
+Risultato atteso: automazioni affidabili e isolate, anche nei worker di lunga
+durata e nelle modalità cron già utilizzate dal progetto.
+
+======================================================================
+BLOCCO 9 - FILE, CACHE, SESSIONI E LOG
+======================================================================
+Spiegazione: separare il database non basta se file, cache o registri
+continuano a essere condivisi senza controllo.
+
+PROMPT:
+«Censisci logo, PDF, XML, ricevute, allegati, firme e qualsiasi altro file,
+inclusi storage pubblico, symlink e rotta storage/{path}. Classifica ogni
+file come pubblico o riservato. Per i riservati usa storage non accessibile
+direttamente e download autorizzati con verifica tenant; non affidarti a
+nomi difficili da indovinare o al solo filtro della rotta di fallback.
+Separa percorsi, URL, chiavi cache, lock, sessioni e contenuti generati per
+tenant. Migra i file esistenti e aggiorna i riferimenti senza rompere i link
+legittimi; definisci cosa fare dei vecchi URL pubblici.
+Isola audit e log per tenant, includendo contesto e controlli di lettura.
+Sostituisci l'uso di truncate globale per azioni aziendali con un'operazione
+scopata e autorizzata; distingui eventuale manutenzione di piattaforma.
+Evita credenziali e dati personali non necessari nei log.
+Testa accesso diretto e tramite symlink a file altrui, collisioni di nomi,
+cache, log e operazioni di pulizia per due tenant.»
+
+Risultato atteso: nessuna esposizione tra tenant tramite file, cache o audit.
+
+======================================================================
+BLOCCO 10 - GESTIONE TENANT E MODULI NELL'INTERFACCIA
+======================================================================
+Spiegazione: chi gestisce la piattaforma deve poter creare aziende e abilitare
+i moduli, mentre ogni cliente vede solo le proprie impostazioni consentite.
+
+PROMPT:
+«Implementa le schermate approvate per creazione, sospensione e riattivazione
+tenant, assegnazione utenti e configurazione moduli. Separa nettamente i
+permessi dell'amministratore piattaforma da quelli dell'azienda.
+Mostra dipendenze, effetti della disattivazione e stato effettivo; non
+mostrare segreti già salvati. Registra chi ha cambiato moduli e configurazioni
+sensibili e quando. Definisci cosa succede alle sessioni e ai job durante
+la sospensione. Mantieni interfaccia e lingua coerenti con il progetto.
+Testa navigazione, validazione, accessibilità essenziale, tentativi diretti
+non autorizzati e modifiche concorrenti.»
+
+Risultato atteso: gestione comprensibile, tracciabile e protetta.
+
+======================================================================
+BLOCCO 11 - MIGRAZIONE DEI DATI ESISTENTI
+======================================================================
+Spiegazione: la prima azienda deve continuare a lavorare con tutti i dati e
+le impostazioni che già possiede.
+
+PROMPT:
+«Prepara un runbook e una procedura ripetibile per migrare l'installazione
+esistente al primo tenant. Non eseguirla in produzione senza approvazione.
+Prevedi inventario e conteggi iniziali, backup coerente di database e file,
+verifica di ripristino, copia sicura delle impostazioni effettive senza
+registrare segreti in chiaro e una prova completa su copia isolata.
+Usa una migrazione progressiva: introduci colonne e strutture compatibili,
+crea il primo tenant, assegna record e relazioni, converti impostazioni,
+ruoli e file, controlla orfani e incongruenze, poi applica vincoli NOT NULL,
+chiavi e unicità nell'ordine corretto. Per eventuali dati ambigui fermati
+e chiedi, non attribuirli a caso.
+Definisci un intervallo di manutenzione o una strategia equivalente che
+impedisca scritture divergenti durante il trasferimento. Riconcilia conteggi,
+somme e saldi contabili, documenti e numerazioni, accessi, file, configurazioni
+e stato dei job prima e dopo. Documenta un piano di rollback provato con
+backup e codice compatibile: spiega come gestire o impedire nuove scritture
+dopo il taglio, perché tornare a un backup vecchio può perderle.
+Prevedi interruzione sicura, rilancio controllato, criteri di stop/go e
+responsabile dell'approvazione.»
+
+Risultato atteso: migrazione provata su copia, riconciliazione verificabile e
+ritorno indietro realistico senza perdita silenziosa dei dati.
+
+======================================================================
+BLOCCO 12 - COLLAUDO COMPLETO E RILASCIO
+======================================================================
+Spiegazione: verifichiamo il comportamento reale con più aziende prima di
+aprire l'accesso ai clienti.
+
+PROMPT:
+«Esegui test automatici e manuali su almeno due tenant con dati simili e
+moduli differenti. Copri tutti i blocchi precedenti, le funzionalità già
+esistenti e i seguenti casi:
+- lettura, ricerca, esportazione, stampa, modifica e cancellazione tra tenant;
+- URL e ID manipolati, relazioni incrociate, tenant sospeso e senza contesto;
+- login web/worker/agent, reset password, ruoli e cambio tenant;
+- duplicati ammessi tra tenant ma vietati nel medesimo ambito;
+- invio e ricezione FatturaPA simulati, XML/PDF con dati aziendali corretti;
+- cache, file pubblici e riservati, audit, code, cron e processi riutilizzati;
+- cambi moduli, dipendenze, route/config cache, concorrenza e retry;
+- migrazione e ripristino, con confronto di conti, documenti e numerazioni.
+Usa test isolati e provider esterni simulati, senza invii o modifiche reali
+non autorizzati. Esegui i test mirati, poi le suite e i controlli di progetto
+appropriati. Riporta comandi, risultati, problemi preesistenti e blocchi.
+Prepara checklist di rilascio, monitoraggio, assistenza, rollback e conferma
+esplicita dell'utente prima di intervenire in produzione.»
+
+Risultato atteso: evidenze riproducibili di isolamento e compatibilità;
+nessun rilascio se un requisito essenziale non è verificato.
+
+4. CRITERI FINALI DI ACCETTAZIONE
+
+[ ] Ogni richiesta e job aziendale opera con un tenant certo e autorizzato.
+[ ] Nessun utente, operaio o agente accede a dati, file o log di altri tenant.
+[ ] Tutte le otto FEATURE_* elencate sono gestite e testate per tenant,
+    incluse dipendenze, rotte, menu, servizi, comandi e processi automatici.
+[ ] Il tenant originario mantiene valori effettivi, dati, documenti e accessi.
+[ ] Numerazioni e vincoli funzionano per tenant e in concorrenza.
+[ ] Configurazioni e segreti delle integrazioni sono attribuiti correttamente.
+[ ] Job, cron, cache e storage non contaminano un tenant con un altro.
+[ ] Backup, ripristino e rollback sono stati provati con riconciliazione.
+[ ] Documentazione operativa e test aggiornati; rilascio approvato.
+
+Nota: le credenziali e gli altri valori sensibili non devono essere copiati
+in questo piano, nei prompt, nei log o nei ticket. Le variabili di
+infrastruttura, come connessione database, APP_KEY, driver di coda e cache,
+restano globali salvo una scelta architetturale motivata diversa.
