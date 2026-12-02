@@ -5,12 +5,24 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Product;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class InvoicePdfDetailsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $tenant = Tenant::create(['name' => 'Azienda fattura PDF test', 'status' => Tenant::STATUS_ACTIVE]);
+        $account = User::factory()->create(['tenant_id' => $tenant->id]);
+        $this->actingAs($account);
+        app(TenantContext::class)->resolveForGuard('web');
+    }
 
     public function test_invoice_pdf_includes_payment_schedule_bank_and_vat_summary(): void
     {

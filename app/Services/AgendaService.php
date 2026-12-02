@@ -210,9 +210,12 @@ class AgendaService
      */
     public function resolveEmailRecipients(AgendaItem $agendaItem): array
     {
+        $context = app(\App\Services\TenantContext::class);
+        $context->assertTenant((int) $agendaItem->tenant_id);
+        $tenantId = $context->current()->getKey();
         $recipients = [];
 
-        foreach (User::role('admin')->orderBy('name')->get(['id', 'name', 'email']) as $user) {
+        foreach (User::role('admin')->where('tenant_id', $tenantId)->orderBy('name')->get(['id', 'name', 'email']) as $user) {
             if (trim((string) $user->email) === '') {
                 continue;
             }
@@ -224,7 +227,7 @@ class AgendaService
         }
 
         if (in_array($agendaItem->visibility_scope, [AgendaItem::VISIBILITY_ADMIN_AGENTS, AgendaItem::VISIBILITY_EVERYONE], true)) {
-            foreach (Agent::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']) as $agent) {
+            foreach (Agent::query()->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']) as $agent) {
                 if (trim((string) $agent->email) === '') {
                     continue;
                 }
@@ -237,7 +240,7 @@ class AgendaService
         }
 
         if (in_array($agendaItem->visibility_scope, [AgendaItem::VISIBILITY_ADMIN_WORKERS, AgendaItem::VISIBILITY_EVERYONE], true)) {
-            foreach (Worker::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']) as $worker) {
+            foreach (Worker::query()->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']) as $worker) {
                 if (trim((string) $worker->email) === '') {
                     continue;
                 }

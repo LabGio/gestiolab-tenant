@@ -11,11 +11,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Support\Carbon;
 
 class AgendaItem extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const RECURRENCE_NONE = 'none';
     public const RECURRENCE_DAILY = 'daily';
@@ -72,6 +73,7 @@ class AgendaItem extends Model
     ];
 
     protected $fillable = [
+        'tenant_id',
         'subject_id',
         'customer_name',
         'reason',

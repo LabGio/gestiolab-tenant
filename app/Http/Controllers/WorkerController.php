@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PolymorphicDeleteConstraint;
+use Illuminate\Database\QueryException;
 use App\Models\Ddt;
 use App\Models\Ticket;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderTimeEntry;
 use App\Models\WorkTeam;
 use App\Models\Worker;
+use App\Services\TenantContext;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class WorkerController extends Controller
 {
@@ -24,14 +28,14 @@ class WorkerController extends Controller
 
     public function index()
     {
-        $workers = Worker::query()->orderBy('name')->paginate(20);
+        $workers = Worker::query()->forCurrentTenant()->orderBy('name')->paginate(20);
         return view('workers.index', compact('workers'));
     }
 
     public function hoursReport(Request $request)
     {
         $filters = $this->validatedHoursReportFilters($request);
-        $workers = Worker::query()->orderBy('name')->get();
+        $workers = Worker::query()->forCurrentTenant()->orderBy('name')->get();
         $teams = WorkTeam::query()->where('is_active', true)->orderBy('name')->get();
         $entries = $this->hoursReportEntries($filters);
 
@@ -127,7 +131,9 @@ class WorkerController extends Controller
         $data['password'] = Hash::make(Str::random(32));
         $data['is_active'] = (bool) ($data['is_active'] ?? true);
 
-        $worker = Worker::create($data);
+        $worker = new Worker($data);
+        $worker->tenant()->associate(app(TenantContext::class)->current());
+        $worker->save();
 
         $status = PasswordBroker::broker('workers')->sendResetLink(['email' => $worker->email]);
 
@@ -171,7 +177,18 @@ class WorkerController extends Controller
 
     public function destroy(Worker $worker)
     {
-        $worker->delete();
+        try {
+            $worker->delete();
+        } catch (QueryException $exception) {
+            if (!PolymorphicDeleteConstraint::matches($exception, [
+                'work_orders.closed_by.worker', 'work_orders.reopened_by.worker',
+                'agenda_items.created_by.worker', 'agenda_items.updated_by.worker',
+            ])) {
+                throw $exception;
+            }
+
+            return back()->with('error', 'Operaio collegato a eventi agenda o WorkOrder: eliminazione non consentita.');
+        }
         return redirect()->route('workers.index')->with('success', 'Operaio eliminato con successo.');
     }
 
@@ -180,7 +197,7 @@ class WorkerController extends Controller
         $data = $request->validate([
             'from_date' => 'nullable|date',
             'to_date' => 'nullable|date|after_or_equal:from_date',
-            'worker_id' => 'nullable|integer|exists:workers,id',
+            'worker_id' => ['nullable', 'integer', Rule::exists('workers', 'id')->where('tenant_id', app(TenantContext::class)->current()->getKey())],
             'team_id' => 'nullable|integer|exists:work_teams,id',
             'status' => 'nullable|string|in:' . implode(',', array_keys(WorkOrder::STATUS_LABELS)),
         ]);

@@ -10,7 +10,6 @@ use App\Models\Quote;
 use App\Models\WorkOrderTimeEntry;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class AuditLogController extends Controller
@@ -43,7 +42,7 @@ class AuditLogController extends Controller
                 ->with('error', 'Tabella audit_logs non trovata.');
         }
 
-        DB::table('audit_logs')->truncate();
+        AuditLog::query()->delete();
 
         return redirect()
             ->route('audit.index')

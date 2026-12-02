@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -13,13 +14,14 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Product extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, BelongsToTenant;
 
     public const SKU_MAX_LENGTH = 25;
 
     public const SKU_PATTERN = '/^[A-Za-z0-9-]{1,25}$/';
 
     protected $fillable = [
+        'tenant_id',
         'sku',
         'barcode',
         'name',

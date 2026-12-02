@@ -54,6 +54,7 @@ class CreateDdtFromOrders
             // Precompute shipped quantities by order_item_id
             $shippedByOrderItemId = DB::table('ddt_items')
                 ->select('order_item_id', DB::raw('SUM(quantity) as shipped'))
+                ->where('tenant_id', app(TenantContext::class)->current()->getKey())
                 ->whereIn('order_item_id', $orderItemIds->all())
                 ->whereNotNull('order_item_id')
                 ->groupBy('order_item_id')

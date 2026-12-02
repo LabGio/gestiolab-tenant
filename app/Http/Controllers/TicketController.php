@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PolymorphicDeleteConstraint;
+use Illuminate\Database\QueryException;
 use App\Models\Customer;
 use App\Models\CustomerSubscription;
 use App\Models\Ticket;
@@ -216,7 +218,15 @@ class TicketController extends Controller
 
     public function destroy(Ticket $ticket)
     {
-        $ticket->delete();
+        try {
+            $ticket->delete();
+        } catch (QueryException $exception) {
+            if (!PolymorphicDeleteConstraint::matches($exception, ['work_orders.work_orderable.ticket'])) {
+                throw $exception;
+            }
+
+            return back()->with('error', 'Ticket collegato a una WorkOrder: eliminazione non consentita.');
+        }
 
         return redirect()->route('tickets.index')->with('success', 'Ticket eliminato con successo.');
     }

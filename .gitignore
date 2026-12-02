@@ -50,6 +50,10 @@ Thumbs.db
 !/tests/Feature/TenantContextTest.php
 !/tests/Feature/TenantTransitionLockTest.php
 !/tests/Feature/PlatformAccountFoundationTest.php
+!/tests/Feature/AccountEmailConflictAuditTest.php
+!/tests/Feature/TenantDatabaseIntegrityTest.php
+!/tests/Feature/TenantModelWriteIsolationTest.php
+!/tests/Feature/TenantCriticalAccessTest.php
 !/tests/Unit/
 /tests/Unit/**
 !/tests/Unit/AccountingServiceReceivedInvoiceStatusTest.php

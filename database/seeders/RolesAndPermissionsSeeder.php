@@ -9,7 +9,7 @@ use Spatie\Permission\PermissionRegistrar;
 
 class RolesAndPermissionsSeeder extends Seeder
 {
-    public function run(): void
+    public function run(bool $preserveExisting = false): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
@@ -18,7 +18,9 @@ class RolesAndPermissionsSeeder extends Seeder
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $userRole = Role::firstOrCreate(['name' => 'user']);
 
-        $adminRole->givePermissionTo($manageUsers);
+        if (!$preserveExisting || $adminRole->wasRecentlyCreated) {
+            $adminRole->givePermissionTo($manageUsers);
+        }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }

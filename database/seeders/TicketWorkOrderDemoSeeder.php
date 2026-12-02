@@ -6,12 +6,14 @@ use App\Models\Customer;
 use App\Models\Ticket;
 use App\Models\WorkOrder;
 use App\Models\Worker;
+use App\Support\TenantTransitionLock;
 use Illuminate\Database\Seeder;
 
 class TicketWorkOrderDemoSeeder extends Seeder
 {
     public function run(): void
     {
+        app(TenantTransitionLock::class)->checkBusinessOperation();
         $customers = Customer::query()->orderBy('id')->take(3)->get();
         $workers = Worker::query()
             ->whereIn('email', [

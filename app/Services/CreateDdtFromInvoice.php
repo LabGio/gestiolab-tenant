@@ -56,6 +56,7 @@ class CreateDdtFromInvoice
             if ($invoiceItemIds->isNotEmpty()) {
                 $shippedByInvoiceItemId = DB::table('ddt_items')
                     ->select('invoice_item_id', DB::raw('SUM(quantity) as shipped'))
+                    ->where('tenant_id', app(TenantContext::class)->current()->getKey())
                     ->whereIn('invoice_item_id', $invoiceItemIds->all())
                     ->whereNotNull('invoice_item_id')
                     ->groupBy('invoice_item_id')

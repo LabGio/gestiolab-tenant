@@ -75,7 +75,7 @@ class PlatformAccountFoundationTest extends TestCase
         $admin->tenant()->associate(Tenant::create(['name' => 'Azienda A', 'status' => Tenant::STATUS_ACTIVE]));
         $admin->save();
         $admin->assignRole($adminRole);
-        $target = User::factory()->create();
+        $target = User::factory()->create(['tenant_id' => $admin->tenant_id]);
 
         $this->actingAs($admin)->get(route('users.create'))
             ->assertOk()

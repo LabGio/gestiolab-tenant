@@ -10,7 +10,7 @@ class NatureSeeder extends Seeder
     /**
      * Seed the application's database.
      */
-    public function run(): void
+    public function run(bool $preserveExisting = false): void
     {
         $nature = [
             ['nome' => 'N1', 'rif_legge' => 'Escluse ex art. 15 DPR 633/72'],
@@ -37,10 +37,16 @@ class NatureSeeder extends Seeder
         ];
 
         foreach ($nature as $item) {
-            DB::table('nature')->updateOrInsert(
-                ['nome' => $item['nome']],
-                ['rif_legge' => $item['rif_legge']]
-            );
+            if ($preserveExisting) {
+                if (!DB::table('nature')->where('nome', $item['nome'])->exists()) {
+                    DB::table('nature')->insert($item);
+                }
+            } else {
+                DB::table('nature')->updateOrInsert(
+                    ['nome' => $item['nome']],
+                    ['rif_legge' => $item['rif_legge']]
+                );
+            }
         }
     }
 }

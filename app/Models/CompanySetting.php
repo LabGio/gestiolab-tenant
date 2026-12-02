@@ -4,11 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
+use App\Services\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class CompanySetting extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const REGIME_SEMPLIFICATA = 'semplificata';
     public const REGIME_ORDINARIA = 'ordinaria';
@@ -35,6 +39,7 @@ class CompanySetting extends Model
     ];
 
     protected $fillable = [
+        'tenant_id',
         'company_name',
         'vat_number',
         'tax_code',
@@ -87,9 +92,6 @@ class CompanySetting extends Model
         return self::TAX_REGIME_OPTIONS;
     }
 
-    /**
-     * Get all addresses for this company.
-     */
     public function addresses(): HasMany
     {
         return $this->hasMany(CompanyAddress::class);
@@ -132,7 +134,30 @@ class CompanySetting extends Model
      */
     public static function active()
     {
-        return self::where('is_active', true)->first();
+        $context = app(TenantContext::class);
+
+        try {
+            $tenantId = $context->current()->getKey();
+        } catch (LogicException) {
+            throw new AuthorizationException('Contesto aziendale obbligatorio.');
+        }
+
+        return self::query()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->first();
+    }
+
+    public static function activeOrFirst(): ?self
+    {
+        $active = self::active();
+        if ($active) {
+            return $active;
+        }
+
+        return self::query()
+            ->where('tenant_id', app(TenantContext::class)->current()->getKey())
+            ->first();
     }
 
     /**

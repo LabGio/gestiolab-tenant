@@ -460,6 +460,7 @@ class InvoiceController extends Controller
 			if ($itemIds->isNotEmpty()) {
 				$shippedByInvoiceItemId = DB::table('ddt_items')
 					->select('invoice_item_id', DB::raw('SUM(quantity) as shipped'))
+					->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())
 					->whereIn('invoice_item_id', $itemIds->all())
 					->whereNotNull('invoice_item_id')
 					->groupBy('invoice_item_id')
@@ -912,7 +913,7 @@ class InvoiceController extends Controller
 		};
 
 		// Company data MUST come from CompanySetting (no env fallbacks)
-		$company = \App\Models\CompanySetting::active() ?? \App\Models\CompanySetting::first();
+		$company = \App\Models\CompanySetting::activeOrFirst();
 		if (!$company) {
 			$companyEditUrl = route('company.edit');
 			$message = '<div class="fw-bold mb-1">Impossibile generare l\'XML: configurazione Azienda mancante.</div>'

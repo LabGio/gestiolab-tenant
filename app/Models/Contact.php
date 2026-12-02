@@ -4,11 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Contact extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     protected $table = 'contacts';
     protected $primaryKey = 'contact_id';
@@ -16,6 +17,7 @@ class Contact extends Model
     public $incrementing = true;
 
     protected $fillable = [
+        'tenant_id',
         'subject_id',
         'customer_id',
         'contact_type',

@@ -6,7 +6,10 @@ use App\Models\Customer;
 use App\Models\ProcessingType;
 use App\Models\Product;
 use App\Models\ThirdPartyPriceList;
+use App\Models\Tenant;
+use App\Models\User;
 use App\Services\ContoTerziService;
+use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -14,6 +17,15 @@ use Tests\TestCase;
 class ContoTerziServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $tenant = Tenant::create(['name' => 'Azienda conto terzi test', 'status' => Tenant::STATUS_ACTIVE]);
+        $account = User::factory()->create(['tenant_id' => $tenant->id]);
+        $this->actingAs($account);
+        app(TenantContext::class)->resolveForGuard('web');
+    }
 
     public function test_get_prezzo_lavorazione_prefers_specific_processing_type_then_generic(): void
     {

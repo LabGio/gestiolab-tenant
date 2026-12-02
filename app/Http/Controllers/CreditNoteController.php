@@ -281,7 +281,7 @@ class CreditNoteController extends Controller
         $creditNote = $credit_note->loadMissing('customer', 'invoice', 'items.product');
 
         // Company data MUST come from CompanySetting (no env fallbacks)
-        $company = \App\Models\CompanySetting::active() ?? \App\Models\CompanySetting::first();
+        $company = \App\Models\CompanySetting::activeOrFirst();
         if (!$company) {
             $companyEditUrl = route('company.edit');
             $message = '<div class="fw-bold mb-1">Impossibile generare l\'XML: configurazione Azienda mancante.</div>'

@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PaymentMethod extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const METHOD_TYPES = [
         'RIMESSA_DIRETTA' => 'Rimessa diretta',
@@ -38,6 +40,7 @@ class PaymentMethod extends Model
     public const ADDITIONAL_DAYS = [5, 10, 15, 20, 25];
 
     protected $fillable = [
+        'tenant_id',
         'name',
         'code',
         'method_type',

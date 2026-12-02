@@ -122,7 +122,7 @@ class FatturapaController extends Controller
         try {
             $service = $this->service();
 
-            $company = CompanySetting::active() ?? CompanySetting::first();
+            $company = CompanySetting::activeOrFirst();
             $preflightErrors = app(FatturaXmlPreflightService::class)->validateInvoice($invoice, $company);
             if (!empty($preflightErrors)) {
                 return redirect()

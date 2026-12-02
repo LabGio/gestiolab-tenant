@@ -16,6 +16,13 @@ class PassiveInvoiceWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpTenantContext();
+    }
+
     #[DataProvider('lineHandlingCases')]
     public function test_update_lines_only_processes_handled_lines_when_automatic_steps_succeed(
         ?string $productId,

@@ -2,6 +2,8 @@
 
 namespace App\Logging;
 
+use App\Services\TenantContext;
+
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Monolog\Handler\AbstractProcessingHandler;
@@ -40,7 +42,15 @@ class DatabaseAuditHandler extends AbstractProcessingHandler
                 }
             }
 
+            $tenantId = null;
+            try {
+                $tenantId = app(TenantContext::class)->current()->getKey();
+            } catch (\Throwable) {
+                $tenantId = null;
+            }
+
             $base = [
+                'tenant_id' => $tenantId,
                 'created_at' => $record->datetime->format('Y-m-d H:i:s'),
                 'level' => $record->level->getName(),
                 'message' => (string) $record->message,

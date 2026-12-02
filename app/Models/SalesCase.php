@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SalesCase extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const STATUS_UNASSIGNED = 'unassigned';
     public const STATUS_PENDING = 'pending';
@@ -33,6 +35,7 @@ class SalesCase extends Model
     ];
 
     protected $fillable = [
+        'tenant_id',
         'customer_id',
         'agent_id',
         'product_id',

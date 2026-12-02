@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AgendaItemController extends Controller
@@ -121,8 +122,8 @@ class AgendaItemController extends Controller
         return [
             'agendaItem' => $agendaItem,
             'customers' => Customer::query()->orderBy('company_name')->get(['id', 'company_name']),
-            'agents' => Agent::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'workers' => Worker::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'agents' => Agent::query()->forCurrentTenant()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'workers' => Worker::query()->forCurrentTenant()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'statusLabels' => AgendaItem::STATUS_LABELS,
             'recurrenceLabels' => AgendaItem::RECURRENCE_LABELS,
             'visibilityLabels' => AgendaItem::VISIBILITY_LABELS,
@@ -142,8 +143,8 @@ class AgendaItemController extends Controller
             'status' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::STATUS_LABELS))],
             'recurrence_frequency' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::RECURRENCE_LABELS))],
             'visibility_scope' => ['required', 'string', 'in:' . implode(',', array_keys(AgendaItem::VISIBILITY_LABELS))],
-            'assigned_agent_id' => ['nullable', 'integer', 'exists:agents,id'],
-            'assigned_worker_id' => ['nullable', 'integer', 'exists:workers,id'],
+            'assigned_agent_id' => ['nullable', 'integer', Rule::exists('agents', 'id')->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())],
+            'assigned_worker_id' => ['nullable', 'integer', Rule::exists('workers', 'id')->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())],
             'send_login_alert' => ['nullable', 'boolean'],
             'send_email' => ['nullable', 'boolean'],
             'reminder_offsets' => ['nullable', 'array'],

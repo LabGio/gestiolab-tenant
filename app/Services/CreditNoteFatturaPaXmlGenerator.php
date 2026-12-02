@@ -29,7 +29,7 @@ class CreditNoteFatturaPaXmlGenerator
             return $digits ?: null;
         };
 
-        $company = CompanySetting::active() ?? CompanySetting::first();
+        $company = CompanySetting::activeOrFirst();
         if (!$company) {
             throw new Exception('Configurazione aziendale non trovata');
         }

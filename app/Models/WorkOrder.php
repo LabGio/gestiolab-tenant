@@ -8,12 +8,52 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use App\Models\Concerns\BelongsToTenant;
+use App\Services\TenantContext;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Auth\Access\AuthorizationException;
+use LogicException;
 
 class WorkOrder extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $workOrder): void {
+            if ($workOrder->exists && !$workOrder->isDirty(['work_orderable_type', 'work_orderable_id'])) {
+                return;
+            }
+
+            $type = $workOrder->work_orderable_type;
+            $id = $workOrder->work_orderable_id;
+            if ($type === null && $id === null) {
+                return;
+            }
+
+            if ($type === null || $id === null) {
+                throw new AuthorizationException('Documento della WorkOrder non valido.');
+            }
+
+            $modelClass = Relation::getMorphedModel($type) ?? $type;
+            if (!$id || !in_array($modelClass, [Ddt::class, Ticket::class], true)) {
+                throw new AuthorizationException('Documento della WorkOrder non valido.');
+            }
+
+            try {
+                $tenantId = app(TenantContext::class)->current()->getKey();
+            } catch (LogicException) {
+                throw new AuthorizationException('Contesto aziendale obbligatorio.');
+            }
+
+            $owner = $modelClass::withoutGlobalScopes()->find($id);
+            if (!$owner || (int) $owner->tenant_id !== (int) $tenantId) {
+                throw new AuthorizationException('Il documento della WorkOrder appartiene ad un altro tenant.');
+            }
+        });
+    }
 
     public const STATUS_OPEN = 'open';
     public const STATUS_IN_PROGRESS = 'in_progress';
@@ -51,6 +91,7 @@ class WorkOrder extends Model
     ];
 
     protected $fillable = [
+        'tenant_id',
         'work_orderable_type',
         'work_orderable_id',
         'team_id',
@@ -90,6 +131,7 @@ class WorkOrder extends Model
     public function workers(): BelongsToMany
     {
         return $this->belongsToMany(Worker::class, 'work_order_worker')
+            ->withPivotValue('tenant_id', app(TenantContext::class)->current()->getKey())
             ->withTimestamps();
     }
 

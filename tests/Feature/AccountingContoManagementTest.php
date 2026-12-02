@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\CompanySetting;
 use App\Models\Conto;
+use App\Models\Tenant;
 use App\Models\User;
+use App\Services\TenantContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SmallBusinessChartOfAccountsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +17,8 @@ class AccountingContoManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected int $tenantId;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -23,7 +27,15 @@ class AccountingContoManagementTest extends TestCase
 
         $this->seed(RolesAndPermissionsSeeder::class);
 
+        $tenant = Tenant::create(['name' => 'Azienda contabile test', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->tenantId = $tenant->id;
+        $probe = User::factory()->create(['tenant_id' => $tenant->id]);
+        app(TenantContext::class)->clear();
+        $this->actingAs($probe);
+        app(TenantContext::class)->resolveForGuard('web');
+
         CompanySetting::factory()->create([
+            'tenant_id' => $tenant->id,
             'company_name' => 'Azienda Test',
             'is_active' => true,
         ]);
@@ -111,7 +123,7 @@ class AccountingContoManagementTest extends TestCase
 
     private function createAdminUser(): User
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['tenant_id' => $this->tenantId]);
         $user->assignRole('admin');
 
         return $user;

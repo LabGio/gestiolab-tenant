@@ -2,14 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Subscription extends Model
 {
+    use HasFactory, BelongsToTenant;
+
     public const TYPE_HOURLY = 'hourly';
     public const TYPE_FLAT_RATE = 'flat_rate';
 
     protected $fillable = [
+        'tenant_id',
         'name',
         'type',
         'monthly_hours',

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Quote;
 use App\Models\SalesCase;
+use App\Services\TenantContext;
 use Database\Factories\ProductCategoryFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -120,11 +121,15 @@ class SalesCaseQuoteVersioningTest extends TestCase
 
     private function createAgent(): Agent
     {
-        return Agent::query()->create([
+        $agent = new Agent([
             'name' => 'Agente Versioni',
             'email' => 'versioni.agent@example.test',
             'password' => Hash::make('Password!123'),
             'is_active' => true,
         ]);
+        $agent->tenant()->associate(app(TenantContext::class)->current());
+        $agent->save();
+
+        return $agent;
     }
 }

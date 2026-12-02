@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PolymorphicDeleteConstraint;
+use Illuminate\Database\QueryException;
 use App\Mail\DdtPdfMail;
 use App\Models\Address;
 use App\Models\Customer;
@@ -775,10 +777,18 @@ class DdtController extends Controller
             ->values()
             ->all();
 
-        DB::transaction(function () use ($ddt) {
-            $this->inventoryStockService->syncDeliveredDdt($ddt, request()->user()?->id, false);
-            $ddt->delete();
-        });
+        try {
+            DB::transaction(function () use ($ddt) {
+                $this->inventoryStockService->syncDeliveredDdt($ddt, request()->user()?->id, false);
+                $ddt->delete();
+            });
+        } catch (QueryException $exception) {
+            if (!PolymorphicDeleteConstraint::matches($exception, ['work_orders.work_orderable.ddt'])) {
+                throw $exception;
+            }
+
+            return back()->with('error', 'DDT collegato a una WorkOrder: eliminazione non consentita.');
+        }
         $this->productSerialDdtLinker->refreshSerialStatuses($serialIds, $ddt->getConnectionName());
 
         return redirect()->route('ddts.index')->with('success', 'DDT eliminato con successo.');

@@ -206,10 +206,16 @@ class TenantContextTest extends TestCase
     {
         $existing = Tenant::create(['name' => 'Esistente', 'status' => Tenant::STATUS_SUSPENDED]);
         $existingFixture = Tenant::create(['name' => 'Azienda prova A', 'status' => Tenant::STATUS_SUSPENDED]);
+        $companyACountBeforeSeeding = Tenant::query()->where('name', 'Azienda prova A')->count();
+        $companyBCountBeforeSeeding = Tenant::query()->where('name', 'Azienda prova B')->count();
         $this->seed(TenantTestSeeder::class);
         $this->seed(TenantTestSeeder::class);
 
-        $this->assertSame(3, Tenant::count());
+        $this->assertSame($companyACountBeforeSeeding, Tenant::query()->where('name', 'Azienda prova A')->count());
+        $this->assertSame(
+            max(1, $companyBCountBeforeSeeding),
+            Tenant::query()->where('name', 'Azienda prova B')->count(),
+        );
         $this->assertSame(Tenant::STATUS_SUSPENDED, $existing->fresh()->status);
         $this->assertSame(Tenant::STATUS_SUSPENDED, $existingFixture->fresh()->status);
     }

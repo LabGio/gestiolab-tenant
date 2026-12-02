@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -11,7 +12,7 @@ use App\Models\FatturapaNotification;
 
 class ReceivedInvoice extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const STATUS_RECEIVED = 'received';
     public const STATUS_PARTIALLY_PROCESSED = 'partially_processed';
@@ -19,6 +20,7 @@ class ReceivedInvoice extends Model
     public const STATUS_ARCHIVED = 'archived';
 
     protected $fillable = [
+        'tenant_id',
         'supplier_id',
         'fatturapa_key',
         'invoice_number',

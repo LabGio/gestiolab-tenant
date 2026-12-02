@@ -1,0 +1,133 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AdvanceInvoiceRelation;
+use App\Models\Customer;
+use App\Models\Ddt;
+use App\Models\InboundDdt;
+use App\Models\InboundDdtItem;
+use App\Models\Invoice;
+use App\Models\Product;
+use App\Models\ProductCategory;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\WorkOrder;
+use App\Services\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class TenantModelWriteIsolationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_updates_cannot_transfer_records_or_change_associations_across_tenants(): void
+    {
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->resolveTenant($a);
+        $categoryA = ProductCategory::create(['name' => 'A']);
+        $product = $this->product($categoryA, 'A');
+
+        $this->resolveTenant($b);
+        $categoryB = ProductCategory::create(['name' => 'B']);
+        $this->assertRejected(fn () => $product->update(['name' => 'Altro tenant']));
+        $this->assertRejected(fn () => $product->delete());
+
+        $this->resolveTenant($a);
+        $this->assertRejected(fn () => $product->update(['tenant_id' => $b->id]));
+        $product->refresh();
+        $this->assertRejected(fn () => $product->update(['category_id' => $categoryB->id]));
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id, 'tenant_id' => $a->id, 'category_id' => $categoryA->id, 'name' => 'A',
+        ]);
+    }
+
+    public function test_children_are_scoped_and_reject_cross_tenant_parents(): void
+    {
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->resolveTenant($a);
+        $customer = $this->customer('A');
+        $product = $this->product(ProductCategory::create(['name' => 'A']), 'A');
+        $inbound = InboundDdt::create([
+            'document_number' => 'A', 'document_date' => '2026-12-02', 'principal_customer_id' => $customer->id,
+        ]);
+        $item = $inbound->items()->create(['product_id' => $product->id, 'quantity' => 1]);
+        $invoiceA = Invoice::create(['customer_id' => $customer->id, 'invoice_date' => '2026-12-02']);
+        $invoiceB = Invoice::create(['customer_id' => $customer->id, 'invoice_date' => '2026-12-02']);
+        $relation = AdvanceInvoiceRelation::create([
+            'advance_invoice_id' => $invoiceA->id, 'final_invoice_id' => $invoiceB->id, 'amount_used' => 10,
+        ]);
+
+        $this->assertDatabaseHas('inbound_ddt_items', ['id' => $item->id, 'tenant_id' => $a->id]);
+        $this->assertDatabaseHas('advance_invoice_relations', ['id' => $relation->id, 'tenant_id' => $a->id]);
+        $this->assertTrue($invoiceB->advanceInvoices()->whereKey($invoiceA->id)->exists());
+
+        $this->resolveTenant($b);
+        $this->assertNull(InboundDdtItem::find($item->id));
+        $this->assertNull(AdvanceInvoiceRelation::find($relation->id));
+        $this->assertRejected(fn () => InboundDdtItem::create([
+            'inbound_ddt_id' => $inbound->id, 'product_id' => $product->id, 'quantity' => 1,
+        ]));
+        $this->assertRejected(fn () => AdvanceInvoiceRelation::create([
+            'advance_invoice_id' => $invoiceA->id, 'final_invoice_id' => $invoiceB->id, 'amount_used' => 10,
+        ]));
+    }
+
+    public function test_work_order_polymorphic_owner_is_checked_on_create_and_update(): void
+    {
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->resolveTenant($a);
+        $customerA = $this->customer('A');
+        $ddtA = Ddt::create(['customer_id' => $customerA->id, 'ddt_date' => '2026-12-02']);
+        $workOrder = WorkOrder::create(['work_orderable_type' => Ddt::class, 'work_orderable_id' => $ddtA->id]);
+
+        $this->resolveTenant($b);
+        $customerB = $this->customer('B');
+        $ddtB = Ddt::create(['customer_id' => $customerB->id, 'ddt_date' => '2026-12-02']);
+        $this->assertRejected(fn () => WorkOrder::create([
+            'work_orderable_type' => Ddt::class, 'work_orderable_id' => $ddtA->id,
+        ]));
+        $this->assertRejected(fn () => WorkOrder::create([
+            'work_orderable_type' => User::class, 'work_orderable_id' => $customerB->id,
+        ]));
+
+        $this->resolveTenant($a);
+        $this->assertRejected(fn () => $workOrder->update(['work_orderable_id' => $ddtB->id]));
+        $this->assertDatabaseHas('work_orders', ['id' => $workOrder->id, 'work_orderable_id' => $ddtA->id]);
+    }
+
+    private function resolveTenant(Tenant $tenant): void
+    {
+        app(TenantContext::class)->clear();
+        $this->actingAs(User::factory()->create(['tenant_id' => $tenant->id]));
+        app(TenantContext::class)->resolveForGuard('web');
+    }
+
+    private function customer(string $code): Customer
+    {
+        return Customer::create([
+            'customer_code' => $code, 'company_name' => $code, 'customer_type' => 'COMPANY', 'status' => 'ACTIVE',
+        ]);
+    }
+
+    private function product(ProductCategory $category, string $sku): Product
+    {
+        return Product::create([
+            'category_id' => $category->id, 'sku' => $sku, 'name' => $sku, 'cost_price' => 10, 'selling_price' => 20,
+        ]);
+    }
+
+    private function assertRejected(callable $operation): void
+    {
+        try {
+            $operation();
+            $this->fail('L’operazione tra tenant deve essere rifiutata.');
+        } catch (AuthorizationException) {
+            $this->assertTrue(true);
+        }
+    }
+}

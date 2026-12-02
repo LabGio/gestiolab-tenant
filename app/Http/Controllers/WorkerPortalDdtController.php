@@ -8,7 +8,9 @@ use App\Models\WorkOrder;
 use App\Models\Worker;
 use App\Services\CompanyService;
 use App\Services\WorkOrderDdtService;
+use App\Support\PolymorphicDeleteConstraint;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -86,7 +88,15 @@ class WorkerPortalDdtController extends Controller
         $this->abortIfClosed($workOrder);
         $this->abortIfInvoiced($ddt);
         $ddtId = $ddt->id;
-        $this->ddtService->delete($ddt);
+        try {
+            $this->ddtService->delete($ddt);
+        } catch (QueryException $exception) {
+            if (!PolymorphicDeleteConstraint::matches($exception, ['work_orders.work_orderable.ddt'])) {
+                throw $exception;
+            }
+
+            return back()->with('error', 'DDT collegato a una WorkOrder: eliminazione non consentita.');
+        }
         $this->audit('workorder.ddt.deleted', $workOrder, null, $worker, ['ddt_id' => $ddtId]);
 
         return redirect()->route('wo.work-orders.ddts.index', $workOrder)

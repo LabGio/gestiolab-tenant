@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\TenantContext;
+use App\Support\PolymorphicDeleteConstraint;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Str;
@@ -22,7 +25,7 @@ class UserController extends Controller
 
     public function index()
     {
-        $users = User::query()
+        $users = User::query()->forCurrentTenant()
             ->with('roles')
             ->orderBy('name')
             ->paginate(20);
@@ -49,11 +52,13 @@ class UserController extends Controller
         // The password cast on the User model will hash it automatically.
         $temporaryPassword = Str::random(32);
 
-        $user = User::create([
+        $user = new User([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => $temporaryPassword,
         ]);
+        $user->tenant()->associate(app(TenantContext::class)->current());
+        $user->save();
 
         if (!empty($validated['role'])) {
             $user->syncRoles([$validated['role']]);
@@ -122,13 +127,24 @@ class UserController extends Controller
         }
 
         if ($user->hasRole('admin')) {
-            $adminCount = User::role('admin')->count();
+            $adminCount = User::role('admin')->forCurrentTenant()->count();
             if ($adminCount <= 1) {
                 return back()->with('error', 'Non puoi eliminare l\'ultimo admin.');
             }
         }
 
-        $user->delete();
+        try {
+            $user->delete();
+        } catch (QueryException $exception) {
+            if (!PolymorphicDeleteConstraint::matches($exception, [
+                'work_orders.closed_by.user', 'work_orders.reopened_by.user',
+                'agenda_items.created_by.user', 'agenda_items.updated_by.user',
+            ])) {
+                throw $exception;
+            }
+
+            return back()->with('error', 'Utente collegato a eventi agenda o WorkOrder: eliminazione non consentita.');
+        }
 
         return redirect()->route('users.index')->with('success', 'Utente eliminato correttamente.');
     }

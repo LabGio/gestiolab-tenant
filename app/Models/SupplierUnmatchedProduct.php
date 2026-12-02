@@ -4,17 +4,19 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SupplierUnmatchedProduct extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const STATUS_OPEN = 'open';
     public const STATUS_IGNORED = 'ignored';
     public const STATUS_RESOLVED = 'resolved';
 
     protected $fillable = [
+        'tenant_id',
         'supplier_id',
         'description',
         'status',

@@ -2,9 +2,11 @@
 
 namespace Database\Factories;
 
+use App\Services\TenantContext;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\User>
@@ -23,7 +25,14 @@ class UserFactory extends Factory
      */
     public function definition(): array
     {
+        try {
+            $tenantId = app(TenantContext::class)->current()->getKey();
+        } catch (LogicException) {
+            $tenantId = null;
+        }
+
         return [
+            'tenant_id' => $tenantId,
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),

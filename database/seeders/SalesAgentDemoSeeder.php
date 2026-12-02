@@ -6,6 +6,7 @@ use App\Models\Agent;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\SalesCase;
+use App\Support\TenantTransitionLock;
 use Faker\Factory;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -15,6 +16,7 @@ class SalesAgentDemoSeeder extends Seeder
 {
     public function run(): void
     {
+        app(TenantTransitionLock::class)->checkBusinessOperation();
         if (!Schema::hasTable('agents') || !Schema::hasTable('sales_cases')) {
             return;
         }

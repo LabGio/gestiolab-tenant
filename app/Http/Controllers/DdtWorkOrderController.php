@@ -7,6 +7,7 @@ use App\Models\WorkOrder;
 use App\Models\WorkTeam;
 use App\Models\Worker;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class DdtWorkOrderController extends Controller
 {
@@ -32,7 +33,7 @@ class DdtWorkOrderController extends Controller
         }
 
         $teams = WorkTeam::query()->where('is_active', true)->orderBy('name')->get();
-        $workers = Worker::query()->where('is_active', true)->orderBy('name')->get();
+        $workers = Worker::query()->forCurrentTenant()->where('is_active', true)->orderBy('name')->get();
 
         $totalMinutes = (int) $workOrder->timeEntries()->sum('minutes');
 
@@ -55,7 +56,7 @@ class DdtWorkOrderController extends Controller
         $data = $request->validate([
             'team_id' => 'nullable|integer|exists:work_teams,id',
             'worker_ids' => 'array',
-            'worker_ids.*' => 'integer|exists:workers,id',
+            'worker_ids.*' => ['integer', Rule::exists('workers', 'id')->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())],
             'status' => 'required|string|max:50',
             'job_description' => 'nullable|string',
             'internal_notes' => 'nullable|string',

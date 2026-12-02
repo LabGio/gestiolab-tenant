@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\SalesCase;
 use App\Models\User;
 use App\Notifications\AgentResetPassword;
+use App\Services\TenantContext;
 use Database\Factories\ProductCategoryFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -48,6 +49,7 @@ class SalesAgentFeatureTest extends TestCase
 
         $this->assertSame('Agente Test', $agent->name);
         $this->assertTrue($agent->is_active);
+        $this->assertSame(app(TenantContext::class)->current()->id, $agent->tenant_id);
         Notification::assertSentTo($agent, AgentResetPassword::class);
     }
 
@@ -127,7 +129,7 @@ class SalesAgentFeatureTest extends TestCase
 
     private function createAdminUser(): User
     {
-        $admin = User::factory()->create();
+        $admin = User::factory()->create(['tenant_id' => app(TenantContext::class)->current()->id]);
 
         Role::findOrCreate('admin');
         $admin->assignRole('admin');
@@ -137,11 +139,15 @@ class SalesAgentFeatureTest extends TestCase
 
     private function createAgent(string $email = 'agent@example.test', string $name = 'Agente Test'): Agent
     {
-        return Agent::query()->create([
+        $agent = new Agent([
             'name' => $name,
             'email' => $email,
             'password' => Hash::make('Password!123'),
             'is_active' => true,
         ]);
+        $agent->tenant()->associate(app(TenantContext::class)->current());
+        $agent->save();
+
+        return $agent;
     }
 }

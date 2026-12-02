@@ -4,11 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Address extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const TYPE_BILLING = 'BILLING';
     public const TYPE_SHIPPING = 'SHIPPING';
@@ -20,6 +21,7 @@ class Address extends Model
     public $incrementing = true;
 
     protected $fillable = [
+        'tenant_id',
         'subject_id',
         'customer_id',
         'address_type',

@@ -109,13 +109,13 @@ class WorkOrderDdtService
                 ->values()
                 ->all();
 
-            $this->deleteSignature($ddt->recipient_signature_path);
-            $this->deleteSignature($ddt->driver_signature_path);
             $connection = $ddt->getConnectionName();
             $this->inventoryStockService->syncDeliveredDdt($ddt, auth()->id(), false);
             $ddt->delete();
             $this->serialLinker->refreshSerialStatuses($serialIds, $connection);
         });
+        $this->deleteSignature($ddt->recipient_signature_path);
+        $this->deleteSignature($ddt->driver_signature_path);
     }
 
     public function saveRecipientSignature(Ddt $ddt, string $signedBy, string $dataUrl): void

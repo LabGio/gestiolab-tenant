@@ -12,6 +12,13 @@ class AccountingServiceReceivedInvoiceStatusTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpTenantContext();
+    }
+
     public function test_sync_received_invoice_archive_status_archives_fully_paid_invoice(): void
     {
         $invoice = ReceivedInvoice::create([

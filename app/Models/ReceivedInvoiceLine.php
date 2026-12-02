@@ -4,11 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ReceivedInvoiceLine extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     public const MATCH_STRATEGY_NONE = 'none';
     public const MATCH_STRATEGY_SUPPLIER_CODE_ALIAS = 'supplier_code_alias';
@@ -23,6 +24,7 @@ class ReceivedInvoiceLine extends Model
     protected $table = 'received_invoice_lines';
 
     protected $fillable = [
+        'tenant_id',
         'received_invoice_id',
         'source_hash',
         'line_no',

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\SalesCase;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class SalesCaseController extends Controller
 {
@@ -19,7 +20,7 @@ class SalesCaseController extends Controller
     public function index(Request $request)
     {
         $filters = $request->validate([
-            'agent_id' => ['nullable', 'integer', 'exists:agents,id'],
+            'agent_id' => ['nullable', 'integer', Rule::exists('agents', 'id')->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())],
             'status' => ['nullable', 'string'],
             'customer_id' => ['nullable', 'integer', 'exists:subjects,id'],
             'customer' => ['nullable', 'string', 'max:255'],
@@ -39,7 +40,7 @@ class SalesCaseController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        $agents = Agent::query()->where('is_active', true)->orderBy('name')->get();
+        $agents = Agent::query()->forCurrentTenant()->where('is_active', true)->orderBy('name')->get();
         $customers = Customer::query()->orderBy('company_name')->get(['id', 'company_name']);
         $statusLabels = SalesCase::STATUS_LABELS;
 
@@ -87,7 +88,7 @@ class SalesCaseController extends Controller
     public function report(Request $request)
     {
         $filters = $request->validate([
-            'agent_id' => ['nullable', 'integer', 'exists:agents,id'],
+            'agent_id' => ['nullable', 'integer', Rule::exists('agents', 'id')->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())],
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
         ]);
@@ -130,7 +131,7 @@ class SalesCaseController extends Controller
             ->sortBy('agent_name')
             ->values();
 
-        $agents = Agent::query()->where('is_active', true)->orderBy('name')->get();
+        $agents = Agent::query()->forCurrentTenant()->where('is_active', true)->orderBy('name')->get();
 
         return view('sales_cases.report', compact('salesCases', 'byStatus', 'byAgent', 'agents', 'fromDate', 'toDate', 'filters'));
     }
@@ -139,7 +140,7 @@ class SalesCaseController extends Controller
     {
         return [
             'salesCase' => $salesCase,
-            'agents' => Agent::query()->where('is_active', true)->orderBy('name')->get(),
+            'agents' => Agent::query()->forCurrentTenant()->where('is_active', true)->orderBy('name')->get(),
             'customers' => Customer::query()->orderBy('company_name')->get(['id', 'company_name']),
             'products' => Product::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'statusLabels' => SalesCase::STATUS_LABELS,
@@ -155,7 +156,7 @@ class SalesCaseController extends Controller
     {
         return $request->validate([
             'customer_id' => ['required', 'integer', 'exists:subjects,id'],
-            'agent_id' => ['nullable', 'integer', 'exists:agents,id'],
+            'agent_id' => ['nullable', 'integer', Rule::exists('agents', 'id')->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())],
             'product_id' => ['nullable', 'integer', 'exists:products,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],

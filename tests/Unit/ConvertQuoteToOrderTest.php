@@ -6,6 +6,9 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Quote;
 use App\Models\QuoteItem;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\TenantContext;
 use App\Services\ConvertQuoteToOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +17,15 @@ use Tests\TestCase;
 class ConvertQuoteToOrderTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $tenant = Tenant::create(['name' => 'Azienda quote test', 'status' => Tenant::STATUS_ACTIVE]);
+        $account = User::factory()->create(['tenant_id' => $tenant->id]);
+        $this->actingAs($account);
+        app(TenantContext::class)->resolveForGuard('web');
+    }
 
     public function test_it_throws_if_quote_is_not_accepted(): void
     {

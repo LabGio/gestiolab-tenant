@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Services\TenantContext;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -20,6 +21,7 @@ class CompanySettingFactory extends Factory
         $taxRegimes = ['RF01', 'RF02', 'RF19']; // Ordinario, Contribuenti minimi, Forfettario
 
         return [
+            'tenant_id' => app(TenantContext::class)->current()->getKey(),
             'company_name' => fake()->company(),
             'vat_number' => 'IT' . fake()->numerify('###########'),
             'tax_code' => fake()->numerify('###########'),

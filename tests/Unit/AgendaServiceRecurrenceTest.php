@@ -11,6 +11,13 @@ class AgendaServiceRecurrenceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpTenantContext();
+    }
+
     public function test_it_creates_the_next_recurring_item_when_completed(): void
     {
         $agendaItem = AgendaItem::query()->create([

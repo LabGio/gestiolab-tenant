@@ -4,8 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\CompanySetting;
 use App\Models\CompanyAddress;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CompanyService;
+use App\Services\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,7 +24,10 @@ class CompanySettingTest extends TestCase
     {
         parent::setUp();
 
-        $this->user = User::factory()->create();
+        $tenant = Tenant::create(['name' => 'Azienda impostazioni test', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->user = User::factory()->create(['tenant_id' => $tenant->id]);
+        $this->actingAs($this->user);
+        app(TenantContext::class)->resolveForGuard('web');
         $this->companyService = app(CompanyService::class);
     }
 
@@ -211,5 +218,72 @@ class CompanySettingTest extends TestCase
         $company3 = $this->companyService->getActiveCompany();
 
         $this->assertEquals($company1->id, $company3->id);
+    }
+
+    public function test_company_settings_and_cache_are_isolated_between_two_tenants(): void
+    {
+        $tenantA = app(TenantContext::class)->current();
+        $companyA = CompanySetting::factory()->create([
+            'tenant_id' => $tenantA->id,
+            'company_name' => 'Azienda A',
+            'vat_number' => 'IT00000000000',
+        ]);
+
+        $tenantB = Tenant::create(['name' => 'Azienda B', 'status' => Tenant::STATUS_ACTIVE]);
+        app(TenantContext::class)->clear();
+        $companyB = app(TenantContext::class)->runForJob($tenantB->id, fn () => CompanySetting::factory()->create([
+            'tenant_id' => $tenantB->id,
+            'company_name' => 'Azienda B',
+            'vat_number' => 'IT00000000000',
+        ]));
+        app(TenantContext::class)->resolveForGuard('web');
+
+        $this->assertSame('Azienda A', $this->companyService->getActiveCompany()?->company_name);
+
+        app(TenantContext::class)->clear();
+        $userB = User::factory()->create(['tenant_id' => $tenantB->id]);
+        $this->actingAs($userB);
+        app(TenantContext::class)->resolveForGuard('web');
+
+        $this->assertSame($companyB->id, $this->companyService->getActiveCompany()?->id);
+        $this->assertNotSame($companyA->id, $this->companyService->getActiveCompany()?->id);
+
+        app(TenantContext::class)->clear();
+        $this->actingAs($this->user);
+        app(TenantContext::class)->resolveForGuard('web');
+        $this->assertSame($companyA->id, $this->companyService->getActiveCompany()?->id);
+    }
+
+    public function test_address_operations_reject_an_address_from_another_tenant(): void
+    {
+        $tenantA = app(TenantContext::class)->current();
+        $companyA = CompanySetting::factory()->create(['tenant_id' => $tenantA->id]);
+        $tenantB = Tenant::create(['name' => 'Azienda B', 'status' => Tenant::STATUS_ACTIVE]);
+        app(TenantContext::class)->clear();
+        $addressB = app(TenantContext::class)->runForJob($tenantB->id, function () use ($tenantB) {
+            $companyB = CompanySetting::factory()->create(['tenant_id' => $tenantB->id]);
+            return CompanyAddress::factory()->create([
+                'tenant_id' => $tenantB->id,
+                'company_setting_id' => $companyB->id,
+            ]);
+        });
+        app(TenantContext::class)->resolveForGuard('web');
+
+        $this->assertSame($companyA->tenant_id, $tenantA->id);
+
+        try {
+            $this->companyService->deleteAddress($addressB->id);
+            $this->fail('Un indirizzo esterno al tenant deve essere respinto.');
+        } catch (ModelNotFoundException) {
+            $this->assertDatabaseHas('company_addresses', ['id' => $addressB->id]);
+        }
+    }
+
+    public function test_company_lookup_requires_an_explicit_tenant_context(): void
+    {
+        app(TenantContext::class)->clear();
+
+        $this->expectException(AuthorizationException::class);
+        CompanySetting::active();
     }
 }

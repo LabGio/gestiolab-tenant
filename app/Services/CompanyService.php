@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\CompanySetting;
 use App\Models\CompanyAddress;
+use App\Services\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Cache;
 
 class CompanyService
@@ -14,8 +16,14 @@ class CompanyService
      */
     public function getActiveCompany(): ?CompanySetting
     {
-        return Cache::remember('active_company_settings', 3600, function () {
-            return CompanySetting::with('addresses')->where('is_active', true)->first();
+        $tenantId = app(TenantContext::class)->current()->getKey();
+        $cacheKey = "active_company_settings:tenant:$tenantId";
+
+        return Cache::remember($cacheKey, 3600, function () use ($tenantId) {
+            return CompanySetting::with('addresses')
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->first();
         });
     }
 
@@ -176,7 +184,8 @@ class CompanyService
      */
     public function clearCache(): void
     {
-        Cache::forget('active_company_settings');
+        $tenantId = app(TenantContext::class)->current()->getKey();
+        Cache::forget("active_company_settings:tenant:$tenantId");
     }
 
     /**
@@ -206,9 +215,13 @@ class CompanyService
         }
 
         if ($addressId) {
-            $address = CompanyAddress::findOrFail($addressId);
+            $address = CompanyAddress::query()
+                ->where('tenant_id', $company->tenant_id)
+                ->where('company_setting_id', $company->id)
+                ->findOrFail($addressId);
             $address->update($data);
         } else {
+            $data['tenant_id'] = $company->tenant_id;
             $data['company_setting_id'] = $company->id;
             $address = CompanyAddress::create($data);
         }
@@ -227,7 +240,10 @@ class CompanyService
      */
     public function deleteAddress(int $addressId): bool
     {
-        $address = CompanyAddress::findOrFail($addressId);
+        $tenantId = app(TenantContext::class)->current()->getKey();
+        $address = CompanyAddress::query()
+            ->where('tenant_id', $tenantId)
+            ->findOrFail($addressId);
 
         // Non permettere la cancellazione dell'indirizzo di default se è l'unico
         if ($address->is_default) {

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -12,9 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Invoice extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     protected $fillable = [
+        'tenant_id',
         'customer_id',
         'shipping_address_id',
         'payment_method_id',
@@ -98,7 +100,8 @@ class Invoice extends Model
             'advance_invoice_relations',
             'final_invoice_id',
             'advance_invoice_id'
-        )->withPivot('amount_used')->withTimestamps();
+        )->withPivotValue('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())
+            ->withPivot('amount_used')->withTimestamps();
     }
 
     public function finalInvoices(): BelongsToMany
@@ -108,7 +111,8 @@ class Invoice extends Model
             'advance_invoice_relations',
             'advance_invoice_id',
             'final_invoice_id'
-        )->withPivot('amount_used')->withTimestamps();
+        )->withPivotValue('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())
+            ->withPivot('amount_used')->withTimestamps();
     }
 
     public function advanceRelations(): HasMany

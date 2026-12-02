@@ -2,17 +2,25 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\BlockBusinessDuringTransition;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
-use Tests\LegacyBusinessTestCase as TestCase;
+use Tests\TestCase;
 
 class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+    }
 
     public function test_forgot_password_page_is_accessible_for_guests(): void
     {

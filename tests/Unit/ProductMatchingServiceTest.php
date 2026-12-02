@@ -8,13 +8,26 @@ use App\Models\ReceivedInvoiceLine;
 use App\Models\Supplier;
 use App\Models\SupplierProductAlias;
 use App\Models\SupplierUnmatchedProduct;
+use App\Models\Tenant;
+use App\Models\User;
 use App\Services\ProductMatchingService;
+use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ProductMatchingServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $tenant = Tenant::create(['name' => 'Azienda matching test', 'status' => Tenant::STATUS_ACTIVE]);
+        $account = User::factory()->create(['tenant_id' => $tenant->id]);
+        $this->actingAs($account);
+        app(TenantContext::class)->resolveForGuard('web');
+    }
 
     public function test_exact_alias_matching_increments_confidence_and_updates_last_used(): void
     {

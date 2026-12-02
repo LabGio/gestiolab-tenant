@@ -23,7 +23,7 @@ class FatturaXmlGenerator
             'advanceInvoices',
         ]);
 
-        $this->company = CompanySetting::active() ?? CompanySetting::first()
+        $this->company = CompanySetting::activeOrFirst()
             ?? throw new Exception('Configurazione aziendale non trovata');
     }
 

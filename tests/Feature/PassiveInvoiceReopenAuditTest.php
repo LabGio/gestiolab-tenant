@@ -16,6 +16,13 @@ class PassiveInvoiceReopenAuditTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpTenantContext();
+    }
+
     public function test_reopen_writes_audit_log_on_success(): void
     {
         $invoice = ReceivedInvoice::create([

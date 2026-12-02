@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Illuminate\Validation\Rule;
 
 class WorkOrderController extends Controller
 {
@@ -255,7 +256,7 @@ class WorkOrderController extends Controller
         $data = $request->validate([
             'team_id' => 'nullable|integer|exists:work_teams,id',
             'worker_ids' => 'array',
-            'worker_ids.*' => 'integer|exists:workers,id',
+            'worker_ids.*' => ['integer', Rule::exists('workers', 'id')->where('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())],
             'status' => 'required|string|in:' . implode(',', WorkOrder::EDITABLE_STATUSES),
             'job_description' => 'nullable|string',
             'internal_notes' => 'nullable|string',
@@ -292,7 +293,7 @@ class WorkOrderController extends Controller
         bool $showBillingColumns,
     ): View {
         $teams = WorkTeam::query()->where('is_active', true)->orderBy('name')->get();
-        $workers = Worker::query()->where('is_active', true)->orderBy('name')->get();
+        $workers = Worker::query()->forCurrentTenant()->where('is_active', true)->orderBy('name')->get();
         $totalMinutes = (int) $workOrder->timeEntries()->sum('minutes');
         $workOrder->loadMissing(['closedBy', 'reopenedBy']);
 

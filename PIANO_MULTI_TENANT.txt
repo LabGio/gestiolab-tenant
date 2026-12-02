@@ -5574,11 +5574,73 @@ Terzo incremento: collegamento del contesto e fondazioni di piattaforma
   automatismi, identità e permessi previsto nei blocchi successivi.
   Non distribuire questo incremento o usarlo con più aziende.
 
+Verifiche locali del 2 dicembre 2026 prima di proseguire
+- public/storage è un collegamento esistente verso storage/app/public di
+  un altro progetto locale; la destinazione prevista da questo progetto è
+  invece la propria storage/app/public. Entrambe le directory esistono.
+  Sono stati letti soltanto metadati, senza esaminare o modificare i file
+  dell'altro progetto.
+- Su autorizzazione del committente, il collegamento locale è stato
+  corretto affinché punti alla directory storage/app/public di questo
+  progetto. Le due destinazioni e i loro contenuti non sono stati modificati.
+  Il collegamento è ignorato da Git: va verificato separatamente al deploy.
+- Apache locale è avviato sulla porta 80, con document root /var/www/html;
+  la configurazione letta non identifica questo progetto come sito servito.
+  L'utente Apache www-data non appartiene al gruppo proprietario della home,
+  che non consente l'attraversamento agli altri. Questo non prova la
+  configurazione di produzione, la presenza di alias altrove, né la sicurezza
+  su un server diverso. L'accesso a questo progetto va collaudato sul server
+  effettivo, esponendo solo public e verificando regole e permessi reali.
+- Nell'elenco processi locale non sono stati rilevati worker, scheduler o
+  processi PHP in esecuzione. Il crontab dell'utente non è risultato
+  disponibile o è assente: non è stata verificata la programmazione degli
+  altri utenti, del sistema o dell'hosting. Nessun processo è stato fermato
+  o riavviato. Al deploy ripetere le verifiche sull'ambiente effettivo.
+
+Primo passo verso l'unicità email globale - 2 dicembre 2026
+- Aggiunto un controllo in sola lettura dei quattro archivi account:
+  conta i gruppi di indirizzi coincidenti dopo LOWER e TRIM, usando le regole
+  di confronto del database. Il comando accounts:audit-email-conflicts
+  mostra solo il numero dei gruppi, non gli indirizzi; restituisce errore
+  se rileva conflitti. Non modifica o corregge account.
+- Le prove MySQL coprono tutte le sei coppie di tipi di account, confronto
+  di maiuscole e spazi, conteggio, assenza di indirizzi nell'output e dati
+  invariati. Il controllo è stato eseguito solo su dati di prova; nessun
+  controllo è stato lanciato su database applicativi.
+- Il controllo non applica alcun vincolo e non impedisce inserimenti
+  concorrenti: un risultato senza conflitti non dimostra l'unicità futura.
+  Prima di aprire accessi o provisioning occorre progettare e verificare
+  l'enforcement atomico tra archivi, la gestione dei conflitti esistenti,
+  le regole esatte di confronto e la compatibilità con MySQL/hosting.
+- Dopo il primo passo suite completa: 131 test e 661 asserzioni; dopo
+  l'aggiunta delle sei combinazioni, 8 test mirati e 16 asserzioni
+  superati. Il blocco temporaneo rimane attivo nel codice; nessun deploy
+  o migrazione applicativa è stato eseguito.
+
 ======================================================================
 BLOCCO 3 - DATI E RELAZIONI ISOLATI
 ======================================================================
 Spiegazione: clienti, prodotti, ordini e tutte le altre informazioni devono
 appartenere all'azienda corretta, non solo apparire filtrati sullo schermo.
+
+Primo incremento implementato - 2 dicembre 2026
+- Migrazione MySQL progressiva che aggiunge tenant_id a company_settings e
+  company_addresses, con FK restrittiva verso tenants e indici per tenant.
+  Le colonne restano inizialmente nullable per consentire il completamento
+  graduale della migrazione; non vengono assegnati dati né scelto un primo
+  tenant automaticamente.
+- CompanySetting, CompanyAddress e CompanyService espongono la proprietà
+  tenant, richiedono un contesto esplicito per recuperare l'azienda attiva e
+  separano la cache per tenant. Gli indirizzi vengono modificati o cancellati
+  solo nell'azienda del contesto.
+- Aggiunti test MySQL con due tenant aventi lo stesso codice fiscale, cache
+  distinta per azienda, assenza di contesto e tentativo di cancellare
+  un indirizzo appartenente a un altro tenant. I test mirati sono verdi.
+- Riallineati i fixture aziendali e il test contabile in modo che possiedano
+  esplicitamente tenant e contesto; il seeder del piano dei conti usa ora
+  CompanySetting::active() solo con contesto disponibile.
+- Risultato del primo incremento: 14 test mirati complessivi e 51 asserzioni
+  superati tra impostazioni aziendali e contabilità.
 
 PROMPT:
 «Applica gradualmente la strategia dati approvata alla matrice del blocco 1.
@@ -5626,6 +5688,268 @@ BLOCCO 5 - MODULI: DALLE VARIABILI .ENV AL TENANT
 ======================================================================
 Spiegazione: ogni azienda può avere moduli diversi. Il file .env deve
 continuare a descrivere l'installazione, non cambiare a ogni visita.
+
+Secondo incremento implementato - 2 dicembre 2026
+- Migrazione MySQL progressiva per subjects, addresses, contacts,
+  product_categories e products: tenant_id nullable, FK restrittiva verso
+  tenants e indici composti. Gli unicità globali di customer_code, nome
+  categoria, SKU e barcode sono stati sostituiti da unicità per tenant.
+- Applicato uno scope Eloquent comune BelongsToTenant alle anagrafiche,
+  indirizzi, contatti, categorie e prodotti: letture, creazioni, modifica
+  del tenant esplicito e associazioni incrociate sono controllate dal
+  contesto. Il modello Customer mantiene anche il proprio scope clienti.
+- Corretto il fixture LegacyBusinessTestCase per creare un tenant esplicito
+  nei test legacy e riallineato il test unitario del matching prodotti.
+- Test MySQL dedicati: stessi customer_code, SKU e barcode in due tenant,
+  lettura scopeata e rifiuto di indirizzo associato a soggetto esterno.
+  Test esistenti anagrafiche, contabilità dei soggetti e matching: verdi.
+- Risultato del secondo incremento: test mirati del blocco dati e test
+  legacy direttamente interessati superati; nessun dato applicativo migrato
+  o assegnato automaticamente.
+
+Terzo incremento implementato - 2 dicembre 2026
+- Migrazione MySQL progressiva per orders, quotes, ddts, invoices,
+  credit_notes e le relative tabelle righe: tenant_id nullable, FK
+  restrittiva verso tenants e indici per tenant/documento/prodotto.
+- Gli indici globali delle numerazioni vengono sostituiti da unicità
+  composte per tenant quando applicabile; il test dedicato verifica che
+  due tenant generino lo stesso numero d'ordine nello stesso anno.
+- Aggiunto lo scope tenant ai modelli commerciali e alle righe. Il concern
+  verifica soggetti, prodotti e documenti padre: cliente, ordine, DDT,
+  fattura o nota di credito esterni vengono rifiutati.
+- Riallineati i test legacy di conversione preventivo-ordine, quantità
+  spedite, DDT e PDF fattura. Risultato mirato: 9 test e 32 asserzioni
+  superati tra isolamento documenti e compatibilità esistente.
+
+Quarto incremento implementato - 2 dicembre 2026
+- Migrazione MySQL progressiva per piani dei conti, conti, prima nota,
+  movimenti contabili, scadenze, pagamenti e pagamento_scadenza:
+  tenant_id nullable, FK verso tenants e indici per piano, registrazione o
+  scadenza. Il codice dei conti è reso univoco nell'ambito del tenant e
+  del piano dei conti.
+- I modelli contabili principali usano lo scope tenant; il concern controlla
+  piano, prima nota, conto, scadenza e pagamento associati nella creazione.
+- Riallineato il fixture contabile alla pulizia esplicita del contesto.
+  Migrazione MySQL e test piano dei conti: 3 test e 14 asserzioni superati.
+
+Quinto incremento implementato - 2 dicembre 2026
+- Migrazione MySQL progressiva per work_teams, work_team_worker,
+  work_orders, time entries, firme, sales_cases, agenda_items,
+  agenda_item_reminders, tickets e ticket_work_logs: tenant_id nullable,
+  FK verso tenants e indici per tenant.
+- Il nome delle squadre è reso univoco per tenant. I modelli operativi usano
+  lo scope tenant e le righe figli verificano il documento padre; resta
+  distinta la relazione polimorfica work_orderable da verificare nei blocchi
+  successivi tramite test espliciti.
+- Migrazione applicata al database MySQL di test e workflow work order:
+  8 test e 108 asserzioni superati.
+
+Sesto incremento implementato - 2 dicembre 2026
+- Migrazione MySQL progressiva per stock_movements, product_serials,
+  received_invoices, received_invoice_lines, supplier alias, unmatched
+  product, notifiche FatturaPA e collegamenti fatture anticipate: tenant_id
+  nullable, FK verso tenants e indici per tenant.
+- La chiave FatturaPA fatturapa_key passa da unicità globale a unicità nel
+  singolo tenant. I modelli delle fatture passive, righe, matching e notifiche
+  usano lo scope tenant e verificano fornitori e fatture ricevute associati.
+- Migrazione applicata al database MySQL di test e test passive/matching:
+  13 test e 86 asserzioni superati.
+
+Settimo incremento implementato - 2 dicembre 2026
+- Migrazione MySQL progressiva finale per le tabelle aziendali residue:
+  abbonamenti clienti e pacchetti, configurazioni DDT, seriali di DDT,
+  DDT in ingresso, metodi di pagamento, tipi lavorazione, listini conto terzi,
+  ponte work_order-worker e audit. Sono stati aggiunti tenant_id, FK verso
+  tenants e indici per tenant; unicità name/code/document_number sono state
+  convertite in unicità per tenant dove pertinente.
+- I modelli diretti principali hanno ricevuto il trait BelongsToTenant e
+  tenant_id nei campi mass-assignable. Il DatabaseAuditHandler registra ora
+  tenant_id nei nuovi log.
+- Verifica della migrazione MySQL: migrate:fresh completa fino alla
+  migrazione 2026_12_02_000007 e tutte le colonne tenant sono presenti nelle
+  tabelle finali. Non è stata eseguita alcuna migrazione o cancellazione sul
+  database applicativo.
+- Verifica residue: i test mirati precedenti richiedono il riallineamento dei
+  fixture unitari a un tenant esplicito; tale riallineamento è stato inserito
+  per conto terzi e tipi lavorazione. La suite combinata finale è stata
+  sospesa per assenza di output entro il timeout, quindi non viene usata come
+  prova di approvazione finché non sarà rieseguita separatamente.
+- Diagnosi del 2 dicembre: i test con RefreshDatabase scrivevano audit_logs
+  attraverso mysql_audit, seconda connessione allo stesso database. L'INSERT
+  audit con FK verso il tenant attivo attendeva il commit della transazione
+  aperta da RefreshDatabase, causando attesa indefinita. PHPUnit ora indirizza
+  l'audit sulla connessione mysql transazionale e disattiva solo il log delle
+  query SQL durante i test; gli eventi Eloquent audit restano attivi.
+  Verifica di recupero: CoreTenantDataIsolationTest e
+  WorkOrderWorkflowFeatureTest superati insieme, 10 test e 118 asserzioni.
+- Esito conclusivo del collaudo, 2 dicembre 2026: il gruppo mirato di
+  regressione è passato (47 test, 189 asserzioni) e la suite PHPUnit completa
+  è passata (144 test, 695 asserzioni). Sono stati riallineati i test che
+  richiedevano un contesto tenant e i test guest ora escludono il middleware
+  di blocco transitorio, senza modificarne la policy applicativa.
+
+Stato finale del blocco 3
+- Lo schema applicativo progressivo copre le tabelle aziendali della matrice,
+  salvo dati comuni esplicitamente condivisi come codici IVA, nature, VAT,
+  tabelle geografiche e tecniche di permesso.
+- Le relazioni polimorfiche e i dati privi di tenant diretto richiedono ancora
+  test espliciti a livello di servizio; uno scope Eloquent non è sufficiente
+  da solo per dichiarare il blocco approvato.
+- Il superamento della suite completa chiude il precedente blocco di
+  regressione, ma non sostituisce le verifiche d'isolamento elencate sopra.
+  Il blocco 3 non è ancora approvato né utilizzabile in produzione. Prima
+  dell'approvazione occorre verificare indici e unicità, eseguire test negativi
+  sulle relazioni incrociate, controllare il database reale e completare le
+  verifiche previste dal piano.
+- Controllo statico successivo, 2 dicembre 2026: il blocco non è chiudibile
+  con lo stato attuale. Le migrazioni aggiungono FK semplici da tenant_id a
+  tenants, ma non vincoli composti che garantiscano che le FK aziendali puntino
+  a record dello stesso tenant. Tutti i nuovi tenant_id risultano nullable;
+  le chiavi uniche composte non garantiscono unicità per righe con tenant_id
+  NULL in MySQL.
+- Il trait BelongsToTenant controlla tenant e alcune associazioni soltanto
+  nell'evento creating; non impedisce il cambio tenant o relazioni incrociate
+  durante update, query builder o scritture SQL dirette. La relazione
+  polimorfica work_orderable e le relazioni polimorfiche degli attori non sono
+  validate dal trait.
+- InboundDdtItem e AdvanceInvoiceRelation hanno tenant_id nello schema, ma i
+  rispettivi modelli non applicano BelongsToTenant. Le tabelle ponte
+  work_team_worker, work_order_worker, pagamento_scadenza e ddt_item_serials
+  hanno tenant_id, ma le relazioni Eloquent esaminate non lo impostano né lo
+  filtrano; i metodi sync/attach non verificano in modo generale che entrambi
+  i record associati appartengano allo stesso tenant. In particolare i worker
+  non hanno scope tenant globale e gli ID vengono validati con regole exists
+  non tenant-scoped nei controller esaminati.
+- Le migrazioni dichiarano varie unicità composte per tenant (codici soggetto,
+  SKU/barcode, numerazioni documenti e codici di configurazione), ma la
+  verifica statica non sostituisce un controllo degli indici effettivi su
+  MySQL. Sono quindi richiesti hardening applicativo e/o vincoli database,
+  decisione sul passaggio a tenant_id NOT NULL e test negativi dedicati prima
+  di ripetere l'approvazione.
+- Primo intervento sulle criticità, 2 dicembre 2026: il concern verifica il
+  tenant originale e quello corrente anche negli aggiornamenti Eloquent e
+  controlla le associazioni modificate; aggiunti i modelli delle righe DDT
+  in ingresso e dei collegamenti fra fatture. Le relazioni many-to-many fra
+  fatture filtrano e impostano tenant_id. Il proprietario polimorfico delle
+  WorkOrder è verificato in creazione e modifica. Test MySQL mirati e di
+  regressione: 19 test, 163 asserzioni.
+- Restano aperti i vincoli database e NOT NULL, le scritture massive o SQL,
+  gli altri riferimenti non coperti (inclusi gli attori polimorfici), le
+  tabelle ponte e le validazioni degli ID nei controller. L'intervento non
+  dimostra l'isolamento completo e non autorizza la chiusura del blocco.
+- Intervento successivo sui vincoli, 2 dicembre 2026: la migrazione 000008
+  richiede tenant_id NOT NULL per le tabelle aziendali del blocco 3 e aggiunge
+  FK composte per tutte le FK esistenti fra tabelle dotate di tenant_id,
+  comprese le quattro tabelle ponte. I controlli SQL su MySQL verificano
+  inserimenti e aggiornamenti incrociati, unicità per tenant e casi di
+  cancellazione CASCADE e SET NULL. Un controllo dello schema di test non ha
+  trovato FK semplici fra tabelle tenant prive della corrispondente FK composta.
+- Prima di modificare lo schema, la migrazione segnala i tenant mancanti e i
+  riferimenti incompatibili, senza cancellare o assegnare dati. MySQL non
+  rende transazionali le operazioni DDL: eventuali altri errori durante
+  l'applicazione richiedono un controllo dello schema prima di riprovare.
+  Account e audit_logs conservano tenant_id nullable: gli account non assegnati
+  devono restare gestibili durante la transizione e i log possono essere di
+  piattaforma. Non costituiscono eccezioni ai vincoli delle tabelle aziendali.
+- Le FK composte sono restrittive sugli aggiornamenti: in particolare non è
+  più consentito aggiornare gli ID referenziati con la precedente propagazione
+  CASCADE di categorie prodotto e prodotti. Le normali cancellazioni CASCADE
+  e SET NULL sono state verificate nei casi coperti dai test, non per ogni FK.
+- Su decisione del committente, le opzioni DDT iniziali sono create per ciascun
+  nuovo tenant tramite il modello Tenant, nella stessa transazione. La vecchia
+  migrazione non inserisce più opzioni globali in nuove installazioni; su un
+  database già migrato le righe senza tenant devono essere risolte prima della
+  migrazione 000008, che non le elimina automaticamente.
+- I collegamenti Eloquent delle quattro tabelle ponte impostano e filtrano il
+  tenant; la creazione di utenti, operai e agenti tramite controller associa
+  l'azienda corrente. Restano da limitare al tenant le validazioni e le query
+  sugli account, e da proteggere a livello database le relazioni polimorfiche.
+  Non è quindi ancora possibile dichiarare chiuso il blocco 3.
+- Verifiche MySQL mirate: 48 test e 275 asserzioni; ulteriori 18 test e 70
+  asserzioni per fatture e impostazioni. Il committente ha inoltre eseguito
+  14 test e 94 asserzioni su agenda, vendite, DDT e magazzino. La suite
+  completa si era fermata su una factory ora corretta e va ripetuta.
+- Ulteriore hardening: i log audit e i destinatari agenda sono limitati al
+  tenant; le validazioni delle tabelle aziendali con tenant_id sono filtrate
+  per contesto. Gli account non hanno scope globale, ma le selezioni e i
+  binding modificati sono limitati al tenant; l'unicità email resta globale.
+  La verifica delle altre query e validazioni non è ancora completa.
+- La migrazione 000009 aggiunge vincoli MySQL alle relazioni polimorfiche
+  di proprietario WorkOrder e attori WorkOrder/agenda. Blocca l'eliminazione
+  del DDT o ticket proprietario e dell'account referenziato; i controller
+  mostrano un messaggio per questi vincoli specifici. Le classi ammesse sono
+  Ddt/Ticket e User/Worker/Agent, senza alias morph. La migrazione verifica
+  i dati prima del DDL; eventuali errori DDL possono lasciare modifiche
+  parziali. Rollback e riapplicazione verificati sul database MySQL di test.
+- Test mirati MySQL dopo la migrazione: 26 test e 243 asserzioni; test
+  successivi sui seeder e contabilità: 12 test e 76 asserzioni. La suite
+  completa deve essere ripetuta dopo tutti gli interventi.
+- I vecchi seeder demo di account, agenti e WorkOrder restano bloccati
+  quando richiamati direttamente. CompanySettingSeeder richiede il contesto
+  e modifica solo impostazioni e indirizzi del tenant corrente.
+- Correzione alla precedente classificazione dei codici IVA: contengono
+  riferimenti a conti aziendali e configurazione modificabile. Per decisione
+  del committente, la migrazione 000010 li rende aziendali, con unicità per
+  tenant e FK composte nei due sensi verso i conti e verso i documenti.
+  Anche la chiave di sistema dei conti diventa unica per tenant. Scope,
+  binding e validazioni IVA usano il contesto; il seeder contabile è stato
+  verificato con due tenant. La migrazione si interrompe prima del DDL se
+  esistono codici IVA condivisi e non li cancella né li assegna. Verificati
+  preflight, rollback e riapplicazione su MySQL di test; rollback rifiutato
+  in presenza di duplicati incompatibili con i vecchi indici globali.
+- La migrazione 000011 rende univoco il numero seriale per tenant, coerente
+  con le ricerche e le validazioni già limitate al tenant. Un rollback non
+  può ripristinare l'unicità globale se i tenant hanno seriali coincidenti;
+  rollback e riapplicazione sono stati verificati su MySQL di test.
+- CompanySetting e CompanyAddress applicano ora lo scope e le verifiche di
+  scrittura del tenant; la creazione delle impostazioni predefinite da
+  interfaccia assegna il tenant corrente. Le factory e i test creano i dati
+  aziendali nel rispettivo contesto esplicito.
+- BelongsToTenant controlla anche le eliminazioni di modelli già caricati:
+  l'istanza non può essere cancellata dopo il cambio del contesto aziendale.
+  Le eliminazioni massive restano soggette allo scope della query.
+- Ultimo gruppo di regressione MySQL: 48 test e 282 asserzioni superati per
+  impostazioni aziendali, isolamento, IVA, contabilità e fatture. Un gruppo
+  precedente ha verificato anche le fatture di acconto e i seriali: 36 test
+  e 241 asserzioni. Questi gruppi si sovrappongono e non sostituiscono la
+  suite completa.
+- Dopo il controllo sulle eliminazioni Eloquent: 50 test MySQL e 362
+  asserzioni superati tra isolamento, impostazioni, WorkOrder e contabilità.
+- La suite completa avviata dal committente si è fermata al test 98/167:
+  l'utente destinatario del test ruoli di piattaforma non aveva tenant ed
+  era correttamente escluso dal binding aziendale. Fixture corretta; test
+  mirati dei ruoli e dell'accesso tenant superati: 15 test, 101 asserzioni.
+  La suite completa è stata ripetuta dal committente: 167 test e 853
+  asserzioni superati su MySQL, prima della migrazione 000012.
+- La migrazione 000012 rende univoco l'identificativo delle notifiche
+  FatturaPA per tenant, coerentemente con le credenziali aziendali previste
+  dal piano e lo scope delle query. Test mirati su notifiche e fatture
+  passive: 25 test, 168 asserzioni; rollback e riapplicazione verificati su
+  MySQL di test. Non abilita i job FatturaPA, che richiedono ancora la
+  conversione delle credenziali, dei file e del contesto.
+- Suite completa ripetuta dal committente dopo la migrazione 000012:
+  168 test e 856 asserzioni superati su MySQL.
+- Controllo dello schema MySQL di test dopo le nuove migrazioni: tutte le
+  FK semplici fra tabelle con tenant_id hanno una corrispondente FK composta.
+  Gli indici univoci rimasti senza tenant riguardano email account globali,
+  oppure includono ID di record già globalmente univoci e vincolati al
+  tenant; le associazioni polimorfiche sono protette dalla migrazione 000009.
+- Il nuovo DatabaseSeeder demo è consentito solo in local e testing. Ogni
+  esecuzione crea due nuove aziende con dati commerciali, operativi e
+  contabili isolati, in un'unica transazione, senza svuotare le tabelle né
+  sovrascrivere dati o permessi condivisi esistenti. In ambiente locale le
+  password casuali degli account demo sono mostrate una sola volta nella
+  console dopo il completamento: conservarle in modo sicuro. Gli indirizzi
+  .test non sono caselle reali. L'accesso alle funzionalità aziendali resta
+  soggetto al lock di transizione. I seeder legacy restano bloccati.
+- Test mirati MySQL del seeder: 4 test, 86 asserzioni; verificati esecuzione
+  ripetuta, dati preesistenti, credenziali locali, ambienti vietati, rollback
+  e pulizia del contesto tenant.
+- Restano da verificare le altre modalità d'accesso e i casi non coperti dai
+  test e ripetere la suite completa dopo il nuovo seeder.
+  I comandi FatturaPA
+  che usano CompanySetting::first() restano bloccati, non convertiti. Il
+  blocco 3 non è ancora approvato né utilizzabile in produzione.
 
 PROMPT:
 «Crea un catalogo unico dei moduli e impostazioni tenant persistenti,

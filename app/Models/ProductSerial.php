@@ -4,14 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class ProductSerial extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     protected $fillable = [
+        'tenant_id',
         'product_id',
         'serial_number',
         'status',
@@ -49,6 +51,7 @@ class ProductSerial extends Model
     public function ddtItems(): BelongsToMany
     {
         return $this->belongsToMany(DdtItem::class, 'ddt_item_serials')
+            ->withPivotValue('tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())
             ->withTimestamps();
     }
 }

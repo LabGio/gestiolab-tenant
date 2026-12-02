@@ -4,11 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MovimentoContabile extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     protected $table = 'movimenti_contabili';
 
@@ -16,6 +17,7 @@ class MovimentoContabile extends Model
     public const SEZIONE_AVERE = 'avere';
 
     protected $fillable = [
+        'tenant_id',
         'prima_nota_id',
         'conto_id',
         'codice_iva_id',

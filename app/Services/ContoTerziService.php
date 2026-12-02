@@ -331,6 +331,7 @@ class ContoTerziService
 
         $unloaded = (float) DB::table('ddt_items')
             ->join('ddts', 'ddts.id', '=', 'ddt_items.ddt_id')
+            ->where('ddt_items.tenant_id', app(TenantContext::class)->current()->getKey())
             ->where('ddts.ddt_type', 'third_party_outbound')
             ->where('ddts.inbound_ddt_id', $inboundDdtId)
             ->where('ddt_items.product_id', $productId)

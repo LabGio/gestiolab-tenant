@@ -6,6 +6,7 @@ use App\Services\CompanyService;
 use App\Services\TenantContext;
 use App\Support\DbAuditLogger;
 use App\Support\TenantTransitionLock;
+use App\Support\TenantPresenceVerifier;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Console\Kernel as LaravelConsoleKernel;
@@ -35,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->app->make('validator')->setPresenceVerifier(new TenantPresenceVerifier($this->app['db']));
         DbAuditLogger::boot();
 
         Event::listen(CommandStarting::class, function (CommandStarting $event): void {

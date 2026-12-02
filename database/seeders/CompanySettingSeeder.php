@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\CompanySetting;
+use App\Services\TenantContext;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -15,11 +16,13 @@ class CompanySettingSeeder extends Seeder
      */
     public function run(): void
     {
+        $tenantId = app(TenantContext::class)->current()->getKey();
         // Ensure only one active company
-        CompanySetting::query()->update(['is_active' => false]);
+        CompanySetting::query()->where('tenant_id', $tenantId)->update(['is_active' => false]);
 
         // Upsert company settings
         $company = CompanySetting::updateOrCreate([
+            'tenant_id' => $tenantId,
             'company_name' => 'GestioLab',
         ], [
             'company_name' => 'GestioLab',
@@ -53,6 +56,7 @@ class CompanySettingSeeder extends Seeder
             'type' => 'legal',
             'label' => 'Sede Legale',
         ], [
+            'tenant_id' => $tenantId,
             'address' => 'Via Roma, 123',
             'city' => 'Milano',
             'province' => 'MI',
@@ -69,6 +73,7 @@ class CompanySettingSeeder extends Seeder
             'type' => 'operational',
             'label' => 'Sede Operativa Milano',
         ], [
+            'tenant_id' => $tenantId,
             'address' => 'Via Giuseppe Verdi, 45',
             'address_line_2' => 'Scala B, Piano 3',
             'city' => 'Milano',
@@ -86,6 +91,7 @@ class CompanySettingSeeder extends Seeder
             'type' => 'warehouse',
             'label' => 'Magazzino Centrale',
         ], [
+            'tenant_id' => $tenantId,
             'address' => 'Via dell\'Industria, 67',
             'city' => 'Sesto San Giovanni',
             'province' => 'MI',
@@ -103,6 +109,7 @@ class CompanySettingSeeder extends Seeder
             'type' => 'administrative',
             'label' => 'Sede Amministrativa',
         ], [
+            'tenant_id' => $tenantId,
             'address' => 'Viale Europa, 10',
             'address_line_2' => 'Interno 5',
             'city' => 'Milano',

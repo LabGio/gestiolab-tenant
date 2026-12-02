@@ -4,13 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToTenant;
+use App\Services\TenantContext;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CompanyAddress extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToTenant;
 
     protected $fillable = [
+        'tenant_id',
         'company_setting_id',
         'type',
         'label',
@@ -32,9 +35,6 @@ class CompanyAddress extends Model
         'is_active' => 'boolean',
     ];
 
-    /**
-     * Get the company settings that owns this address.
-     */
     public function companySetting(): BelongsTo
     {
         return $this->belongsTo(CompanySetting::class);
@@ -45,11 +45,16 @@ class CompanyAddress extends Model
      */
     public function setAsDefault(): void
     {
-        // Remove default from all addresses of this company
-        self::where('company_setting_id', $this->company_setting_id)
+        $tenantId = app(TenantContext::class)->current()->getKey();
+
+        if ($this->tenant_id !== null && (int) $this->tenant_id !== (int) $tenantId) {
+            throw new \Illuminate\Auth\Access\AuthorizationException('Indirizzo fuori dal contesto aziendale.');
+        }
+
+        self::where('tenant_id', $tenantId)
+            ->where('company_setting_id', $this->company_setting_id)
             ->update(['is_default' => false]);
 
-        // Set this as default
         $this->is_default = true;
         $this->save();
     }

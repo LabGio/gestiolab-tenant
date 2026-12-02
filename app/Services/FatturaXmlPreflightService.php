@@ -19,7 +19,10 @@ class FatturaXmlPreflightService
             'advanceInvoices',
         ]);
 
-        $company ??= CompanySetting::active() ?? CompanySetting::first();
+        $company ??= CompanySetting::activeOrFirst();
+        if ($company) {
+            app(TenantContext::class)->assertTenant((int) $company->tenant_id);
+        }
 
         $errors = [];
         $this->validateCompany($company, $errors);
@@ -106,7 +109,10 @@ class FatturaXmlPreflightService
             'invoice',
         ]);
 
-        $company ??= CompanySetting::active() ?? CompanySetting::first();
+        $company ??= CompanySetting::activeOrFirst();
+        if ($company) {
+            app(TenantContext::class)->assertTenant((int) $company->tenant_id);
+        }
 
         $errors = [];
         $this->validateCompany($company, $errors);

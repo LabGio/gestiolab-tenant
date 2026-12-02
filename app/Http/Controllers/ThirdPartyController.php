@@ -90,6 +90,7 @@ class ThirdPartyController extends Controller
             ->join('ddts', 'ddts.id', '=', 'ddt_items.ddt_id')
             ->join('subjects as principals', 'principals.id', '=', 'ddts.principal_customer_id')
             ->join('products', 'products.id', '=', 'ddt_items.product_id')
+            ->where('ddt_items.tenant_id', app(\App\Services\TenantContext::class)->current()->getKey())
             ->where('ddts.ddt_type', 'third_party_outbound')
             ->whereBetween('ddts.ddt_date', [$from, $to])
             ->orderBy('ddts.ddt_date')

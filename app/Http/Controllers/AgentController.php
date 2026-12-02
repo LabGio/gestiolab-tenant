@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PolymorphicDeleteConstraint;
+use Illuminate\Database\QueryException;
 use App\Models\Agent;
+use App\Services\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
@@ -18,7 +21,7 @@ class AgentController extends Controller
 
     public function index()
     {
-        $agents = Agent::query()->withCount('salesCases')->orderBy('name')->paginate(20);
+        $agents = Agent::query()->forCurrentTenant()->withCount('salesCases')->orderBy('name')->paginate(20);
 
         return view('agents.index', compact('agents'));
     }
@@ -41,7 +44,9 @@ class AgentController extends Controller
         $data['password'] = Hash::make(Str::random(32));
         $data['is_active'] = (bool) ($data['is_active'] ?? true);
 
-        $agent = Agent::create($data);
+        $agent = new Agent($data);
+        $agent->tenant()->associate(app(TenantContext::class)->current());
+        $agent->save();
 
         $status = PasswordBroker::broker('agents')->sendResetLink(['email' => $agent->email]);
 
@@ -87,7 +92,18 @@ class AgentController extends Controller
 
     public function destroy(Agent $agent)
     {
-        $agent->delete();
+        try {
+            $agent->delete();
+        } catch (QueryException $exception) {
+            if (!PolymorphicDeleteConstraint::matches($exception, [
+                'work_orders.closed_by.agent', 'work_orders.reopened_by.agent',
+                'agenda_items.created_by.agent', 'agenda_items.updated_by.agent',
+            ])) {
+                throw $exception;
+            }
+
+            return back()->with('error', 'Agente collegato a eventi agenda o WorkOrder: eliminazione non consentita.');
+        }
 
         return redirect()->route('agents.index')->with('success', 'Agente eliminato con successo.');
     }

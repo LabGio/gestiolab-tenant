@@ -19,6 +19,13 @@ class AccountingServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpTenantContext();
+    }
+
     public function test_register_prima_nota_from_invoice_creates_balanced_double_entry(): void
     {
         $company = CompanySetting::factory()->create([

@@ -7,12 +7,24 @@ use App\Models\DdtItem;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class OrderItemShippingQuantitiesTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $tenant = Tenant::create(['name' => 'Azienda shipping test', 'status' => Tenant::STATUS_ACTIVE]);
+        $account = User::factory()->create(['tenant_id' => $tenant->id]);
+        $this->actingAs($account);
+        app(TenantContext::class)->resolveForGuard('web');
+    }
 
     public function test_shipped_and_remaining_quantity_are_calculated_from_ddt_items(): void
     {

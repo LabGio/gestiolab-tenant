@@ -14,8 +14,10 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderTimeEntry;
 use App\Models\WorkTeam;
 use App\Models\Worker;
+use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\LegacyBusinessTestCase as TestCase;
@@ -309,6 +311,25 @@ class WorkOrderWorkflowFeatureTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_worker_cannot_delete_owner_ddt_or_its_signature(): void
+    {
+        Storage::fake('public');
+        $worker = $this->createWorker('owner-ddt@example.test');
+        $workOrder = $this->createWorkOrder();
+        $workOrder->workers()->attach($worker);
+        $ddt = $workOrder->workOrderable;
+        $ddt->forceFill(['recipient_signature_path' => 'signatures/owner.png'])->save();
+        Storage::disk('public')->put('signatures/owner.png', 'firma');
+
+        $this->actingAs($worker, 'worker')->from('/')
+            ->delete(route('wo.work-orders.ddts.destroy', [$workOrder, $ddt]))
+            ->assertRedirect('/')
+            ->assertSessionHas('error', 'DDT collegato a una WorkOrder: eliminazione non consentita.');
+
+        $this->assertDatabaseHas('ddts', ['id' => $ddt->id]);
+        Storage::disk('public')->assertExists('signatures/owner.png');
+    }
+
     public function test_ticket_subscription_recalculates_minutes_on_worker_update_and_delete(): void
     {
         $worker = $this->createWorker('worker-ticket@example.test');
@@ -438,7 +459,7 @@ class WorkOrderWorkflowFeatureTest extends TestCase
 
     private function createAdminUser(): User
     {
-        $admin = User::factory()->create();
+        $admin = User::factory()->create(['tenant_id' => app(TenantContext::class)->current()->id]);
 
         Role::findOrCreate('admin');
         $admin->assignRole('admin');
@@ -448,12 +469,16 @@ class WorkOrderWorkflowFeatureTest extends TestCase
 
     private function createWorker(string $email, string $name = 'Operaio Test'): Worker
     {
-        return Worker::query()->create([
+        $worker = new Worker([
             'name' => $name,
             'email' => $email,
             'password' => Hash::make('password'),
             'is_active' => true,
         ]);
+        $worker->tenant()->associate(app(TenantContext::class)->current());
+        $worker->save();
+
+        return $worker;
     }
 
     private function createWorkOrder(string $status = WorkOrder::STATUS_OPEN, ?int $teamId = null): WorkOrder

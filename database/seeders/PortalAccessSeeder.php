@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use App\Models\Worker;
+use App\Support\TenantTransitionLock;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
@@ -15,6 +16,7 @@ class PortalAccessSeeder extends Seeder
      */
     public function run(): void
     {
+        app(TenantTransitionLock::class)->checkBusinessOperation();
         $password = Hash::make('password123!');
         $adminRole = Role::findOrCreate('admin');
 

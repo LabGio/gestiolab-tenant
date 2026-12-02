@@ -15,6 +15,15 @@ class CompanyAddressFactory extends Factory
      *
      * @return array<string, mixed>
      */
+    public function configure(): static
+    {
+        return $this->afterMaking(function (\App\Models\CompanyAddress $address): void {
+            if ($address->tenant_id === null) {
+                $address->tenant_id = CompanySetting::findOrFail($address->company_setting_id)->tenant_id;
+            }
+        });
+    }
+
     public function definition(): array
     {
         $provinces = ['MI', 'RM', 'TO', 'NA', 'FI', 'BO', 'VE', 'GE', 'PA', 'BA'];

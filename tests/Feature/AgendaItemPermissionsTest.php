@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\User;
 use App\Models\Worker;
 use App\Services\AgendaService;
+use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
@@ -16,6 +17,13 @@ use Tests\TestCase;
 class AgendaItemPermissionsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpTenantContext();
+    }
 
     public function test_agent_can_manage_only_owned_or_specifically_assigned_items(): void
     {
@@ -154,21 +162,29 @@ class AgendaItemPermissionsTest extends TestCase
 
     private function makeAgent(string $email): Agent
     {
-        return Agent::query()->create([
+        $agent = new Agent([
             'name' => 'Agent ' . $email,
             'email' => $email,
             'password' => Hash::make('password'),
             'is_active' => true,
         ]);
+        $agent->tenant()->associate(app(TenantContext::class)->current());
+        $agent->save();
+
+        return $agent;
     }
 
     private function makeWorker(string $email): Worker
     {
-        return Worker::query()->create([
+        $worker = new Worker([
             'name' => 'Worker ' . $email,
             'email' => $email,
             'password' => Hash::make('password'),
             'is_active' => true,
         ]);
+        $worker->tenant()->associate(app(TenantContext::class)->current());
+        $worker->save();
+
+        return $worker;
     }
 }
