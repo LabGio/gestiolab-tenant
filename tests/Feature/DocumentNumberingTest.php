@@ -402,6 +402,10 @@ class DocumentNumberingTest extends TestCase
             $name = $index === 0 ? 'Impresa Alfa' : 'Impresa Beta';
             $otherName = $index === 0 ? 'Impresa Beta' : 'Impresa Alfa';
             $results[] = $context->runForJob($tenant->id, function () use ($name, $otherName, $index) {
+                \App\Models\TenantFatturapaSettings::current()->update([
+                    'xml_progressivo_invio' => $index === 0 ? 'A0001' : 'B0001',
+                    'xml_sistema_emittente' => 'A&B',
+                ]);
                 $logo = $index === 0 ? 'storage/company-logos/alfa.png' : 'storage/company-logos/beta.png';
                 $address = $index === 0 ? 'Via Alfa 1' : 'Via Beta 2';
                 $company = CompanySetting::factory()->create([
@@ -416,10 +420,13 @@ class DocumentNumberingTest extends TestCase
                     'customer_id' => $customer->id, 'credit_note_date' => '2026-03-01', 'status' => 'issued', 'total' => 0,
                 ]);
                 $xml = (new FatturaXmlGenerator($invoice))->generate();
+                $this->assertStringContainsString('<ProgressivoInvio>'.($index === 0 ? 'A0001' : 'B0001').'</ProgressivoInvio>', $xml);
+                $this->assertStringContainsString('SistemaEmittente="A&amp;B"', $xml);
                 $this->assertStringContainsString($name, $xml);
                 $this->assertStringNotContainsString($otherName, $xml);
                 $this->assertStringContainsString($address, $xml);
                 $creditXml = (new CreditNoteFatturaPaXmlGenerator($creditNote))->generate()['xml'];
+                $this->assertStringContainsString('<ProgressivoInvio>'.($index === 0 ? 'A0001' : 'B0001').'</ProgressivoInvio>', $creditXml);
                 $this->assertStringContainsString($name, $creditXml);
                 $this->assertStringNotContainsString($otherName, $creditXml);
                 $companyData = app(CompanyService::class)->getCompanyDataForPdf();

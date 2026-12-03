@@ -6,6 +6,7 @@ use App\Models\FatturapaNotification;
 use App\Models\Invoice;
 use App\Models\CreditNote;
 use App\Models\ReceivedInvoice;
+use App\Models\TenantFatturapaSettings;
 use App\Services\FatturapaService;
 use App\Jobs\DownloadReceivedInvoices;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -54,9 +55,10 @@ class PollFatturapaNotifications implements ShouldQueue
 
             // Passive: if we saw new incoming documents and auto-download is enabled,
             // enqueue the PAAL-based download job (dedupe happens inside the service).
+            $settings = TenantFatturapaSettings::current();
             if (($result['new_passive'] ?? 0) > 0
-                && config('fatturapa.passive.enabled')
-                && config('fatturapa.passive.auto_download')) {
+                && $settings->passive_enabled
+                && $settings->passive_auto_download) {
                 dispatch(new DownloadReceivedInvoices());
             }
 
@@ -64,7 +66,7 @@ class PollFatturapaNotifications implements ShouldQueue
 
         } catch (Exception $e) {
             Log::error('Errore durante il polling delle notifiche', [
-                'error' => $e->getMessage(),
+                'exception' => class_basename($e),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
             ]);
@@ -115,8 +117,7 @@ class PollFatturapaNotifications implements ShouldQueue
                 }
             } catch (Exception $e) {
                 Log::error('Errore nell\'elaborazione di un evento', [
-                    'error' => $e->getMessage(),
-                    'event' => $event,
+                    'exception' => class_basename($e),
                 ]);
             }
         }
@@ -530,7 +531,6 @@ class PollFatturapaNotifications implements ShouldQueue
             'fatturapa_error_details' => json_encode([
                 'error_code' => $errorDetails,
                 'rejected_at' => now(),
-                'notification_data' => $notification->notification_data,
             ]),
         ]);
 

@@ -60,15 +60,11 @@ npm install
 # Configura database
 php artisan migrate
 
-# Configura FatturaPA
-# Modifica .env con:
-# FATTURAPA_API_KEY=your_key_here
-
-# Verifica connessione
-php artisan tinker
-# $s = new \App\Services\FatturapaService()
-# $s->verify()
+# La piattaforma configura FatturaPA separatamente per ogni azienda.
 ```
+
+La conversione multi-tenant è in corso: invii, job e comandi aziendali
+rimangono bloccati fino alle verifiche integrate dei blocchi successivi.
 
 **Per dettagli completi:** Leggi [FATTURAPA_GUIDE.md](FATTURAPA_GUIDE.md)
 

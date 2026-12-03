@@ -22,13 +22,5 @@ Schedule::command('agenda:send-reminder-emails')
     ->everyFiveMinutes()
     ->withoutOverlapping();
 
-// FatturaPA polling (Pool events: active + passive)
-if (config('fatturapa.polling.enabled')) {
-    $intervalSeconds = (int) config('fatturapa.polling.interval', 300);
-    $minutes = max(1, (int) ceil($intervalSeconds / 60));
-    $cron = '*/' . $minutes . ' * * * *';
-
-    Schedule::job(new PollFatturapaNotifications())
-        ->cron($cron)
-        ->withoutOverlapping();
-}
+// The tenant-aware dispatcher is implemented in block 8; the scheduler is blocked during transition.
+Schedule::job(new PollFatturapaNotifications())->everyFiveMinutes()->withoutOverlapping();

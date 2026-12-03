@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CompanySetting;
 use App\Models\Invoice;
+use App\Models\TenantFatturapaSettings;
 use Exception;
 
 class FatturaXmlGenerator
@@ -34,8 +35,9 @@ class FatturaXmlGenerator
         foreach ($this->invoice->advanceInvoices as $advanceInvoice) {
             $advanceInvoice->assertDocumentIssued();
         }
-        $xmlVersione = (string) config('fatturapa.xml.versione', 'FPR12');
-        $sistema = (string) config('fatturapa.xml.sistema_emittente', '');
+        $settings = TenantFatturapaSettings::current();
+        $xmlVersione = (string) $settings->xml_versione;
+        $sistema = htmlspecialchars((string) $settings->xml_sistema_emittente, ENT_QUOTES | ENT_XML1, 'UTF-8');
 
         $rootAttrs = $sistema !== ''
             ? ' versione="' . $xmlVersione . '" SistemaEmittente="' . $sistema . '"'
@@ -81,7 +83,7 @@ class FatturaXmlGenerator
         $customerSdiCode = trim((string) (optional($customer)->sdi_code ?? ''));
         $codiceDestinatario = $customerSdiCode !== ''
             ? $customerSdiCode
-            : ($customerPec !== '' ? '0000000' : (string) config('fatturapa.xml.default_codice_destinatario', '0000000'));
+            : ($customerPec !== '' ? '0000000' : (string) $settings->xml_codice_destinatario);
 
         $progressivoInvio = $this->getProgressivoInvio();
 
@@ -263,7 +265,7 @@ class FatturaXmlGenerator
                 $line->addChild('PrezzoUnitario', number_format(-$advanceCompensation, 2, '.', ''));
                 $line->addChild('PrezzoTotale', number_format(-$advanceCompensation, 2, '.', ''));
                 $line->addChild('AliquotaIVA', '0.00');
-                $advanceNature = (string) config('fatturapa.xml.natura_when_zero', 'N2.2');
+                $advanceNature = (string) TenantFatturapaSettings::current()->xml_natura_zero;
                 $line->addChild('Natura', $advanceNature);
 
                 $advanceSummaryKey = '0.00|' . $advanceNature;
@@ -308,7 +310,7 @@ class FatturaXmlGenerator
 
     private function getProgressivoInvio(): string
     {
-        $preferred = (string) config('fatturapa.xml.progressivo_invio', '');
+        $preferred = (string) TenantFatturapaSettings::current()->xml_progressivo_invio;
         if ($preferred !== '' && $preferred !== '00001') {
             return substr(preg_replace('/[^A-Za-z0-9]/', '', $preferred), 0, 10);
         }
@@ -330,7 +332,7 @@ class FatturaXmlGenerator
             return $natureCode;
         }
 
-        return (string) config('fatturapa.xml.natura_when_zero', 'N2.2');
+        return (string) TenantFatturapaSettings::current()->xml_natura_zero;
     }
 
     private function shouldAddIntentDeclarationData(float $aliquota, ?string $natureCode): bool

@@ -10,6 +10,7 @@ use App\Models\FatturapaNotification;
 use App\Models\Supplier;
 use App\Models\Product;
 use App\Models\SupplierUnmatchedProduct;
+use App\Models\TenantFatturapaSettings;
 use App\Models\CompanySetting;
 use App\Models\PianoDeiConti;
 use App\Models\ReceivedInvoiceLine;
@@ -309,7 +310,7 @@ class PassiveInvoiceController extends Controller
             ?: ('pool_' . $notification->id);
 
         $fileName = $this->sanitizePoolFileName($fileName);
-        $path = 'fatturapa/pool/' . $fileName;
+        $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
 
         try {
             if (!Storage::disk('local')->exists($path)) {
@@ -528,27 +529,37 @@ class PassiveInvoiceController extends Controller
 
         Log::info('Eseguito download-all fatture passive', $context);
 
-        try {
-            Mail::to('giovanni@labsoftware.it')->send(
-                new PassiveInvoicesDownloadAllReportMail(
-                    correlationId: $correlationId,
-                    context: $context,
-                )
-            );
-        } catch (\Throwable $e) {
-            Log::error('Invio mail report download-all fallito', [
-                'correlation_id' => $correlationId,
-                'error' => $e->getMessage(),
-            ]);
+        $settings = TenantFatturapaSettings::current();
+        $mailFailed = false;
+        if ($settings->notifications_enabled) {
+            if (!$settings->notification_email) {
+                throw new \LogicException('Indirizzo notifiche FatturaPA aziendale non configurato.');
+            }
+            try {
+                Mail::to($settings->notification_email)->send(
+                    new PassiveInvoicesDownloadAllReportMail(
+                        correlationId: $correlationId,
+                        context: $context,
+                    )
+                );
+            } catch (\Throwable $e) {
+                $mailFailed = true;
+                Log::error('Invio mail report download-all fallito', [
+                    'correlation_id' => $correlationId,
+                    'exception' => class_basename($e),
+                ]);
+            }
         }
 
         return redirect()
             ->back()
             ->with(
-                'success',
+                $mailFailed || ($report['errors_count'] ?? 0) > 0 ? 'warning' : 'success',
                 'Notifiche nuove: ' . ($pollStats['new_notifications'] ?? 0)
                     . ' (pending passive: ' . ($pollStats['passive_pending_after'] ?? 0) . ')'
                     . ' · Scaricate ' . ($report['downloaded_count'] ?? 0) . ' fatture ricevute'
+                    . (($report['errors_count'] ?? 0) > 0 ? ' · Errori nel download: ' . $report['errors_count'] . '.' : '')
+                    . ($mailFailed ? ' · Invio del report email non riuscito.' : '')
             );
     }
 

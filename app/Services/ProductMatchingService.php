@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\SupplierProductCodeAlias;
 use App\Models\SupplierProductAlias;
 use App\Models\SupplierUnmatchedProduct;
+use App\Models\TenantFatturapaSettings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +42,7 @@ class ProductMatchingService
 
         if ($description !== '') {
             $potential = $this->findPotentialMatch($this->normalizeAliasDescription($description));
-            $threshold = (float) config('fatturapa.product_matching.threshold', 80);
+            $threshold = (float) TenantFatturapaSettings::current()->product_match_threshold;
 
             if ($potential && ($potential['confidence'] ?? 0) >= $threshold) {
                 $label = trim((string) ($potential['product_name'] ?? 'prodotto esistente'));
@@ -112,7 +113,7 @@ class ProductMatchingService
             return;
         }
 
-        $cacheTtl = (int) config('fatturapa.product_matching.cache_ttl_seconds', 300);
+        $cacheTtl = (int) TenantFatturapaSettings::current()->product_match_cache_ttl;
         $cacheKey = $this->cacheKey($supplierId, $normalized);
 
         DB::transaction(function () use ($supplierId, $normalized, $productId, $context, $cacheKey, $cacheTtl): void {
@@ -439,7 +440,7 @@ class ProductMatchingService
             return null;
         }
 
-        $cacheTtl = (int) config('fatturapa.product_matching.cache_ttl_seconds', 300);
+        $cacheTtl = (int) TenantFatturapaSettings::current()->product_match_cache_ttl;
         $cacheKey = $this->cacheKey($supplierId, $normalized);
         $aliasId = Cache::remember($cacheKey, $cacheTtl, function () use ($supplierId, $normalized) {
             return SupplierProductAlias::forSupplier($supplierId)
@@ -522,7 +523,7 @@ class ProductMatchingService
 
     private function cacheKey(int $supplierId, string $normalizedDescription): string
     {
-        return 'supplier_product_alias:' . $supplierId . ':' . md5($normalizedDescription);
+        return 'supplier_product_alias:' . app(TenantContext::class)->current()->getKey() . ':' . $supplierId . ':' . md5($normalizedDescription);
     }
 
     private function hasExternalCodes(ReceivedInvoiceLine $line): bool

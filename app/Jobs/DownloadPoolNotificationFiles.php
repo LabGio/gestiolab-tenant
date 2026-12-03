@@ -80,7 +80,7 @@ class DownloadPoolNotificationFiles implements ShouldQueue
                 ?: ('pool_' . $notification->id);
 
             $fileName = $this->sanitizeFileName($fileName);
-            $path = 'fatturapa/pool/' . $fileName;
+            $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
 
             $isP7m = (bool) preg_match('/\.p7m$/iu', $fileName);
             $xmlFileName = null;
@@ -91,7 +91,7 @@ class DownloadPoolNotificationFiles implements ShouldQueue
                     $xmlFileName .= '.xml';
                 }
                 $xmlFileName = $this->sanitizeFileName($xmlFileName);
-                $xmlPath = 'fatturapa/pool/' . $xmlFileName;
+                $xmlPath = \App\Services\TenantFatturapaStorage::path('pool', $xmlFileName);
             }
 
             if (Storage::disk('local')->exists($path)) {
@@ -189,10 +189,9 @@ class DownloadPoolNotificationFiles implements ShouldQueue
             return false;
         }
 
-        Storage::disk('local')->makeDirectory('tmp');
-
         $inputFull = Storage::disk('local')->path($p7mStoragePath);
-        $tmpRel = 'tmp/pool_extract_' . uniqid('', true) . '.xml';
+        $tmpRel = \App\Services\TenantFatturapaStorage::path('tmp', 'pool_extract_' . uniqid('', true) . '.xml');
+        Storage::disk('local')->makeDirectory(dirname($tmpRel));
         $outputFull = Storage::disk('local')->path($tmpRel);
 
         // Explicit command list (array-args) to avoid shell parsing.

@@ -6288,9 +6288,25 @@ in creazione, modifica dalla piattaforma e dall'admin aziendale; tariffe,
 notifiche e indicatori degli abbonamenti leggono il tenant corrente.
 Test mirati superati su provisioning senza fixture, autorizzazioni,
 isolamento, tariffe, soglie, viste e configurazione mancante; verificati
-anche i percorsi indiretti ticket. Suite completa non ancora ripetuta.
-Resta da completare la conversione FatturaPA e delle altre opzioni; il
-blocco di transizione rimane attivo.
+anche i percorsi indiretti ticket.
+Incremento FatturaPA: opzioni, XML, matching e credenziale aziendali con
+gestione piattaforma; chiave cifrata, non visualizzata, sostituibile e
+rimovibile con controllo di unicità serializzato. Cache PAAL isolata anche
+per versione della chiave, cache matching e percorsi nuovi FatturaPA per
+tenant. Il report download non usa più un destinatario fisso. Verifiche
+mirate simulate: configurazione FatturaPA 12 test/85 asserzioni; gruppo
+configurazioni, piattaforma e matching 34/233; flussi passivi 6/43;
+isolamento XML/PDF ed endpoint autonomo 2/37. Nessun invio reale e nessun
+test concorrente sull'unicità delle chiavi. Il blocco di transizione rimane
+attivo. Suite completa eseguita dal committente: 290 test e 1712 asserzioni
+superati.
+
+Non ancora operativi: dispatcher, cron e job tenant, applicazione degli
+intervalli e delle opzioni di automazione, notifiche email degli eventi e
+segnalazione alla piattaforma degli eventi non attribuibili. I controlli
+completi sui file, backup e accessi restano al blocco 9. L'endpoint autonomo
+di diagnostica resta disabilitato; serve ancora una verifica integrata
+completa prima di considerare conclusa la conversione.
 
 Il committente conferma che ogni chiave appartiene a una sola azienda e che,
 interrogando Pool e PAAL con quella chiave, si ottengono esclusivamente i
@@ -6298,8 +6314,8 @@ suoi eventi e documenti. La guida pubblica non precisa questo ambito:
 https://api.fatturapa.com/ws/V10.svc/rest/help
 Verificare comunque la corrispondenza della chiave configurata con l'azienda
 e non attribuire eventi quando tale corrispondenza non è certa.
-L'endpoint pubblico autonomo fatturapa-json.php ora rispetta il blocco di
-transizione anche con token cron valido. Deve essere convertito o rimosso
+L'endpoint pubblico autonomo fatturapa-json.php resta sempre disabilitato,
+anche con token cron valido. Deve essere convertito o rimosso
 prima di sbloccare l'integrazione: l'esempio di risposta del fornitore per
 AnagraficaGetByApiKey include anche un campo API key, da non esporre.
 

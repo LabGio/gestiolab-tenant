@@ -102,6 +102,11 @@
                 @else
                     <span class="text-danger">Impostazioni assistenza non configurate</span>
                 @endif
+                @if ($tenant->fatturapaSettings)
+                    @include('platform._fatturapa_settings', ['settings' => $tenant->fatturapaSettings])
+                @else
+                    <span class="text-danger">Impostazioni FatturaPA non configurate</span>
+                @endif
             </li>
         @empty
             <li class="list-group-item">Nessuna azienda presente.</li>

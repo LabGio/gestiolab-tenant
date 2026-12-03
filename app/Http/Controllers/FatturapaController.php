@@ -17,8 +17,6 @@ use Illuminate\Http\JsonResponse;
 
 class FatturapaController extends Controller
 {
-    private ?FatturapaService $fatturapaService = null;
-
     public function __construct()
     {
         $this->middleware('auth');
@@ -26,12 +24,7 @@ class FatturapaController extends Controller
 
     private function service(): FatturapaService
     {
-        if ($this->fatturapaService) {
-            return $this->fatturapaService;
-        }
-
-        $this->fatturapaService = new FatturapaService();
-        return $this->fatturapaService;
+        return new FatturapaService();
     }
 
     /**
@@ -45,10 +38,12 @@ class FatturapaController extends Controller
     public function jsonTest(Request $request): JsonResponse
     {
         $source = strtolower(trim((string) $request->query('source', 'anagrafiche')));
-        $apiKey = trim((string) ($request->headers->get('X-Fatturapa-Api-Key') ?? $request->query('api_key', '')));
+        if ($request->headers->has('X-Fatturapa-Api-Key') || $request->query->has('api_key')) {
+            return response()->json(['error' => 'Le chiavi sono gestite esclusivamente dalla piattaforma.'], 422);
+        }
 
         try {
-            $service = new FatturapaService($apiKey);
+            $service = $this->service();
 
             $payload = match ($source) {
                 'anagrafiche' => $service->getAnagrafiche(),
@@ -71,13 +66,37 @@ class FatturapaController extends Controller
                 ], 502, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             }
 
-            return response()->json($payload, 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            return response()->json($this->sanitizeDiagnosticPayload($payload), 200, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         } catch (\Throwable $e) {
+            Log::error('Errore diagnostica FatturaPA', ['exception' => class_basename($e)]);
             return response()->json([
-                'error' => $e->getMessage(),
+                'error' => 'Impossibile eseguire la diagnostica FatturaPA.',
                 'source' => $source,
             ], 500, [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
+    }
+
+    private function sanitizeDiagnosticPayload(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            $result = [];
+            foreach ($value as $key => $item) {
+                if (is_string($key) && preg_match('/api[_-]?key|secret|password|token|^sas$/i', $key)) {
+                    continue;
+                }
+                $result[$key] = $this->sanitizeDiagnosticPayload($item);
+            }
+            return $result;
+        }
+
+        if (is_string($value)) {
+            $key = (string) \App\Models\TenantFatturapaSettings::current()->api_key;
+            $value = $key !== '' ? str_replace([$key, rawurlencode($key), urlencode($key)], '[hidden]', $value) : $value;
+            if (filter_var($value, FILTER_VALIDATE_URL)) {
+                $value = strtok($value, '?#');
+            }
+        }
+        return $value;
     }
 
     /**
@@ -163,7 +182,7 @@ class FatturapaController extends Controller
             }
 
             // Salva il file XML localmente
-            $xmlPath = 'fatturapa/invoices/' . $fileName;
+            $xmlPath = \App\Services\TenantFatturapaStorage::path('invoices', $fileName);
             Storage::disk('local')->put($xmlPath, $xmlContent);
 
             // Completa l'upload
@@ -345,7 +364,7 @@ class FatturapaController extends Controller
             }
 
             // Salva il file localmente
-            $receiptPath = 'fatturapa/receipts/Ricevuta_' . $invoice->invoice_number . '.xml';
+            $receiptPath = \App\Services\TenantFatturapaStorage::path('receipts', 'Ricevuta_' . $invoice->invoice_number . '.xml');
             Storage::disk('local')->put($receiptPath, $fileContent);
 
             $invoice->update(['fatturapa_receipt_path' => $receiptPath]);
@@ -510,7 +529,7 @@ class FatturapaController extends Controller
             ?: ('pool_' . $notification->id);
 
         $fileName = $this->sanitizePoolFileName($fileName);
-        $path = 'fatturapa/pool/' . $fileName;
+        $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
 
         try {
             if (!Storage::disk('local')->exists($path)) {

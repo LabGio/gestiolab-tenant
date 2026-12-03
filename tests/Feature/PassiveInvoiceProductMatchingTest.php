@@ -167,7 +167,7 @@ class PassiveInvoiceProductMatchingTest extends TestCase
 
     public function test_fuzzy_match_remains_a_suggestion_and_does_not_create_alias(): void
     {
-        config(['fatturapa.product_matching.threshold' => 80.0]);
+        \App\Models\TenantFatturapaSettings::current()->update(['product_match_threshold' => 80.0]);
 
         $supplier = Supplier::factory()->create();
         $product = Product::factory()->create([

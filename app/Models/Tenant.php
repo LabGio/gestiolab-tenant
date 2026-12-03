@@ -69,4 +69,9 @@ class Tenant extends Model
     {
         return $this->hasOne(TenantAssistanceSettings::class);
     }
+
+    public function fatturapaSettings(): HasOne
+    {
+        return $this->hasOne(TenantFatturapaSettings::class);
+    }
 }

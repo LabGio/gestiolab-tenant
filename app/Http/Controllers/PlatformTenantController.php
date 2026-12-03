@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Tenant;
 use App\Models\TenantDocumentNumbering;
 use App\Models\TenantAssistanceSettings;
+use App\Models\TenantFatturapaSettings;
 use App\Models\User;
 use App\Support\AccountEmailValidation;
 use App\Services\TenantFeatures;
@@ -14,19 +15,21 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
 class PlatformTenantController extends Controller
 {
     public function index()
     {
-        $tenants = Tenant::query()->with(['featureSettings', 'assistanceSettings'])->orderBy('name')->get();
+        $tenants = Tenant::query()->with(['featureSettings', 'assistanceSettings', 'fatturapaSettings'])->orderBy('name')->get();
 
         return view('platform.index', [
             'tenants' => $tenants,
             'features' => TenantFeatures::LABELS,
             'numberingStarts' => TenantDocumentNumbering::STARTS,
             'assistanceLabels' => TenantAssistanceSettings::LABELS,
+            'fatturapaLabels' => TenantFatturapaSettings::LABELS,
         ]);
     }
 
@@ -52,6 +55,7 @@ class PlatformTenantController extends Controller
                 ...array_replace(array_fill_keys(array_keys(TenantDocumentNumbering::STARTS), 1), $validated['numbering'] ?? []),
             ]);
             $tenant->assistanceSettings()->updateOrCreate([], TenantAssistanceSettings::DEFAULTS);
+            $tenant->fatturapaSettings()->updateOrCreate([], TenantFatturapaSettings::DEFAULTS);
             $admin = new User([
                 'name' => $validated['admin_name'],
                 'email' => $validated['admin_email'],
@@ -97,6 +101,55 @@ class PlatformTenantController extends Controller
         $tenant->assistanceSettings()->firstOrFail()->update($validated);
 
         return redirect()->route('platform.index')->with('success', 'Impostazioni assistenza aggiornate.');
+    }
+
+    public function updateFatturapa(Request $request, Tenant $tenant)
+    {
+        $validated = $request->validate(TenantFatturapaSettings::rules());
+        $validated['xml_sistema_emittente'] ??= '';
+        $tenant->fatturapaSettings()->firstOrFail()->update($validated);
+
+        return redirect()->route('platform.index')->with('success', 'Impostazioni FatturaPA aggiornate.');
+    }
+
+    public function updateFatturapaKey(Request $request, Tenant $tenant)
+    {
+        $validated = $request->validate([
+            'api_key' => ['required', 'string', 'max:512', 'regex:/\A[^\s\x00-\x1f\x7f]+\z/u'],
+            'verified' => ['required', 'accepted'],
+        ]);
+
+        DB::transaction(function () use ($tenant, $validated): void {
+            DB::table('tenant_fatturapa_key_lock')->where('id', 1)->lockForUpdate()->first()
+                ?? throw new \LogicException('Blocco credenziali FatturaPA non configurato.');
+
+            foreach (TenantFatturapaSettings::query()->where('tenant_id', '!=', $tenant->id)->whereNotNull('api_key')->cursor() as $other) {
+                if (hash_equals($other->api_key, $validated['api_key'])) {
+                    throw ValidationException::withMessages(['api_key' => 'La chiave è già associata a un’altra azienda.']);
+                }
+            }
+
+            $settings = $tenant->fatturapaSettings()->firstOrFail();
+            $settings->api_key = $validated['api_key'];
+            $settings->key_version = (string) Str::uuid();
+            $settings->save();
+        });
+
+        return redirect()->route('platform.index')->with('success', 'Chiave FatturaPA aggiornata.');
+    }
+
+    public function destroyFatturapaKey(Tenant $tenant)
+    {
+        DB::transaction(function () use ($tenant): void {
+            DB::table('tenant_fatturapa_key_lock')->where('id', 1)->lockForUpdate()->first()
+                ?? throw new \LogicException('Blocco credenziali FatturaPA non configurato.');
+            $settings = $tenant->fatturapaSettings()->firstOrFail();
+            $settings->api_key = null;
+            $settings->key_version = null;
+            $settings->save();
+        });
+
+        return redirect()->route('platform.index')->with('success', 'Chiave FatturaPA rimossa.');
     }
 
     public function audit()

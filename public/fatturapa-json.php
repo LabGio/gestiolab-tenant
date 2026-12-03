@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\FatturapaService;
 use Illuminate\Http\Request;
 
 $projectRoot = dirname(__DIR__);
@@ -44,37 +43,4 @@ try {
     $jsonResponse(['error' => $exception->getMessage()], 503);
 }
 
-$source = strtolower(trim((string) $request->query('source', 'anagrafiche')));
-$apiKey = trim((string) ($request->headers->get('X-Fatturapa-Api-Key') ?? $request->query('api_key', '')));
-
-try {
-    $service = new FatturapaService($apiKey);
-
-    $payload = match ($source) {
-        'anagrafiche' => $service->getAnagrafiche(),
-        'pool' => $service->getPool(),
-        'paal' => $service->getPaal(),
-        default => null,
-    };
-
-    if ($payload === null && !in_array($source, ['anagrafiche', 'pool', 'paal'], true)) {
-        $jsonResponse([
-            'error' => 'Source non supportata.',
-            'supported' => ['anagrafiche', 'pool', 'paal'],
-        ], 422);
-    }
-
-    if ($payload === null) {
-        $jsonResponse([
-            'error' => 'Nessun dato restituito da FatturaPA.',
-            'source' => $source,
-        ], 502);
-    }
-
-    $jsonResponse($payload);
-} catch (Throwable $e) {
-    $jsonResponse([
-        'error' => $e->getMessage(),
-        'source' => $source,
-    ], 500);
-}
+$jsonResponse(['error' => 'Diagnostica autonoma non disponibile: è necessario un contesto aziendale autenticato.'], 503);

@@ -2,6 +2,11 @@
 
 Questa è la documentazione *unificata* per l’integrazione FatturaPA in GestioLab.
 
+> **Transizione multi-tenant:** invii, job, cron e comandi aziendali restano
+> bloccati. Gli esempi operativi di questa guida descrivono il flusso
+> precedente e non sono istruzioni per attivarlo ora. Dispatcher, frequenze,
+> notifiche automatiche e gestione completa dei file richiedono i blocchi 8–9.
+
 ## Obiettivi e moduli
 
 - **Fatturazione attiva (send)**: generazione XML + upload a FatturaPA + tracciamento stato.
@@ -14,29 +19,29 @@ Questa è la documentazione *unificata* per l’integrazione FatturaPA in Gestio
 - DB configurato e migrations eseguite.
 - **API Key FatturaPA** valida.
 
-## Configurazione (.env)
+## Configurazione
 
-Minimo indispensabile:
+In `.env` rimangono i parametri tecnici comuni:
 
 ```env
-FATTURAPA_API_KEY=
 FATTURAPA_API_BASE=https://api.fatturapa.com/ws/V10.svc/rest
 FATTURAPA_TIMEOUT=30
-
-FATTURAPA_POLLING_ENABLED=true
-FATTURAPA_POLLING_INTERVAL=300
-
-FATTURAPA_PASSIVE_ENABLED=true
-FATTURAPA_PASSIVE_AUTO_DOWNLOAD=true
-FATTURAPA_PASSIVE_AUTO_PROCESS=true
-FATTURAPA_PASSIVE_ARCHIVE_DAYS=90
-
-FEATURE_FATTURAPA_SEND=true
+FATTURAPA_HTTP_RETRIES=2
+FATTURAPA_HTTP_RETRY_SLEEP_MS=250
 ```
 
-Note:
-- `FEATURE_FATTURAPA_SEND` governa l’accesso UI/rotte di invio (attivo).
-- Il polling del Pool viene schedulato se **send** è attivo *oppure* se il modulo **passivo** è abilitato.
+La piattaforma configura per ciascuna azienda moduli, polling, passive,
+notifiche e relativo indirizzo, cache, abbinamento prodotti e parametri XML.
+Inserisce la chiave API solo dopo aver verificato manualmente che appartenga
+all'azienda. La chiave è cifrata, non viene mostrata e può essere sostituita
+o rimossa; non può essere assegnata a due aziende. Una chiave mancante non
+usa credenziali globali. I report di download sono inviati solo se le
+notifiche sono abilitate e all'indirizzo aziendale configurato.
+
+La cifratura usa `APP_KEY`: proteggerla e includerla nel piano di backup.
+Prima di ruotarla mantenere la vecchia chiave in `APP_PREVIOUS_KEYS` e
+pianificare la ricifratura delle credenziali prima di rimuoverla. Non
+inserire chiavi API in URL, comandi, log o file di configurazione.
 
 ## Migrazioni
 
@@ -120,7 +125,8 @@ Ogni riga nuova del Pool viene salvata in `fatturapa_notifications`.
 
 ### Auto-download passivo
 
-Quando arrivano **nuove righe passive** (direzione `A`) e `FATTURAPA_PASSIVE_AUTO_DOWNLOAD=true`, il polling enqueua `DownloadReceivedInvoices`.
+Nel flusso previsto, con nuove righe passive e download automatico abilitato
+per l'azienda, il polling accoderà `DownloadReceivedInvoices`.
 
 Il download vero e proprio avviene via **PAAL** (servizio [app/Services/PassiveInvoiceService.php](app/Services/PassiveInvoiceService.php)) e deduplica usando `received_invoices.fatturapa_key`.
 
@@ -213,7 +219,7 @@ FATTURAPA_POOL_URI_DOWNLOAD_LIMIT=50
 
 È già schedulato in [routes/console.php](routes/console.php) tramite `PollFatturapaNotifications`.
 
-- Frequenza: usa `FATTURAPA_POLLING_INTERVAL` (secondi).
+- La frequenza aziendale configurata sarà applicata dal dispatcher del blocco 8.
 - Effetto:
   - salva nuove righe in `fatturapa_notifications`;
   - aggiorna lo stato per l’attivo (se trova match su `invoices`);
@@ -245,10 +251,12 @@ Nota: oggi PAAL risulta in errore 500; finché non rientra, concentra l’automa
 
 ## Troubleshooting
 
-- `FATTURAPA_API_KEY non configurata`: valorizza `FATTURAPA_API_KEY` e riesegui `php artisan config:clear`.
-- Polling non gira: avvia `php artisan schedule:work` o configura cron su `schedule:run`.
+- Chiave non configurata: l'amministratore della piattaforma deve inserirla
+  nell'azienda corretta dopo la verifica manuale.
+- Polling non gira: durante la transizione è intenzionalmente bloccato.
 - Nessun evento nel Pool: verifica che l’API key abbia eventi e che il polling sia abilitato.
-- Passivo non scarica: verifica `FATTURAPA_PASSIVE_ENABLED=true` e `FATTURAPA_PASSIVE_AUTO_DOWNLOAD=true`.
+- Passivo non scarica: dopo la conversione dei job, verificare le opzioni
+  passive dell'azienda.
 
 ## Note di sicurezza
 

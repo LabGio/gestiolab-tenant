@@ -17,8 +17,6 @@ use Symfony\Component\Process\Process;
 
 class NotificationsController extends Controller
 {
-    private ?FatturapaService $fatturapaService = null;
-
     public function __construct()
     {
         $this->middleware('auth');
@@ -26,12 +24,7 @@ class NotificationsController extends Controller
 
     private function service(): FatturapaService
     {
-        if ($this->fatturapaService) {
-            return $this->fatturapaService;
-        }
-
-        $this->fatturapaService = new FatturapaService();
-        return $this->fatturapaService;
+        return new FatturapaService();
     }
 
     public function index(Request $request): View
@@ -380,7 +373,8 @@ class NotificationsController extends Controller
                 continue;
             }
 
-            $cacheKey = 'notifications:parsed_document:' . $notification->id . ':' . md5($path . '|' . ((string) ($notification->updated_at ?? '')));
+            $cacheKey = 'notifications:parsed_document:' . app(\App\Services\TenantContext::class)->current()->getKey()
+                . ':' . $notification->id . ':' . md5($path . '|' . ((string) ($notification->updated_at ?? '')));
 
             $summary = Cache::remember($cacheKey, now()->addHours(6), function () use ($path, $service) {
                 $content = Storage::disk('local')->get($path);
@@ -537,7 +531,7 @@ class NotificationsController extends Controller
             ?: ('pool_' . $notification->id);
 
         $fileName = $this->sanitizePoolFileName($fileName);
-        $path = 'fatturapa/pool/' . $fileName;
+        $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
 
         $isP7m = (bool) preg_match('/\.p7m$/iu', $fileName);
         $xmlFileName = null;
@@ -548,7 +542,7 @@ class NotificationsController extends Controller
                 $xmlFileName .= '.xml';
             }
             $xmlFileName = $this->sanitizePoolFileName($xmlFileName);
-            $xmlPath = 'fatturapa/pool/' . $xmlFileName;
+            $xmlPath = \App\Services\TenantFatturapaStorage::path('pool', $xmlFileName);
         }
 
         try {
@@ -619,10 +613,9 @@ class NotificationsController extends Controller
             return false;
         }
 
-        Storage::disk('local')->makeDirectory('tmp');
-
         $inputFull = Storage::disk('local')->path($p7mStoragePath);
-        $tmpRel = 'tmp/pool_extract_' . uniqid('', true) . '.xml';
+        $tmpRel = \App\Services\TenantFatturapaStorage::path('tmp', 'pool_extract_' . uniqid('', true) . '.xml');
+        Storage::disk('local')->makeDirectory(dirname($tmpRel));
         $outputFull = Storage::disk('local')->path($tmpRel);
 
         // Explicit command list (array-args) to avoid shell parsing.

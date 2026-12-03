@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Jobs\PollFatturapaNotifications;
 use App\Models\FatturapaNotification;
+use App\Models\TenantFatturapaSettings;
 use Illuminate\Console\Command;
 
 class FatturapaPoll extends Command
@@ -15,9 +16,8 @@ class FatturapaPoll extends Command
     public function handle(): int
     {
         app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
-        $apiKey = (string) config('fatturapa.api_key', config('services.fatturapa.api_key', ''));
-        if ($apiKey === '') {
-            $this->error('FATTURAPA_API_KEY non configurata');
+        if (!TenantFatturapaSettings::current()->getRawOriginal('api_key')) {
+            $this->error('Chiave FatturaPA aziendale non configurata.');
             return self::FAILURE;
         }
 

@@ -134,7 +134,7 @@ class SimulateFatturapaUpload extends Command
             $this->warn('[DRY-RUN] Modalità simulazione - non verrà inviato realmente');
 
             // Salva XML localmente
-            $xmlPath = 'fatturapa/test/' . $fileName;
+            $xmlPath = \App\Services\TenantFatturapaStorage::path('test', $fileName);
             Storage::disk('local')->put($xmlPath, $xmlContent);
 
             $this->info("✓ File salvato in: storage/app/{$xmlPath}");
@@ -151,7 +151,7 @@ class SimulateFatturapaUpload extends Command
 
             if (!$fatturapaService->verify()) {
                 $this->error('✗ Impossibile connettersi a FatturaPA');
-                $this->warn('Verifica che FATTURAPA_API_KEY sia configurata nel file .env');
+                $this->warn('Verifica che la piattaforma abbia configurato la chiave aziendale.');
                 return 1;
             }
 
@@ -193,7 +193,7 @@ class SimulateFatturapaUpload extends Command
             $this->info('✓ File caricato con successo');
 
             // Salva XML localmente
-            $xmlPath = 'fatturapa/invoices/' . $fileName;
+            $xmlPath = \App\Services\TenantFatturapaStorage::path('invoices', $fileName);
             Storage::disk('local')->put($xmlPath, $xmlContent);
             $this->info("✓ Copia locale salvata in: {$xmlPath}");
         } catch (\Exception $e) {

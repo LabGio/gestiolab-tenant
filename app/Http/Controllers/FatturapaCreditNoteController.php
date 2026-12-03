@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\Storage;
 
 class FatturapaCreditNoteController extends Controller
 {
-    private ?FatturapaService $fatturapaService = null;
-
     public function __construct()
     {
         $this->middleware('auth');
@@ -21,12 +19,7 @@ class FatturapaCreditNoteController extends Controller
 
     private function service(): FatturapaService
     {
-        if ($this->fatturapaService) {
-            return $this->fatturapaService;
-        }
-
-        $this->fatturapaService = new FatturapaService();
-        return $this->fatturapaService;
+        return new FatturapaService();
     }
 
     public function send(Request $request, CreditNote $creditNote): RedirectResponse
@@ -72,7 +65,7 @@ class FatturapaCreditNoteController extends Controller
                 throw new \Exception('Errore durante il caricamento del file XML');
             }
 
-            $xmlPath = 'fatturapa/credit-notes/' . $fileName;
+            $xmlPath = \App\Services\TenantFatturapaStorage::path('credit-notes', $fileName);
             Storage::disk('local')->put($xmlPath, $xmlContent);
 
             if (!$service->uploadStop($uploadStartData['Name'] ?? $fileName)) {

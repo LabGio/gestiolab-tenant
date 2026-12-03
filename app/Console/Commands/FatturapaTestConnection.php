@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\CompanySetting;
+use App\Models\TenantFatturapaSettings;
 use App\Services\FatturapaService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
@@ -22,24 +23,23 @@ class FatturapaTestConnection extends Command
 
         // Test 1: Verifica API Key
         $this->info('[1/4] Verifica API Key...');
-        $apiKey = config('services.fatturapa.api_key', config('fatturapa.api_key'));
+        $apiKeyConfigured = (bool) TenantFatturapaSettings::current()->getRawOriginal('api_key');
 
-        if (empty($apiKey)) {
+        if (!$apiKeyConfigured) {
             $this->error('✗ API Key non configurata');
-            $this->warn('Aggiungi FATTURAPA_API_KEY nel file .env');
+            $this->warn('La piattaforma deve configurare la chiave aziendale.');
             $this->newLine();
         } else {
             $this->info('✓ API Key configurata');
-            $this->line('  Key: ' . substr($apiKey, 0, 10) . '...' . substr($apiKey, -5));
         }
         $this->newLine();
 
         // Test 2: Verifica connessione
         $this->info('[2/4] Test connessione al servizio...');
 
-        if (!empty($apiKey)) {
+        if ($apiKeyConfigured) {
             try {
-                $service = new FatturapaService($apiKey);
+                $service = new FatturapaService();
 
                 if ($service->verify()) {
                     $this->info('✓ Connessione al servizio FatturaPA: OK');
@@ -144,12 +144,10 @@ class FatturapaTestConnection extends Command
         // Test 4: Verifica struttura cartelle
         $this->info('[4/4] Verifica struttura storage...');
 
-        $directories = [
-            'fatturapa/test',
-            'fatturapa/invoices',
-            'fatturapa/receipts',
-            'fatturapa/received',
-        ];
+        $directories = array_map(
+            fn (string $directory) => dirname(\App\Services\TenantFatturapaStorage::path($directory, 'probe')),
+            ['test', 'invoices', 'receipts', 'received']
+        );
 
         foreach ($directories as $dir) {
             $path = storage_path('app/private/' . $dir);
@@ -164,7 +162,7 @@ class FatturapaTestConnection extends Command
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
         // Riepilogo finale
-        $canSend = !empty($apiKey) && CompanySetting::first() && CompanySetting::first()->company_name;
+        $canSend = $apiKeyConfigured && CompanySetting::first() && CompanySetting::first()->company_name;
 
         if ($canSend) {
             $this->info('✓ Sistema pronto per l\'invio delle fatture!');
@@ -177,8 +175,8 @@ class FatturapaTestConnection extends Command
             $this->error('✗ Sistema non pronto');
             $this->newLine();
             $this->line('Completa la configurazione:');
-            if (empty($apiKey)) {
-                $this->line('1. Aggiungi FATTURAPA_API_KEY nel file .env');
+            if (!$apiKeyConfigured) {
+                $this->line('1. La piattaforma deve configurare la chiave aziendale.');
             }
             if (!CompanySetting::first() || !CompanySetting::first()->company_name) {
                 $this->line('2. Completa i dati aziendali nel database');

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CompanySetting;
 use App\Models\CreditNote;
+use App\Models\TenantFatturapaSettings;
 use Exception;
 
 class CreditNoteFatturaPaXmlGenerator
@@ -51,14 +52,15 @@ class CreditNoteFatturaPaXmlGenerator
         $sellerProvince = $sellerAddress ? ($sellerAddress->province ?? null) : null;
         $sellerCountry = $sellerAddress ? ($sellerAddress->country ?? 'IT') : null;
 
+        $settings = TenantFatturapaSettings::current();
         $customerPec = trim((string) (optional($creditNote->customer)->pec ?? ''));
         $customerSdiCode = trim((string) (optional($creditNote->customer)->sdi_code ?? ''));
         $codiceDestinatario = $customerSdiCode !== ''
             ? $customerSdiCode
-            : ($customerPec !== '' ? '0000000' : (string) config('fatturapa.xml.default_codice_destinatario', '0000000'));
+            : ($customerPec !== '' ? '0000000' : (string) $settings->xml_codice_destinatario);
 
-        $xmlVersione = config('fatturapa.xml.versione', 'FPR12');
-        $sistema = (string) config('fatturapa.xml.sistema_emittente', '');
+        $xmlVersione = $settings->xml_versione;
+        $sistema = htmlspecialchars((string) $settings->xml_sistema_emittente, ENT_QUOTES | ENT_XML1, 'UTF-8');
         $rootAttrs = $sistema
             ? ' versione="' . $xmlVersione . '" SistemaEmittente="' . $sistema . '"'
             : ' versione="' . $xmlVersione . '"';
@@ -75,7 +77,7 @@ class CreditNoteFatturaPaXmlGenerator
         $idTrasm = $datiTrasmissione->addChild('IdTrasmittente');
         $idTrasm->addChild('IdPaese', 'IT');
         $idTrasm->addChild('IdCodice', $sellerVat);
-        $datiTrasmissione->addChild('ProgressivoInvio', (string) config('fatturapa.xml.progressivo_invio', '00001'));
+        $datiTrasmissione->addChild('ProgressivoInvio', (string) $settings->xml_progressivo_invio);
         $datiTrasmissione->addChild('FormatoTrasmissione', $xmlVersione);
         $datiTrasmissione->addChild('CodiceDestinatario', (string) $codiceDestinatario);
         if ($customerPec !== '' && $codiceDestinatario === '0000000') {
@@ -203,7 +205,7 @@ class CreditNoteFatturaPaXmlGenerator
             $aliquotaFmt = number_format((float) $aliquota, 2, '.', '');
             $line->addChild('AliquotaIVA', $aliquotaFmt);
             if ((float) $aliquota == 0.0) {
-                $line->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2.2'));
+                $line->addChild('Natura', $settings->xml_natura_zero);
             }
 
             foreach ($this->resolveSerialNumbersForItem($item) as $serialNumber) {
@@ -227,7 +229,7 @@ class CreditNoteFatturaPaXmlGenerator
             $ri = $datiBeni->addChild('DatiRiepilogo');
             $ri->addChild('AliquotaIVA', (string) $aliquota);
             if ((float) $aliquota == 0.0) {
-                $ri->addChild('Natura', config('fatturapa.xml.natura_when_zero', 'N2.2'));
+                $ri->addChild('Natura', $settings->xml_natura_zero);
             }
             $ri->addChild('ImponibileImporto', number_format($vals['imponibile'], 2, '.', ''));
             $ri->addChild('Imposta', number_format($vals['imposta'], 2, '.', ''));

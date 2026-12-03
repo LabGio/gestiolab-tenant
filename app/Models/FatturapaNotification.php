@@ -18,6 +18,8 @@ class FatturapaNotification extends Model
 
     protected $table = 'fatturapa_notifications';
 
+    protected $hidden = ['notification_data'];
+
     protected $fillable = [
         'tenant_id',
         'invoice_id',

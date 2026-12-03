@@ -56,7 +56,7 @@ class ProductMatchingServiceTest extends TestCase
 
     public function test_fuzzy_matching_above_threshold_suggests_product_without_creating_alias(): void
     {
-        config()->set('fatturapa.product_matching.threshold', 80);
+        \App\Models\TenantFatturapaSettings::current()->update(['product_match_threshold' => 80]);
 
         $supplier = Supplier::factory()->create();
         $product = Product::factory()->create([
@@ -84,7 +84,7 @@ class ProductMatchingServiceTest extends TestCase
 
     public function test_fuzzy_matching_below_threshold_records_unmatched_without_suggestion(): void
     {
-        config()->set('fatturapa.product_matching.threshold', 95);
+        \App\Models\TenantFatturapaSettings::current()->update(['product_match_threshold' => 95]);
 
         $supplier = Supplier::factory()->create();
         $product = Product::factory()->create([
@@ -115,7 +115,7 @@ class ProductMatchingServiceTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame(2, (int) $row->occurrences);
 
-        config()->set('fatturapa.product_matching.threshold', 10);
+        \App\Models\TenantFatturapaSettings::current()->update(['product_match_threshold' => 10]);
         $suggestion = $svc->matchReceivedInvoiceLine($invoice, $line);
         $this->assertFalse($suggestion->matched);
         $this->assertSame($product->id, $suggestion->productId);
@@ -147,6 +147,27 @@ class ProductMatchingServiceTest extends TestCase
             'supplier_id' => $supplier->id,
             'description' => 'monitor 24 pollici',
         ]);
+    }
+
+    public function test_fuzzy_threshold_is_specific_to_each_company(): void
+    {
+        app(TenantContext::class)->clear();
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $a->fatturapaSettings()->update(['product_match_threshold' => 10]);
+        $b->fatturapaSettings()->update(['product_match_threshold' => 95]);
+
+        foreach ([[$a, true], [$b, false]] as [$tenant, $suggested]) {
+            app(TenantContext::class)->runForJob($tenant->id, function () use ($suggested): void {
+                $supplier = Supplier::factory()->create();
+                $product = Product::factory()->create([
+                    'name' => 'zzzzzzzzzz extra component lengthy', 'description' => null,
+                ]);
+                [$invoice, $line] = $this->makeInvoiceLine($supplier, 'zzzzzzzzzz');
+                $result = app(ProductMatchingService::class)->matchReceivedInvoiceLine($invoice, $line);
+                $this->assertSame($suggested ? $product->id : null, $result->productId);
+            });
+        }
     }
 
     private function makeInvoiceLine(Supplier $supplier, string $description): array

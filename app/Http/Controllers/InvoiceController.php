@@ -875,7 +875,7 @@ class InvoiceController extends Controller
 		$customerSdiCode = trim((string) (optional($invoice->customer)->sdi_code ?? ''));
 		$codiceDestinatario = $customerSdiCode !== ''
 			? $customerSdiCode
-			: ($customerPec !== '' ? '0000000' : (string) config('fatturapa.xml.default_codice_destinatario', '0000000'));
+			: ($customerPec !== '' ? '0000000' : (string) \App\Models\TenantFatturapaSettings::current()->xml_codice_destinatario);
 
 		$validationErrors = $this->validateFatturaData($invoice, $company, [
 			'codice_destinatario' => $codiceDestinatario,

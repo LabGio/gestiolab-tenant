@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\TenantFatturapaSettings;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -18,12 +20,14 @@ class FatturapaService
     private const API_BASE = 'https://api.fatturapa.com/ws/V10.svc/rest';
     private string $apiBase;
     private string $apiKey;
+    private int $tenantId;
+    private string $keyVersion;
     private int $timeout = 30;
 
     private int $httpRetries = 2;
     private int $httpRetrySleepMs = 250;
 
-    public function __construct(string $apiKey = '')
+    public function __construct()
     {
         $this->apiBase = (string) config('fatturapa.api_base_url', self::API_BASE);
         $this->timeout = (int) config('fatturapa.timeout', 30);
@@ -31,10 +35,12 @@ class FatturapaService
         $this->httpRetries = (int) config('fatturapa.http.retries', 2);
         $this->httpRetrySleepMs = (int) config('fatturapa.http.retry_sleep_ms', 250);
 
-        $this->apiKey = $apiKey ?: (string) config('fatturapa.api_key', config('services.fatturapa.api_key', ''));
-
-        if (empty($this->apiKey)) {
-            throw new Exception('FatturaPA API Key non configurata');
+        $settings = TenantFatturapaSettings::current();
+        $this->tenantId = (int) $settings->tenant_id;
+        $this->apiKey = (string) $settings->api_key;
+        $this->keyVersion = (string) $settings->key_version;
+        if ($this->apiKey === '' || $this->keyVersion === '') {
+            throw new Exception('Chiave FatturaPA aziendale non configurata.');
         }
     }
 
@@ -43,14 +49,15 @@ class FatturapaService
      */
     public function verify(): bool
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('Verify/{apiKey}')
             );
 
-            return $response->successful();
-        } catch (Exception $e) {
-            Log::error('FatturaPA Verify error: ' . $e->getMessage());
+            return $response->successful() && $response->json() === true;
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA Verify error', ['exception' => class_basename($e)]);
             return false;
         }
     }
@@ -60,9 +67,10 @@ class FatturapaService
      */
     public function getAnagrafiche(): ?array
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
-                $this->url('AnagraficheGetByApiKey/{apiKey}')
+                $this->url('AnagraficaGetByApiKey/{apiKey}')
             );
 
             if ($response->successful()) {
@@ -71,8 +79,8 @@ class FatturapaService
 
             Log::warning('FatturaPA GetAnagrafiche failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA GetAnagrafiche error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA GetAnagrafiche error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -83,6 +91,7 @@ class FatturapaService
      */
     public function uploadStart(string $fileName = ''): ?array
     {
+        $this->assertCurrentCredential();
         try {
             $url = empty($fileName)
                 ? $this->url('UploadStart/{apiKey}')
@@ -96,8 +105,8 @@ class FatturapaService
 
             Log::warning('FatturaPA UploadStart failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA UploadStart error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA UploadStart error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -108,6 +117,7 @@ class FatturapaService
      */
     public function uploadFile(string $uploadUrl, string $xmlContent, string $fileName): bool
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)
                 ->withHeaders([
@@ -123,8 +133,8 @@ class FatturapaService
 
             Log::warning('FatturaPA uploadFile failed: ' . $response->status());
             return false;
-        } catch (Exception $e) {
-            Log::error('FatturaPA uploadFile error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA uploadFile error', ['exception' => class_basename($e)]);
             return false;
         }
     }
@@ -134,6 +144,7 @@ class FatturapaService
      */
     public function uploadStop(string $name): bool
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('UploadStop/{apiKey}/{name}', ['name' => $name])
@@ -146,8 +157,8 @@ class FatturapaService
 
             Log::warning('FatturaPA uploadStop failed: ' . $response->status());
             return false;
-        } catch (Exception $e) {
-            Log::error('FatturaPA uploadStop error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA uploadStop error', ['exception' => class_basename($e)]);
             return false;
         }
     }
@@ -157,6 +168,7 @@ class FatturapaService
      */
     public function uploadStopDraft(string $name): bool
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('UploadStop1/{apiKey}/{name}', ['name' => $name])
@@ -169,8 +181,8 @@ class FatturapaService
 
             Log::warning('FatturaPA uploadStopDraft failed: ' . $response->status());
             return false;
-        } catch (Exception $e) {
-            Log::error('FatturaPA uploadStopDraft error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA uploadStopDraft error', ['exception' => class_basename($e)]);
             return false;
         }
     }
@@ -181,6 +193,7 @@ class FatturapaService
      */
     public function getPool(): ?array
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('Pool/{apiKey}')
@@ -197,8 +210,8 @@ class FatturapaService
 
             Log::warning('FatturaPA getPool failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA getPool error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA getPool error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -227,9 +240,11 @@ class FatturapaService
      */
     public function getPaalDetailed(): array
     {
-        $cacheEnabled = (bool) config('fatturapa.paal_cache.enabled', true);
-        $cacheMaxStaleSeconds = (int) config('fatturapa.paal_cache.max_stale_seconds', 3600);
-        $cacheKey = 'fatturapa.paal.last_success';
+        $this->assertCurrentCredential();
+        $settings = TenantFatturapaSettings::current();
+        $cacheEnabled = (bool) $settings->paal_cache_enabled;
+        $cacheMaxStaleSeconds = (int) $settings->paal_cache_max_stale;
+        $cacheKey = 'fatturapa.paal.' . $this->tenantId . '.' . $this->keyVersion;
 
         try {
             $url = $this->url('Paal/{apiKey}');
@@ -281,12 +296,11 @@ class FatturapaService
                 'message' => 'HTTP ' . $response->status(),
                 'status' => $response->status(),
                 'url' => $this->safeUrlForLogs($url),
-                'body_snippet' => $this->bodySnippet($response),
             ];
 
             Log::warning('FatturaPA getPaal failed', $error);
 
-            if ($cacheEnabled) {
+            if ($cacheEnabled && $response->status() >= 500) {
                 $cached = Cache::get($cacheKey);
                 if (is_array($cached) && isset($cached['data']) && is_array($cached['data'])) {
                     return [
@@ -304,13 +318,14 @@ class FatturapaService
                 'cache_stored_at' => null,
                 'error' => $error,
             ];
-        } catch (Exception $e) {
+        } catch (ConnectionException $e) {
+            $this->assertCurrentCredential();
             $error = [
-                'message' => $e->getMessage(),
+                'message' => 'Errore nella richiesta PAAL.',
                 'exception' => class_basename($e),
             ];
 
-            Log::error('FatturaPA getPaal error: ' . $e->getMessage(), [
+            Log::error('FatturaPA getPaal error', [
                 'exception' => class_basename($e),
             ]);
 
@@ -340,6 +355,7 @@ class FatturapaService
      */
     public function downloadStart(string $direzione, string $rowKey): ?array
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('DownloadStart/{apiKey}/{direzione}/{rowKey}', [
@@ -354,8 +370,8 @@ class FatturapaService
 
             Log::warning('FatturaPA downloadStart failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA downloadStart error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA downloadStart error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -365,6 +381,7 @@ class FatturapaService
      */
     public function downloadFile(string $downloadUrl): ?string
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get($downloadUrl);
 
@@ -374,8 +391,8 @@ class FatturapaService
 
             Log::warning('FatturaPA downloadFile failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA downloadFile error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA downloadFile error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -385,6 +402,7 @@ class FatturapaService
      */
     public function getLoginUrl(): ?string
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('Login/{apiKey}')
@@ -397,33 +415,8 @@ class FatturapaService
 
             Log::warning('FatturaPA getLoginUrl failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA getLoginUrl error: ' . $e->getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Refresh dell'API Key
-     */
-    public function refreshApiKey(int $anagraficaId): ?string
-    {
-        try {
-            $response = Http::timeout($this->timeout)->get(
-                $this->url('AnagraficaApiKeyRefresh/{apiKey}/{anagraficaId}', [
-                    'anagraficaId' => $anagraficaId
-                ])
-            );
-
-            if ($response->successful()) {
-                $data = $response->json();
-                return $data['ApiKey'] ?? null;
-            }
-
-            Log::warning('FatturaPA refreshApiKey failed: ' . $response->status());
-            return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA refreshApiKey error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA getLoginUrl error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -433,6 +426,7 @@ class FatturapaService
      */
     public function getClienti(): ?array
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('AnagraficaClientiFornitori/{apiKey}')
@@ -444,8 +438,8 @@ class FatturapaService
 
             Log::warning('FatturaPA getClienti failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA getClienti error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA getClienti error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -455,6 +449,7 @@ class FatturapaService
      */
     public function getArticoli(): ?array
     {
+        $this->assertCurrentCredential();
         try {
             $response = Http::timeout($this->timeout)->get(
                 $this->url('AnagraficaArticoli/{apiKey}')
@@ -466,8 +461,8 @@ class FatturapaService
 
             Log::warning('FatturaPA getArticoli failed: ' . $response->status());
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA getArticoli error: ' . $e->getMessage());
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA getArticoli error', ['exception' => class_basename($e)]);
             return null;
         }
     }
@@ -480,7 +475,7 @@ class FatturapaService
         $url = rtrim($this->apiBase, '/') . '/' . ltrim($endpoint, '/');
 
         // Sostituisci i placeholder
-        $url = str_replace('{apiKey}', $this->apiKey, $url);
+        $url = str_replace('{apiKey}', rawurlencode($this->apiKey), $url);
         foreach ($params as $key => $value) {
             $url = str_replace('{' . $key . '}', urlencode((string)$value), $url);
         }
@@ -507,12 +502,11 @@ class FatturapaService
             Log::warning('FatturaPA fetchPoolData failed', [
                 'status' => $response->status(),
                 'url' => $this->safeUrlForLogs($poolUrl),
-                'body_snippet' => $this->bodySnippet($response),
             ]);
 
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA fetchPoolData error: ' . $e->getMessage(), [
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA fetchPoolData error', [
                 'exception' => class_basename($e),
                 'url' => $this->safeUrlForLogs($poolUrl),
             ]);
@@ -549,12 +543,11 @@ class FatturapaService
             Log::warning('FatturaPA fetchPaalData failed', [
                 'status' => $response->status(),
                 'url' => $this->safeUrlForLogs($paalUrl),
-                'body_snippet' => $this->bodySnippet($response),
             ]);
 
             return null;
-        } catch (Exception $e) {
-            Log::error('FatturaPA fetchPaalData error: ' . $e->getMessage(), [
+        } catch (ConnectionException $e) {
+            Log::error('FatturaPA fetchPaalData error', [
                 'exception' => class_basename($e),
             ]);
             return null;
@@ -568,6 +561,7 @@ class FatturapaService
         $lastException = null;
 
         for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            $this->assertCurrentCredential();
             try {
                 $response = Http::timeout($this->timeout)->get($url);
                 $lastResponse = $response;
@@ -587,7 +581,7 @@ class FatturapaService
                 }
 
                 return $response;
-            } catch (Exception $e) {
+            } catch (ConnectionException $e) {
                 $lastException = $e;
 
                 if ($attempt < $attempts) {
@@ -599,7 +593,6 @@ class FatturapaService
                     'operation' => $operation,
                     'url' => $this->safeUrlForLogs($url),
                     'exception' => class_basename($e),
-                    'message' => $e->getMessage(),
                 ]);
 
                 throw $e;
@@ -631,40 +624,17 @@ class FatturapaService
 
     private function safeUrlForLogs(string $url): string
     {
-        if (!empty($this->apiKey)) {
-            $url = str_replace($this->apiKey, '***', $url);
-        }
-
-        return $url;
+        $host = parse_url($url, PHP_URL_HOST);
+        return is_string($host) ? $host : '[indirizzo non disponibile]';
     }
 
-    private function bodySnippet(Response $response, int $maxLen = 700): ?string
+    private function assertCurrentCredential(): void
     {
-        try {
-            $body = (string) $response->body();
-        } catch (Exception) {
-            return null;
+        app(TenantContext::class)->assertTenant($this->tenantId);
+        $settings = TenantFatturapaSettings::current();
+        if (!$settings->key_version || !hash_equals($this->keyVersion, $settings->key_version) || !$settings->getRawOriginal('api_key')) {
+            throw new Exception('La chiave FatturaPA aziendale è stata rimossa o sostituita.');
         }
-
-        $body = trim($body);
-        if ($body === '') {
-            return null;
-        }
-
-        if (mb_strlen($body) > $maxLen) {
-            return mb_substr($body, 0, $maxLen) . '…';
-        }
-
-        return $body;
-    }
-
-    /**
-     * Imposta l'API Key
-     */
-    public function setApiKey(string $apiKey): self
-    {
-        $this->apiKey = $apiKey;
-        return $this;
     }
 
     /**

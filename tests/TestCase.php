@@ -23,6 +23,7 @@ abstract class TestCase extends BaseTestCase
                 ...array_fill_keys(array_keys(\App\Models\TenantDocumentNumbering::STARTS), 1),
             ]);
             $tenant->assistanceSettings()->create(\App\Models\TenantAssistanceSettings::DEFAULTS);
+            $tenant->fatturapaSettings()->create(\App\Models\TenantFatturapaSettings::DEFAULTS);
         });
     }
 

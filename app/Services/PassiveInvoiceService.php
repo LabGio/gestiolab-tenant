@@ -32,13 +32,7 @@ class PassiveInvoiceService
 
     private function service(): FatturapaService
     {
-        if ($this->fatturapaService) {
-            return $this->fatturapaService;
-        }
-
-        $this->fatturapaService = new FatturapaService;
-
-        return $this->fatturapaService;
+        return $this->fatturapaService ?? new FatturapaService();
     }
 
     /**
@@ -90,7 +84,7 @@ class PassiveInvoiceService
                 ?: ('pool_'.$notification->id);
             $fileName = $this->sanitizeFileName($fileName);
 
-            $localPath = 'fatturapa/pool/'.$fileName;
+            $localPath = TenantFatturapaStorage::path('pool', $fileName);
             if (! Storage::disk('local')->exists($localPath)) {
                 $content = $this->service()->downloadFile($uri);
                 if (! is_string($content) || $content === '') {
@@ -131,7 +125,7 @@ class PassiveInvoiceService
             $baseName .= '.xml';
         }
 
-        $receivedPath = 'fatturapa/received/'.$baseName;
+        $receivedPath = TenantFatturapaStorage::path('received', $baseName);
         Storage::disk('local')->put($receivedPath, $xmlContent);
 
         $invoice = $this->processReceivedInvoiceXml(
@@ -243,8 +237,7 @@ class PassiveInvoiceService
                     }
                 } catch (Exception $e) {
                     Log::error('Errore nel download di una fattura ricevuta', [
-                        'document' => $doc,
-                        'error' => $e->getMessage(),
+                        'exception' => class_basename($e),
                     ]);
                 }
             }
@@ -253,7 +246,7 @@ class PassiveInvoiceService
 
         } catch (Exception $e) {
             Log::error('Errore nel download delle fatture ricevute', [
-                'error' => $e->getMessage(),
+                'exception' => class_basename($e),
             ]);
 
             return [];
@@ -353,8 +346,8 @@ class PassiveInvoiceService
                     } catch (\Throwable $e) {
                         $report['errors'][] = [
                             'type' => 'download_error',
-                            'message' => $e->getMessage(),
-                            'document' => $doc,
+                            'message' => 'Errore durante il download del documento.',
+                            'exception' => class_basename($e),
                         ];
                     }
                 }
@@ -376,8 +369,7 @@ class PassiveInvoiceService
             return $this->downloadReceivedInvoiceOrFail($docData);
         } catch (\Throwable $e) {
             Log::error('Errore nel download della fattura ricevuta', [
-                'error' => $e->getMessage(),
-                'document' => $docData,
+                'exception' => class_basename($e),
             ]);
 
             return null;
@@ -421,8 +413,8 @@ class PassiveInvoiceService
         }
 
         // Salva il file
-        $fileName = $downloadStartData['Name'] ?? 'fattura_'.time().'.xml';
-        $filePath = 'fatturapa/received/'.$fileName;
+        $fileName = $this->sanitizeFileName($downloadStartData['Name'] ?? 'fattura_'.time().'.xml');
+        $filePath = TenantFatturapaStorage::path('received', $fileName);
         Storage::disk('local')->put($filePath, $xmlContent);
 
         // Processa il file XML

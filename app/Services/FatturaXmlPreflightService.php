@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CompanySetting;
 use App\Models\CreditNote;
 use App\Models\Invoice;
+use App\Models\TenantFatturapaSettings;
 
 class FatturaXmlPreflightService
 {
@@ -79,7 +80,7 @@ class FatturaXmlPreflightService
                 $natureCode = $this->normalizeNatureCode(
                     $item->nature->nome
                         ?? optional(optional($item->product)->nature)->nome
-                        ?? config('fatturapa.xml.natura_when_zero', 'N2.2')
+                        ?? TenantFatturapaSettings::current()->xml_natura_zero
                 );
 
                 if ((float) $aliquota === 0.0 && $natureCode === '') {
@@ -278,7 +279,7 @@ class FatturaXmlPreflightService
         $sdiCode = strtoupper(trim((string) ($subject->sdi_code ?? '')));
         $codDest = $sdiCode !== ''
             ? $sdiCode
-            : ($pec !== '' ? '0000000' : (string) config('fatturapa.xml.default_codice_destinatario', '0000000'));
+            : ($pec !== '' ? '0000000' : (string) TenantFatturapaSettings::current()->xml_codice_destinatario);
 
         if ($codDest === '') {
             $errors[] = 'Cliente: codice destinatario mancante.';

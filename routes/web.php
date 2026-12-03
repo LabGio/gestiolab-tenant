@@ -86,6 +86,9 @@ Route::prefix('platform')->name('platform.')->middleware(['auth:platform', Ensur
     Route::post('tenants', [PlatformTenantController::class, 'store'])->name('tenants.store');
     Route::put('tenants/{tenant}/features', [PlatformTenantController::class, 'updateFeatures'])->name('tenants.features.update');
     Route::put('tenants/{tenant}/assistance', [PlatformTenantController::class, 'updateAssistance'])->name('tenants.assistance.update');
+    Route::put('tenants/{tenant}/fatturapa', [PlatformTenantController::class, 'updateFatturapa'])->name('tenants.fatturapa.update');
+    Route::put('tenants/{tenant}/fatturapa/key', [PlatformTenantController::class, 'updateFatturapaKey'])->name('tenants.fatturapa.key.update');
+    Route::delete('tenants/{tenant}/fatturapa/key', [PlatformTenantController::class, 'destroyFatturapaKey'])->name('tenants.fatturapa.key.destroy');
     Route::get('audit', [PlatformTenantController::class, 'audit'])->name('audit');
 });
 
