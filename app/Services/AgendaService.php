@@ -156,7 +156,11 @@ class AgendaService
 
             try {
                 foreach ($recipients as $recipient) {
-                    Mail::to($recipient['email'])->send(new AgendaReminderMail($agendaItem, $reminder));
+                    app(ReliableTenantMail::class)->send(
+                        'agenda.reminder', $reminder->id, $recipient['email'],
+                        fn () => Mail::to($recipient['email'])->send(new AgendaReminderMail($agendaItem, $reminder)),
+                        perRecipient: true,
+                    );
                 }
 
                 $reminder->forceFill([
@@ -168,13 +172,13 @@ class AgendaService
             } catch (\Throwable $e) {
                 $counts['failed']++;
                 $reminder->forceFill([
-                    'last_email_error' => $e->getMessage(),
+                    'last_email_error' => 'Invio non riuscito o esito incerto; verificare con la piattaforma.',
                 ])->save();
 
                 Log::warning('Impossibile inviare reminder agenda', [
                     'agenda_item_id' => $agendaItem->id,
                     'agenda_item_reminder_id' => $reminder->id,
-                    'error' => $e->getMessage(),
+                    'exception' => class_basename($e),
                 ]);
             }
         }

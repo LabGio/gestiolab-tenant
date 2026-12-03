@@ -88,6 +88,16 @@ chiamata 40 €, 30 minuti inclusi, tariffa oraria 40 €, avviso di scadenza
 14 giorni prima e soglia minuti residui 60. Non si configurano più tramite
 variabili `ASSISTANCE_*`.
 
+I comandi aziendali `assistance:expire-subscriptions`,
+`assistance:notify-subscriptions` e `agenda:send-reminder-emails`
+richiedono `--tenant=ID` e il modulo abilitato. Rimangono bloccati durante
+la transizione: scheduler e gestione delle sospensioni non sono ancora
+operativi. Per le notifiche automatiche di assistenza e agenda, gli esiti
+email incerti sono mostrati alla piattaforma per la verifica; l'operatore
+può confermare l'invio o autorizzare un nuovo tentativo. L'invio richiede
+MySQL e non può avvenire all'interno di una transazione del chiamante.
+La conferma del server di posta non garantisce la consegna al destinatario.
+
 ## 🏗️ Architettura Tecnica
 
 ### Servizi Implementati

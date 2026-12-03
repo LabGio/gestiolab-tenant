@@ -2,19 +2,27 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsForTenant;
 use App\Services\AgendaService;
 use Illuminate\Console\Command;
 
 class AgendaSendReminderEmails extends Command
 {
-    protected $signature = 'agenda:send-reminder-emails {--dry-run : Non invia email e non modifica il DB}';
+    use RunsForTenant;
+
+    protected $signature = 'agenda:send-reminder-emails {--tenant= : ID azienda} {--dry-run : Non invia email e non modifica il DB}';
 
     protected $description = 'Invia le email di reminder per gli impegni agenda dovuti.';
 
-    public function handle(AgendaService $agendaService): int
+    public function handle(): int
     {
         app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
-        $counts = $agendaService->sendDueReminderEmails((bool) $this->option('dry-run'));
+        return $this->runForTenant('agenda', fn (): int => $this->sendReminders());
+    }
+
+    private function sendReminders(): int
+    {
+        $counts = app(AgendaService::class)->sendDueReminderEmails((bool) $this->option('dry-run'));
 
         $this->info('Done.');
         $this->line('Due reminders: ' . ($counts['due'] ?? 0));
@@ -22,6 +30,6 @@ class AgendaSendReminderEmails extends Command
         $this->line('Skipped: ' . ($counts['skipped'] ?? 0));
         $this->line('Failed: ' . ($counts['failed'] ?? 0));
 
-        return self::SUCCESS;
+        return $counts['failed'] > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

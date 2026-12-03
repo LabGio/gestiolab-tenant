@@ -6353,6 +6353,29 @@ senza compromettere l'integrazione con il fornitore esterno.
 ======================================================================
 BLOCCO 8 - JOB, ATTIVITÀ PIANIFICATE E CRON
 ======================================================================
+Decisioni confermate:
+- I lavori già in coda per un'azienda sospesa restano in attesa e
+  riprendono dopo la riattivazione; quelli per un'azienda eliminata
+  falliscono esplicitamente.
+- I lavori già in coda per un modulo disabilitato restano in attesa e
+  riprendono quando il modulo viene riabilitato.
+- Se l'esito di un invio email è incerto, non reinviare automaticamente:
+  segnalare il caso alla piattaforma per una verifica. Dopo la verifica,
+  la piattaforma può indicare che l'email è già stata inviata oppure
+  autorizzare un nuovo invio.
+- La coda di produzione utilizzerà il driver database.
+
+Primo incremento: i comandi assistenza e reminder agenda richiedono un
+tenant esplicito, controllano stato e modulo e risolvono i servizi nel
+contesto aziendale. I fallimenti rilevati dalle notifiche producono un
+codice di uscita non riuscito. Il blocco generale resta attivo: dispatcher,
+scheduler, job FatturaPA e sospensione durevole non sono ancora implementati.
+Per le notifiche automatiche assistenza e agenda, un registro per azienda e
+destinatario evita reinvii automatici dopo esiti incerti; la piattaforma può
+confermare l'invio o autorizzare un nuovo tentativo. Il blocco MySQL impedisce
+la risoluzione mentre l'invio è in corso. Le notifiche FatturaPA automatiche
+restano da collegare. Test mirati complessivi: 62 test, 224 asserzioni.
+
 Spiegazione: le operazioni automatiche lavorano anche senza un utente
 collegato, quindi devono sapere per quale azienda stanno lavorando.
 

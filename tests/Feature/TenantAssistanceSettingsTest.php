@@ -9,12 +9,18 @@ use App\Models\PlatformAccount;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TenantAssistanceSettings;
+use App\Models\TenantMailDelivery;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\TenantContext;
 use App\Services\AssistanceNotificationService;
+use App\Services\AgendaService;
+use App\Services\ReliableTenantMail;
 use App\Services\TicketInvoicingService;
+use App\Support\TenantTransitionLock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -22,6 +28,107 @@ use Tests\TestCase;
 class TenantAssistanceSettingsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_expiration_command_only_changes_the_selected_company(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $a = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $b = Tenant::create(['name' => 'B', 'status' => 'active']);
+        $a->featureSettings()->update(['assistance' => true]);
+        $subscriptions = [];
+
+        foreach ([$a, $b] as $tenant) {
+            $subscriptions[] = app(TenantContext::class)->runForJob($tenant->id, function () {
+                $customer = Customer::factory()->create();
+                $plan = Subscription::create([
+                    'name' => 'Assistenza', 'type' => 'hourly', 'monthly_hours' => 2,
+                    'price' => 100, 'hourly_rate' => 50, 'duration_months' => 1, 'is_active' => true,
+                ]);
+                return CustomerSubscription::create([
+                    'customer_id' => $customer->id, 'subscription_id' => $plan->id,
+                    'start_date' => now()->subDays(30), 'end_date' => now()->subDay(),
+                    'monthly_hours' => 2, 'remaining_minutes' => 30, 'deferred_minutes' => 0,
+                    'negative_minutes_limit' => 0, 'extra_billing_mode' => 'invoice_immediate',
+                    'expiration_policy' => 'expire', 'status' => 'active',
+                ]);
+            });
+        }
+
+        $this->assertSame(0, Artisan::call('assistance:expire-subscriptions', ['--tenant' => (string) $a->id]));
+        $this->assertDatabaseHas('customer_subscriptions', ['id' => $subscriptions[0]->id, 'status' => 'expired']);
+        $this->assertDatabaseHas('customer_subscriptions', ['id' => $subscriptions[1]->id, 'status' => 'active']);
+        $this->expectException(\LogicException::class);
+        app(TenantContext::class)->current();
+    }
+
+    public function test_agenda_command_resolves_its_service_inside_the_selected_context_and_reports_failures(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['agenda' => true]);
+        $this->app->bind(AgendaService::class, function () use ($tenant) {
+            $this->assertSame($tenant->id, app(TenantContext::class)->current()->id);
+            return \Mockery::mock(AgendaService::class, function ($mock) {
+                $mock->shouldReceive('sendDueReminderEmails')->once()->with(false)
+                    ->andReturn(['due' => 1, 'sent' => 0, 'skipped' => 0, 'failed' => 1]);
+            });
+        });
+
+        $this->assertSame(1, Artisan::call('agenda:send-reminder-emails', ['--tenant' => (string) $tenant->id]));
+    }
+
+    public function test_commands_reject_missing_tenant_and_disabled_module(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->times(3);
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['assistance' => false]);
+
+        try {
+            Artisan::call('assistance:expire-subscriptions');
+            $this->fail('Il tenant deve essere obbligatorio.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('--tenant', $exception->getMessage());
+        }
+
+        try {
+            Artisan::call('assistance:expire-subscriptions', ['--tenant' => (string) $tenant->id]);
+            $this->fail('Il modulo disabilitato deve impedire il comando.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('Modulo aziendale non abilitato', $exception->getMessage());
+        }
+
+        $tenant->update(['status' => Tenant::STATUS_SUSPENDED]);
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        Artisan::call('assistance:expire-subscriptions', ['--tenant' => (string) $tenant->id]);
+    }
+
+    public function test_only_platform_can_resolve_uncertain_mail(): void
+    {
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $delivery = TenantMailDelivery::create([
+            'tenant_id' => $tenant->id, 'kind' => 'assistance.expiring', 'subject_id' => 1,
+            'identity' => hash('sha256', 'test-identity'), 'recipient' => 'customer@example.test',
+            'status' => 'uncertain',
+        ]);
+        $this->actingAs(User::factory()->create(['tenant_id' => $tenant->id]))
+            ->post(route('platform.mail.resolve', $delivery), ['resolution' => 'sent'])
+            ->assertRedirect(route('login'));
+        $this->assertSame('uncertain', $delivery->fresh()->status);
+
+        $platform = PlatformAccount::create([
+            'name' => 'Piattaforma', 'email' => 'platform@example.test',
+            'password' => 'PasswordTest!123', 'is_active' => true,
+        ]);
+        $platform->assignRole(Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform'));
+        $this->actingAs($platform, 'platform')->get(route('platform.index'))
+            ->assertOk()->assertSee('customer@example.test');
+        $this->post(route('platform.mail.resolve', $delivery), ['resolution' => 'sent'])
+            ->assertRedirect(route('platform.index'))->assertSessionHas('success');
+        $this->assertSame('sent', $delivery->fresh()->status);
+        $this->post(route('platform.mail.resolve', $delivery), ['resolution' => 'retry_authorized'])
+            ->assertSessionHasErrors('mail');
+    }
 
     public function test_platform_provisions_default_assistance_settings_without_test_fixture(): void
     {
@@ -124,6 +231,32 @@ class TenantAssistanceSettingsTest extends TestCase
                 $this->assertSame($expected, $counts['expiring']);
             });
         }
+    }
+
+    public function test_notification_service_reports_mail_failures(): void
+    {
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->assistanceSettings()->update(['remaining_minutes_low_threshold' => 0]);
+        app(TenantContext::class)->runForJob($tenant->id, function (): void {
+            $customer = Customer::factory()->create(['email' => 'customer@example.test']);
+            $plan = Subscription::create([
+                'name' => 'Assistenza', 'type' => 'hourly', 'monthly_hours' => 2,
+                'price' => 100, 'hourly_rate' => 50, 'duration_months' => 1, 'is_active' => true,
+            ]);
+            CustomerSubscription::create([
+                'customer_id' => $customer->id, 'subscription_id' => $plan->id,
+                'start_date' => now()->toDateString(), 'end_date' => now()->addDay()->toDateString(),
+                'monthly_hours' => 2, 'remaining_minutes' => 30, 'deferred_minutes' => 0,
+                'negative_minutes_limit' => 0, 'extra_billing_mode' => 'invoice_immediate',
+                'expiration_policy' => 'expire', 'status' => 'active',
+            ]);
+            Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('Invio non riuscito.'));
+            $this->mock(ReliableTenantMail::class)->shouldReceive('send')->once()
+                ->andReturnUsing(fn ($kind, $id, $email, $send) => $send());
+
+            $counts = app(AssistanceNotificationService::class)->notifySubscriptions();
+            $this->assertSame(1, $counts['failed']);
+        });
     }
 
     public function test_subscription_pages_display_company_thresholds(): void

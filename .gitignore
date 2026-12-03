@@ -57,6 +57,7 @@ Thumbs.db
 !/tests/Feature/TenantFeaturesTest.php
 !/tests/Feature/TenantAssistanceSettingsTest.php
 !/tests/Feature/TenantFatturapaSettingsTest.php
+!/tests/Feature/TenantReliableMailTest.php
 !/tests/Feature/PlatformAdminSeederTest.php
 !/tests/Feature/PlatformTenantManagementTest.php
 !/tests/Feature/UnifiedAccountLoginTest.php

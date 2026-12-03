@@ -6,9 +6,12 @@ use App\Models\Tenant;
 use App\Models\TenantDocumentNumbering;
 use App\Models\TenantAssistanceSettings;
 use App\Models\TenantFatturapaSettings;
+use App\Models\TenantMailDelivery;
 use App\Models\User;
 use App\Support\AccountEmailValidation;
 use App\Services\TenantFeatures;
+use App\Services\ReliableTenantMail;
+use App\Services\MailDeliveryStateException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +33,23 @@ class PlatformTenantController extends Controller
             'numberingStarts' => TenantDocumentNumbering::STARTS,
             'assistanceLabels' => TenantAssistanceSettings::LABELS,
             'fatturapaLabels' => TenantFatturapaSettings::LABELS,
+            'uncertainMail' => TenantMailDelivery::query()->with('tenant')
+                ->whereIn('status', ['sending', 'uncertain'])->orderBy('id')->get(),
         ]);
+    }
+
+    public function resolveMail(Request $request, TenantMailDelivery $delivery, ReliableTenantMail $mail)
+    {
+        $validated = $request->validate([
+            'resolution' => ['required', Rule::in(['sent', 'retry_authorized'])],
+        ]);
+        try {
+            $mail->resolve($delivery, $validated['resolution']);
+        } catch (MailDeliveryStateException $exception) {
+            return redirect()->route('platform.index')->withErrors(['mail' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('platform.index')->with('success', 'Esito email aggiornato.');
     }
 
     public function store(Request $request)

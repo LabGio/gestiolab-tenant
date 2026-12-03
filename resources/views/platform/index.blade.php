@@ -27,6 +27,27 @@
         </div>
     @endif
 
+    @if ($uncertainMail->isNotEmpty())
+        <section class="mb-4">
+            <h2 class="h5">Invii email da verificare</h2>
+            <p>Prima di decidere, verificare che non vi sia un invio ancora in corso e controllare la consegna precedente.</p>
+            @foreach ($uncertainMail as $delivery)
+                <div class="border rounded p-2 mb-2">
+                    <div>{{ $delivery->tenant->name }} — {{ $delivery->kind }} #{{ $delivery->subject_id }}</div>
+                    <div>{{ $delivery->recipient }} — {{ $delivery->created_at }}</div>
+                    @if ($delivery->pending_recipient)
+                        <div>Nuovo destinatario: {{ $delivery->pending_recipient }}</div>
+                    @endif
+                    <form method="POST" action="{{ route('platform.mail.resolve', $delivery) }}">
+                        @csrf
+                        <button class="btn btn-outline-primary btn-sm" name="resolution" value="sent">Già inviata</button>
+                        <button class="btn btn-outline-warning btn-sm" name="resolution" value="retry_authorized">Autorizza nuovo invio</button>
+                    </form>
+                </div>
+            @endforeach
+        </section>
+    @endif
+
     <h2 class="h5">Crea azienda e primo amministratore</h2>
     <form method="POST" action="{{ route('platform.tenants.store') }}" class="row g-3 mb-4">
         @csrf

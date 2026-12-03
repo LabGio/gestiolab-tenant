@@ -2,19 +2,27 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsForTenant;
 use App\Models\CustomerSubscription;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 
 class AssistanceExpireSubscriptions extends Command
 {
-    protected $signature = 'assistance:expire-subscriptions {--dry-run : Non modifica il DB}';
+    use RunsForTenant;
+
+    protected $signature = 'assistance:expire-subscriptions {--tenant= : ID azienda} {--dry-run : Non modifica il DB}';
 
     protected $description = 'Marca come expired gli abbonamenti attivi con end_date nel passato.';
 
     public function handle(): int
     {
         app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        return $this->runForTenant('assistance', fn (): int => $this->expireSubscriptions());
+    }
+
+    private function expireSubscriptions(): int
+    {
         $dryRun = (bool) $this->option('dry-run');
         $today = Carbon::today()->toDateString();
 

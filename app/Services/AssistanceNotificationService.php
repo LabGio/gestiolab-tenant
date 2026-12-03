@@ -94,7 +94,7 @@ class AssistanceNotificationService
     /**
      * Notifica abbonamenti in scadenza e/o con minuti bassi/esauriti.
      *
-     * @return array{expired:int,expiring:int,low:int,depleted:int}
+     * @return array{expired:int,expiring:int,low:int,depleted:int,failed:int}
      */
     public function notifySubscriptions(bool $dryRun = false): array
     {
@@ -109,6 +109,7 @@ class AssistanceNotificationService
             'expiring' => 0,
             'low' => 0,
             'depleted' => 0,
+            'failed' => 0,
         ];
 
         // Expired-by-date (safety maintenance): mark as expired
@@ -152,14 +153,17 @@ class AssistanceNotificationService
             }
 
             try {
-                Mail::to($email)->send(new SubscriptionDepletedMail($sub));
+                app(ReliableTenantMail::class)->send(
+                    'assistance.depleted', $sub->id, $email,
+                    fn () => Mail::to($email)->send(new SubscriptionDepletedMail($sub)),
+                );
                 $sub->notified_depleted_at = now();
                 $sub->save();
             } catch (\Throwable $e) {
+                $counts['failed']++;
                 Log::warning('Impossibile inviare mail abbonamento esaurito', [
                     'customer_subscription_id' => $sub->id,
-                    'email' => $email,
-                    'error' => $e->getMessage(),
+                    'exception' => class_basename($e),
                 ]);
             }
         }
@@ -193,14 +197,17 @@ class AssistanceNotificationService
                 }
 
                 try {
-                    Mail::to($email)->send(new SubscriptionLowRemainingMail($sub));
+                    app(ReliableTenantMail::class)->send(
+                        'assistance.low', $sub->id, $email,
+                        fn () => Mail::to($email)->send(new SubscriptionLowRemainingMail($sub)),
+                    );
                     $sub->notified_low_remaining_at = now();
                     $sub->save();
                 } catch (\Throwable $e) {
+                    $counts['failed']++;
                     Log::warning('Impossibile inviare mail abbonamento minuti bassi', [
                         'customer_subscription_id' => $sub->id,
-                        'email' => $email,
-                        'error' => $e->getMessage(),
+                        'exception' => class_basename($e),
                     ]);
                 }
             }
@@ -227,14 +234,17 @@ class AssistanceNotificationService
             }
 
             try {
-                Mail::to($email)->send(new SubscriptionExpiringMail($sub, $expiringDays));
+                app(ReliableTenantMail::class)->send(
+                    'assistance.expiring', $sub->id, $email,
+                    fn () => Mail::to($email)->send(new SubscriptionExpiringMail($sub, $expiringDays)),
+                );
                 $sub->notified_expiring_at = now();
                 $sub->save();
             } catch (\Throwable $e) {
+                $counts['failed']++;
                 Log::warning('Impossibile inviare mail abbonamento in scadenza', [
                     'customer_subscription_id' => $sub->id,
-                    'email' => $email,
-                    'error' => $e->getMessage(),
+                    'exception' => class_basename($e),
                 ]);
             }
         }

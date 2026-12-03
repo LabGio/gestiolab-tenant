@@ -83,6 +83,7 @@ Route::post('platform/logout', [PlatformTenantController::class, 'logout'])
     ->name('platform.logout')->middleware('auth:platform');
 Route::prefix('platform')->name('platform.')->middleware(['auth:platform', EnsureActivePlatformAccount::class])->group(function () {
     Route::get('/', [PlatformTenantController::class, 'index'])->name('index');
+    Route::post('mail/{delivery}/resolve', [PlatformTenantController::class, 'resolveMail'])->name('mail.resolve');
     Route::post('tenants', [PlatformTenantController::class, 'store'])->name('tenants.store');
     Route::put('tenants/{tenant}/features', [PlatformTenantController::class, 'updateFeatures'])->name('tenants.features.update');
     Route::put('tenants/{tenant}/assistance', [PlatformTenantController::class, 'updateAssistance'])->name('tenants.assistance.update');
