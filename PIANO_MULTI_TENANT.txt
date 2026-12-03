@@ -6006,9 +6006,24 @@ Stato finale del blocco 3
   Non rimuovere il lock di transizione.
 - Suite completa eseguita dal committente su MySQL dopo la correzione del
   seed: 177 test e 1046 asserzioni superati.
-- Restano da completare le verifiche di servizio e i test negativi sui
-  percorsi non ancora coperti e verificare lo schema nell'ambiente previsto.
-  Il blocco 3 non è ancora approvato né utilizzabile in produzione.
+- Revisione finale mirata dei percorsi applicativi: le query dirette aziendali
+  individuate e le operazioni massive esaminate mantengono il filtro tenant;
+  ripristini, validazioni di ID e import sono coperti anche da casi negativi.
+  I servizi di PDF e invio preventivi e di notifica chiusura ticket ricaricano
+  i documenti nel tenant corrente, senza fidarsi di modelli o relazioni
+  precaricati da un altro contesto.
+- Regressione MySQL dopo queste modifiche: 13 test e 172 asserzioni superati,
+  inclusi flussi preventivi, agenda, ticket, import, audit, ripristini e
+  aggiornamento massivo DDT. I test mirati non sostituiscono la suite completa:
+  l'ultimo risultato completo precede queste modifiche.
+- Suite completa MySQL rieseguita dal committente dopo le ultime modifiche:
+  180 test e 1077 asserzioni superati.
+- Blocco 3 chiuso per l'isolamento dei dati e dei percorsi convertiti e
+  verificati, con lock di transizione ancora attivo. La chiusura non autorizza
+  la produzione né certifica integrazioni, file e automazioni non ancora
+  convertiti. FatturaPA e job restano bloccati fino ai blocchi 7 e 8; file
+  e cache rimasti sono oggetto del blocco 9. Verificare schema e file anche
+  negli altri ambienti prima di qualsiasi rilascio.
 
 PROMPT:
 «Crea un catalogo unico dei moduli e impostazioni tenant persistenti,

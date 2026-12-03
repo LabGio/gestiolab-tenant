@@ -10,14 +10,20 @@ use App\Models\InboundDdtItem;
 use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\Quote;
 use App\Models\Tenant;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Services\TenantContext;
+use App\Services\AssistanceNotificationService;
+use App\Services\QuoteWorkflowService;
 use App\Services\WorkOrderDdtService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -163,6 +169,48 @@ class TenantModelWriteIsolationTest extends TestCase
         Storage::disk('signatures')->assertMissing('signatures/owner.png');
         Storage::disk('signatures')->assertExists($ddt->recipient_signature_path);
         $this->assertSame('Locale', $ddt->recipient_signature);
+    }
+
+    public function test_document_and_ticket_mail_services_reload_models_in_the_current_tenant(): void
+    {
+        Mail::fake();
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->resolveTenant($a);
+        $customerA = Customer::factory()->create(['email' => 'cliente-a@example.test']);
+        $quoteA = Quote::create(['customer_id' => $customerA->id, 'quote_date' => now(), 'status' => 'draft', 'total' => 0]);
+        $ticketA = Ticket::create(['customer_id' => $customerA->id, 'title' => 'A', 'status' => 'closed']);
+        $invoiceA = Invoice::create(['customer_id' => $customerA->id, 'invoice_date' => now()]);
+        $quoteA->load('customer');
+        $ticketA->load('customer');
+
+        $this->resolveTenant($b);
+        $customerB = Customer::factory()->create(['email' => 'cliente-b@example.test']);
+        $quoteB = Quote::create(['customer_id' => $customerB->id, 'quote_date' => now(), 'status' => 'draft', 'total' => 0]);
+        $ticketB = Ticket::create(['customer_id' => $customerB->id, 'title' => 'B', 'status' => 'closed']);
+
+        foreach ([
+            fn () => app(QuoteWorkflowService::class)->buildPdf($quoteA),
+            fn () => app(QuoteWorkflowService::class)->sendPdfEmail($quoteA),
+            fn () => app(AssistanceNotificationService::class)->sendTicketClosedSummary($ticketA),
+            fn () => app(AssistanceNotificationService::class)->sendTicketClosedSummary($ticketB, $invoiceA),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Un documento di un altro tenant non deve essere utilizzato.');
+            } catch (ModelNotFoundException) {
+                $this->assertTrue(true);
+            }
+        }
+        Mail::assertNothingSent();
+
+        $quoteB->setRelation('customer', $customerA);
+        $ticketB->setRelation('customer', $customerA);
+        $this->assertSame('cliente-b@example.test', app(QuoteWorkflowService::class)->sendPdfEmail($quoteB));
+        app(AssistanceNotificationService::class)->sendTicketClosedSummary($ticketB);
+        Mail::assertSent(\App\Mail\QuotePdfMail::class, fn ($mail) => $mail->hasTo('cliente-b@example.test'));
+        Mail::assertSent(\App\Mail\TicketClosedSummaryMail::class, fn ($mail) => $mail->hasTo('cliente-b@example.test'));
+        Mail::assertSentCount(2);
     }
 
     private function resolveTenant(Tenant $tenant): void

@@ -250,7 +250,7 @@ class QuoteWorkflowService
 
     public function buildPdf(Quote $quote): mixed
     {
-        $quote->loadMissing('customer', 'items.product');
+        $quote = Quote::query()->with('customer', 'items.product')->findOrFail($quote->getKey());
         $companyData = $this->companyService->getCompanyDataForPdf();
 
         return PDF::loadView('quotes.pdf', compact('quote', 'companyData'))
@@ -260,7 +260,7 @@ class QuoteWorkflowService
 
     public function sendPdfEmail(Quote $quote, ?Model $actor = null): string
     {
-        $quote->loadMissing('customer', 'items.product');
+        $quote = Quote::query()->with('customer', 'items.product')->findOrFail($quote->getKey());
 
         $email = trim((string) ($quote->customer?->email ?? ''));
         if ($email === '') {

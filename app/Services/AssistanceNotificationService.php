@@ -21,7 +21,11 @@ class AssistanceNotificationService
      */
     public function sendTicketClosedSummary(Ticket $ticket, ?Invoice $invoice = null): void
     {
-        $ticket->loadMissing(['customer', 'subscription.subscription', 'workOrder.timeEntries']);
+        $ticket = Ticket::query()->with(['customer', 'subscription.subscription', 'workOrder.timeEntries'])
+            ->findOrFail($ticket->getKey());
+        if ($invoice) {
+            $invoice = Invoice::query()->findOrFail($invoice->getKey());
+        }
 
         $email = (string) ($ticket->customer?->email ?? '');
         if (trim($email) === '') {

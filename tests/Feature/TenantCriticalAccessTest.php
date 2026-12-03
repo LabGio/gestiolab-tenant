@@ -12,6 +12,8 @@ use App\Models\Ddt;
 use App\Models\ProcessingType;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\Subject;
+use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\ThirdPartyPriceList;
 use App\Models\User;
@@ -179,6 +181,57 @@ class TenantCriticalAccessTest extends TestCase
         app(TenantContext::class)->clear();
         $this->expectException(AuthorizationException::class);
         Validator::make(['name' => 'Locale'], ['name' => 'exists:product_categories,name'])->passes();
+    }
+
+    public function test_restore_endpoints_cannot_restore_another_tenants_records(): void
+    {
+        $context = app(TenantContext::class);
+        $other = Tenant::create(['name' => 'Altro', 'status' => Tenant::STATUS_ACTIVE]);
+        $createRecords = function (): array {
+            $records = [
+                'customers.restore' => Customer::factory()->create(),
+                'suppliers.restore' => Supplier::create(['company_name' => 'Fornitore', 'status' => 'ACTIVE']),
+                'subjects.restore' => Subject::create(['company_name' => 'Soggetto', 'status' => 'ACTIVE']),
+                'products.restore' => Product::factory()->create(),
+            ];
+            foreach ($records as $record) {
+                $record->delete();
+            }
+
+            return $records;
+        };
+        $local = $createRecords();
+        $context->clear();
+        $foreign = $context->runForJob($other->id, $createRecords);
+        $context->resolveForGuard('web');
+
+        foreach ($foreign as $route => $record) {
+            $this->patch(route($route, $record->getKey()))->assertNotFound();
+            $this->assertSoftDeleted($record);
+        }
+        foreach ($local as $route => $record) {
+            $this->patch(route($route, $record->getKey()))->assertRedirect();
+            $this->assertNotSoftDeleted($record);
+        }
+    }
+
+    public function test_default_ddt_option_bulk_update_stays_within_the_current_tenant(): void
+    {
+        $currentId = app(TenantContext::class)->current()->id;
+        $other = Tenant::create(['name' => 'Altro', 'status' => Tenant::STATUS_ACTIVE]);
+        $local = DB::table('ddt_reasons')->where('tenant_id', $currentId)->where('name', 'Reso')->first();
+        $foreign = DB::table('ddt_reasons')->where('tenant_id', $other->id)->where('is_default', true)->first();
+
+        $this->put(route('ddt-options.update', ['type' => 'reasons', 'id' => $foreign->id]), [
+            'name' => $foreign->name, 'is_default' => true,
+        ])->assertNotFound();
+        $this->put(route('ddt-options.update', ['type' => 'reasons', 'id' => $local->id]), [
+            'name' => $local->name, 'is_default' => true,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('ddt_reasons', ['id' => $local->id, 'is_default' => true]);
+        $this->assertDatabaseHas('ddt_reasons', ['id' => $foreign->id, 'is_default' => true]);
+        $this->assertSame(1, DB::table('ddt_reasons')->where('tenant_id', $currentId)->where('is_default', true)->count());
     }
 
     public function test_last_admin_is_counted_within_the_current_tenant(): void
