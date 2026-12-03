@@ -5945,11 +5945,70 @@ Stato finale del blocco 3
 - Test mirati MySQL del seeder: 4 test, 86 asserzioni; verificati esecuzione
   ripetuta, dati preesistenti, credenziali locali, ambienti vietati, rollback
   e pulizia del contesto tenant.
-- Restano da verificare le altre modalità d'accesso e i casi non coperti dai
-  test e ripetere la suite completa dopo il nuovo seeder.
-  I comandi FatturaPA
-  che usano CompanySetting::first() restano bloccati, non convertiti. Il
-  blocco 3 non è ancora approvato né utilizzabile in produzione.
+- Prima revisione dei percorsi applicativi: le query SQL dirette aziendali
+  individuate filtrano il tenant; i ripristini di clienti, fornitori,
+  soggetti e prodotti mantengono lo scope tenant. Le validazioni exists sugli
+  ID di worker e agent trovate sono limitate al tenant, mentre l'unicità
+  delle email rimane globale per guard. Questa ricognizione non certifica
+  ancora tutti i servizi e percorsi.
+- L'import CSV dei listini conto terzi ora valida le colonne e ogni riga,
+  inclusi gli ID aziendali, prima della relativa scrittura. L'intero import
+  è transazionale: una riga non valida annulla anche le precedenti e viene
+  segnalata all'utente. Test MySQL: 1 test, 32 asserzioni per ID esterni,
+  rollback, import valido e CSV non validi.
+- Revisione successiva: il concern controlla anche le scritture e cancellazioni
+  su istanze quando gli eventi sono disattivati, inclusi saveQuietly,
+  deleteQuietly, restoreQuietly e incrementQuietly. Le query massive non
+  eseguono questi controlli: occorre usare lo scope e non affidare tenant_id
+  all'input; SQL diretto e rimozione volontaria dello scope restano da
+  controllare nei nuovi percorsi. Gli account continuano a usare uno scope
+  esplicito, non globale.
+- La migrazione 000013 vincola subjects.created_by a un utente della stessa
+  azienda. Un riferimento incompatibile blocca la migrazione prima del DDL;
+  l'eliminazione dell'utente referenziato è bloccata e il controller segnala
+  il motivo. Rollback, preflight con dati incompatibili e riapplicazione
+  sono stati verificati separatamente sul database MySQL di test. La migrazione
+  e il vincolo sono presenti anche nel database applicativo locale, dopo
+  l'esecuzione delle migrazioni da parte del committente.
+- Il servizio di firma DDT ricarica il documento nel tenant corrente prima
+  di toccare file e database; conserva la firma precedente se il salvataggio
+  fallisce. Test MySQL di isolamento, integrità, controller e WorkOrder: 40
+  test e 405 asserzioni; regressione documentale e contabile: 22 test e 104
+  asserzioni; ulteriori casi mirati: 4 test e 27 asserzioni. I gruppi si
+  sovrappongono e non sostituiscono la suite completa.
+- Le nuove firme DDT e WorkOrder sono memorizzate su un disco dedicato in
+  storage/app/signatures, separato sia da public sia dal disco local che può
+  generare URL firmati. Lettura, cancellazione e tre PDF usano il disco
+  privato; i loghi restano pubblici. Test mirati MySQL: 3 test, 55 asserzioni;
+  regressione di isolamento, vincoli e WorkOrder: 41 test, 452 asserzioni.
+  Le firme pubbliche precedenti non vengono migrate: quella individuata
+  localmente è stata eliminata con autorizzazione del committente. I percorsi
+  pubblici noti delle firme sono ora vuoti in questo ambiente; eventuali file
+  in altri ambienti vanno rimossi o protetti. I riferimenti storici non sono
+  più visualizzati. Il test del logo pubblico non svuota più la directory
+  condivisa del disco di test: verifica mirata MySQL, 1 test e 3 asserzioni.
+- Verifica aggiuntiva dello schema MySQL di test: nessuna FK semplice fra
+  tabelle dotate di tenant_id è priva di una corrispondente FK composta.
+  Le query massive esaminate mantengono lo scope; le query dirette sui
+  movimenti conto terzi filtrano il tenant. Non equivale a una certificazione
+  dei percorsi FatturaPA o delle integrazioni.
+- Il seed locale inizialmente attendeva i lock MySQL: la connessione audit
+  separata tentava di registrare tenant non ancora confermati dalla transazione
+  del seed. Il seed usa ora temporaneamente la stessa connessione della
+  transazione per l'audit, ripristinando la configurazione anche in caso di
+  errore. Test mirati MySQL: 3 test, 88 asserzioni. Dopo l'interruzione il
+  committente ha rieseguito il seed con successo: presenti due aziende demo
+  e log audit per entrambe. Sul database locale non mancano FK composte tra
+  tabelle con tenant_id; le uniche colonne nullable sono quelle previste per
+  users, workers, agents e audit_logs.
+- I comandi e job aziendali individuati sono bloccati durante la transizione;
+  quelli FatturaPA, le relative credenziali e file non sono convertiti.
+  Non rimuovere il lock di transizione.
+- Suite completa eseguita dal committente su MySQL dopo la correzione del
+  seed: 177 test e 1046 asserzioni superati.
+- Restano da completare le verifiche di servizio e i test negativi sui
+  percorsi non ancora coperti e verificare lo schema nell'ambiente previsto.
+  Il blocco 3 non è ancora approvato né utilizzabile in produzione.
 
 PROMPT:
 «Crea un catalogo unico dei moduli e impostazioni tenant persistenti,

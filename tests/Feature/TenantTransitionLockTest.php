@@ -44,11 +44,17 @@ class TenantTransitionLockTest extends TestCase
 
     public function test_public_logo_and_logout_remain_available(): void
     {
-        Storage::fake('public');
-        Storage::disk('public')->put('company-logos/test-logo.png', 'test logo');
+        Storage::persistentFake('public');
+        $filename = 'test-logo-'.\Illuminate\Support\Str::uuid().'.png';
+        $path = 'company-logos/'.$filename;
+        Storage::disk('public')->put($path, 'test logo');
 
-        $this->get('/company-logo/test-logo.png')->assertOk();
-        $this->actingAs(User::factory()->create())->post('/logout')->assertRedirect(route('login'));
+        try {
+            $this->get('/company-logo/'.$filename)->assertOk();
+            $this->actingAs(User::factory()->create())->post('/logout')->assertRedirect(route('login'));
+        } finally {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     #[DataProvider('jobs')]

@@ -313,13 +313,13 @@ class WorkOrderWorkflowFeatureTest extends TestCase
 
     public function test_worker_cannot_delete_owner_ddt_or_its_signature(): void
     {
-        Storage::fake('public');
+        Storage::fake('signatures');
         $worker = $this->createWorker('owner-ddt@example.test');
         $workOrder = $this->createWorkOrder();
         $workOrder->workers()->attach($worker);
         $ddt = $workOrder->workOrderable;
         $ddt->forceFill(['recipient_signature_path' => 'signatures/owner.png'])->save();
-        Storage::disk('public')->put('signatures/owner.png', 'firma');
+        Storage::disk('signatures')->put('signatures/owner.png', 'firma');
 
         $this->actingAs($worker, 'worker')->from('/')
             ->delete(route('wo.work-orders.ddts.destroy', [$workOrder, $ddt]))
@@ -327,7 +327,82 @@ class WorkOrderWorkflowFeatureTest extends TestCase
             ->assertSessionHas('error', 'DDT collegato a una WorkOrder: eliminazione non consentita.');
 
         $this->assertDatabaseHas('ddts', ['id' => $ddt->id]);
-        Storage::disk('public')->assertExists('signatures/owner.png');
+        Storage::disk('signatures')->assertExists('signatures/owner.png');
+    }
+
+    public function test_signatures_are_private_and_available_only_to_authorized_tenant_accounts(): void
+    {
+        $this->assertSame(storage_path('app/signatures'), config('filesystems.disks.signatures.root'));
+        $this->assertFalse(config('filesystems.disks.signatures.serve'));
+        Storage::fake('signatures');
+        $admin = $this->createAdminUser();
+        $worker = $this->createWorker('signature-worker@example.test');
+        $otherWorker = $this->createWorker('signature-other@example.test');
+        $workOrder = $this->createWorkOrder();
+        $workOrder->workers()->attach($worker);
+        $ddt = $workOrder->workOrderable;
+        $data = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgQAYAAA4AAbGa6gYAAAAASUVORK5CYII=';
+
+        $this->actingAs($admin)->put(route('ddts.signatures.update', $ddt), [
+            'driver_signature_data' => $data,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $ddt->refresh();
+        $driverPath = $ddt->driver_signature_path;
+        $this->assertStringStartsWith('tenant-'.$ddt->tenant_id.'/ddt/', $driverPath);
+        Storage::disk('signatures')->assertExists($driverPath);
+        Storage::disk('public')->assertMissing($driverPath);
+        $this->get(route('ddts.signature-image', [$ddt, 'driver']))->assertOk();
+        $this->from('/')->put(route('ddts.signatures.update', $ddt), [
+            'driver_signature_data' => $data, 'recipient_signature_data' => 'non valido',
+        ])->assertRedirect('/')->assertSessionHasErrors('recipient_signature_data');
+        $this->assertSame($driverPath, $ddt->fresh()->driver_signature_path);
+        $this->assertSame([$driverPath], Storage::disk('signatures')->files('tenant-'.$ddt->tenant_id.'/ddt'));
+
+        $this->actingAs($worker, 'worker')->post(route('wo.work-orders.ddts.signature.store', [$workOrder, $ddt]), [
+            'recipient_signature' => 'Cliente', 'recipient_signature_data' => $data,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $ddt->refresh();
+        $recipientPath = $ddt->recipient_signature_path;
+        Storage::disk('signatures')->assertExists($recipientPath);
+        Storage::disk('public')->assertMissing($recipientPath);
+        $this->get(route('wo.work-orders.ddts.signature-image', [$workOrder, $ddt]))->assertOk();
+
+        $this->post(route('wo.work-orders.signature.store', $workOrder), [
+            'signed_by_name' => 'Cliente', 'signature_data' => $data,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $signaturePath = $workOrder->fresh()->signature->signature_path;
+        $this->assertStringStartsWith('tenant-'.$workOrder->tenant_id.'/workorder/', $signaturePath);
+        Storage::disk('signatures')->assertExists($signaturePath);
+        Storage::disk('public')->assertMissing($signaturePath);
+        $this->post(route('wo.work-orders.signature.store', $workOrder), [
+            'signed_by_name' => 'Cliente', 'signature_data' => $data,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        Storage::disk('signatures')->assertMissing($signaturePath);
+        $signaturePath = $workOrder->fresh()->signature->signature_path;
+        Storage::disk('signatures')->assertExists($signaturePath);
+        $this->get(route('wo.work-orders.signature-image', $workOrder))->assertOk();
+        $this->assertStringContainsString('/Subtype /Image', $this->get(route('wo.work-orders.pdf', $workOrder))->assertOk()->getContent());
+        $this->assertStringContainsString('/Subtype /Image', $this->get(route('wo.work-orders.ddts.pdf', [$workOrder, $ddt]))->assertOk()->getContent());
+        $timeEntry = WorkOrderTimeEntry::create([
+            'work_order_id' => $workOrder->id, 'worker_id' => $worker->id,
+            'started_at' => now(), 'minutes' => 60,
+        ]);
+        $this->assertStringContainsString('/Subtype /Image', $this->get(route('wo.work-orders.time.pdf', [$workOrder, $timeEntry]))->assertOk()->getContent());
+        $this->actingAs($otherWorker, 'worker')
+            ->get(route('wo.work-orders.signature-image', $workOrder))->assertForbidden();
+
+        $otherTenant = \App\Models\Tenant::create(['name' => 'Altro', 'status' => \App\Models\Tenant::STATUS_ACTIVE]);
+        $foreignAdmin = User::factory()->create(['tenant_id' => $otherTenant->id]);
+        app(TenantContext::class)->clear();
+        $this->actingAs($foreignAdmin, 'web');
+        app(TenantContext::class)->resolveForGuard('web');
+        $this->get(route('ddts.signature-image', [$ddt, 'driver']))->assertNotFound();
+        $this->get(route('work-orders.signature-image', $workOrder))->assertNotFound();
+
+        foreach ([$driverPath, $recipientPath, $signaturePath] as $path) {
+            $this->assertFileDoesNotExist(public_path('storage/'.$path));
+            $this->assertContains($this->get('/storage/'.$path)->status(), [403, 404]);
+        }
     }
 
     public function test_ticket_subscription_recalculates_minutes_on_worker_update_and_delete(): void

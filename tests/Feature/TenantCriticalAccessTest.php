@@ -7,9 +7,13 @@ use App\Models\Agent;
 use App\Models\CodiceIva;
 use App\Models\CompanySetting;
 use App\Models\Conto;
+use App\Models\Customer;
 use App\Models\Ddt;
+use App\Models\ProcessingType;
+use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\Tenant;
+use App\Models\ThirdPartyPriceList;
 use App\Models\User;
 use App\Models\Worker;
 use App\Models\WorkOrder;
@@ -26,6 +30,7 @@ use Database\Seeders\SmallBusinessChartOfAccountsSeeder;
 use Database\Seeders\TicketWorkOrderDemoSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -101,6 +106,62 @@ class TenantCriticalAccessTest extends TestCase
         ]);
     }
 
+    public function test_price_list_csv_rejects_foreign_ids_and_rolls_back_previous_rows(): void
+    {
+        $context = app(TenantContext::class);
+        $principal = Customer::factory()->create(['is_third_party_principal' => true]);
+        $product = Product::factory()->create();
+        $processing = ProcessingType::create(['name' => 'Locale', 'code' => 'LOCALE', 'is_active' => true]);
+        $priceList = ThirdPartyPriceList::create([
+            'principal_customer_id' => $principal->id,
+            'product_id' => $product->id,
+            'processing_type_id' => $processing->id,
+            'unit_price' => 10,
+            'currency' => 'EUR',
+        ]);
+        $other = Tenant::create(['name' => 'Altro', 'status' => Tenant::STATUS_ACTIVE]);
+        $context->clear();
+        [$foreignPrincipal, $foreignProduct, $foreignProcessing] = $context->runForJob($other->id, function () {
+            return [
+                Customer::factory()->create(['is_third_party_principal' => true])->id,
+                Product::factory()->create()->id,
+                ProcessingType::create(['name' => 'Esterno', 'code' => 'ESTERNO', 'is_active' => true])->id,
+            ];
+        });
+        $context->resolveForGuard('web');
+
+        $valid = [$principal->id, $product->id, $processing->id, 77];
+        foreach ([
+            [$foreignPrincipal, $product->id, $processing->id, 12],
+            [$principal->id, $foreignProduct, $processing->id, 12],
+            [$principal->id, $product->id, $foreignProcessing, 12],
+        ] as $invalid) {
+            $csv = "principal_customer_id,product_id,processing_type_id,unit_price\n"
+                . implode(',', $valid) . "\n" . implode(',', $invalid) . "\n";
+            $this->from('/')->post(route('third-party-price-lists.import'), [
+                'csv_file' => UploadedFile::fake()->createWithContent('listino.csv', $csv),
+            ])->assertRedirect('/')->assertSessionHasErrors('csv_file');
+            $this->assertSame('10.00', $priceList->fresh()->unit_price);
+            $this->assertSame(1, ThirdPartyPriceList::count());
+        }
+
+        $csv = "principal_customer_id,product_id,processing_type_id,unit_price\n" . implode(',', $valid) . "\n";
+        $this->post(route('third-party-price-lists.import'), [
+            'csv_file' => UploadedFile::fake()->createWithContent('listino.csv', $csv),
+        ])->assertRedirect(route('third-party-price-lists.index'))->assertSessionHasNoErrors();
+        $this->assertSame('77.00', $priceList->fresh()->unit_price);
+
+        foreach ([
+            "principal_customer_id,product_id\n{$principal->id},{$product->id}\n",
+            "principal_customer_id,product_id,unit_price\n{$principal->id},{$product->id},non-valido\n",
+        ] as $invalidCsv) {
+            $this->from('/')->post(route('third-party-price-lists.import'), [
+                'csv_file' => UploadedFile::fake()->createWithContent('listino.csv', $invalidCsv),
+            ])->assertRedirect('/')->assertSessionHasErrors('csv_file');
+            $this->assertSame('77.00', $priceList->fresh()->unit_price);
+        }
+    }
+
     public function test_validation_requires_context_and_filters_array_exists_rules(): void
     {
         Role::findOrCreate('admin');
@@ -134,6 +195,18 @@ class TenantCriticalAccessTest extends TestCase
         $this->from('/')->delete(route('users.destroy', $localAdmin))
             ->assertRedirect('/')->assertSessionHas('error', 'Non puoi eliminare l\'ultimo admin.');
         $this->assertDatabaseHas('users', ['id' => $localAdmin->id]);
+    }
+
+    public function test_user_referenced_as_subject_creator_cannot_be_deleted(): void
+    {
+        $this->withoutMiddleware(RoleMiddleware::class);
+        $user = User::factory()->create(['tenant_id' => app(TenantContext::class)->current()->id]);
+        Customer::factory()->create(['created_by' => $user->id]);
+
+        $this->from('/')->delete(route('users.destroy', $user))
+            ->assertRedirect('/')
+            ->assertSessionHas('error', 'Utente collegato a un’anagrafica: eliminazione non consentita.');
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
     }
 
     public function test_company_seeder_only_updates_the_current_tenant(): void
@@ -194,7 +267,11 @@ class TenantCriticalAccessTest extends TestCase
         $context = app(TenantContext::class);
         $context->clear();
 
+        $originalAuditConnection = config('audit.db_connection');
+        config(['audit.db_connection' => 'mysql_audit']);
         $this->seed(DatabaseSeeder::class);
+        $this->assertSame('mysql_audit', config('audit.db_connection'));
+        config(['audit.db_connection' => $originalAuditConnection]);
         $environment = app()->environment();
         app()['env'] = 'local';
         $output = new BufferedOutput();
@@ -224,6 +301,7 @@ class TenantCriticalAccessTest extends TestCase
         $this->assertDatabaseHas('vat_rates', ['rate' => 22, 'created_at' => '2000-01-01 00:00:00', 'updated_at' => '2000-01-01 00:00:00']);
         $this->assertFalse($role->fresh()->hasPermissionTo($permission));
         foreach ($ids as $id) {
+            $this->assertTrue(DB::table('audit_logs')->where('tenant_id', $id)->exists());
             $this->assertDatabaseHas('users', ['tenant_id' => $id, 'email' => "admin+tenant-$id@gestiolab.test"]);
             $this->assertDatabaseHas('workers', ['tenant_id' => $id, 'email' => "worker+tenant-$id@gestiolab.test"]);
             $this->assertDatabaseHas('agents', ['tenant_id' => $id, 'email' => "agent+tenant-$id@gestiolab.test"]);
@@ -266,11 +344,16 @@ class TenantCriticalAccessTest extends TestCase
             }
         });
 
+        $originalAuditConnection = config('audit.db_connection');
+        config(['audit.db_connection' => 'mysql_audit']);
         try {
             $this->seed(DatabaseSeeder::class);
             $this->fail('Il seeder deve propagare il fallimento.');
         } catch (\RuntimeException $exception) {
             $this->assertSame('Errore di prova.', $exception->getMessage());
+        } finally {
+            $this->assertSame('mysql_audit', config('audit.db_connection'));
+            config(['audit.db_connection' => $originalAuditConnection]);
         }
 
         $this->assertSame($before, DB::table('tenants')->count());

@@ -23,6 +23,23 @@ class TenantDatabaseIntegrityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_subject_creator_must_belong_to_the_same_tenant(): void
+    {
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $local = User::factory()->create(['tenant_id' => $a->id]);
+        $foreign = User::factory()->create(['tenant_id' => $b->id]);
+        $subject = DB::table('subjects')->insertGetId([
+            'tenant_id' => $a->id, 'company_name' => 'Cliente', 'created_by' => $local->id,
+        ]);
+        $this->assertMysqlError(1452, fn () => DB::table('subjects')->where('id', $subject)->update(['created_by' => $foreign->id]));
+        $this->assertMysqlError(1452, fn () => DB::table('subjects')->where('id', $subject)->update(['created_by' => 99999999]));
+        $this->assertMysqlError(1451, fn () => DB::table('users')->where('id', $local->id)->delete());
+        DB::table('subjects')->where('id', $subject)->update(['created_by' => null]);
+        DB::table('users')->where('id', $local->id)->delete();
+        $this->assertDatabaseMissing('users', ['id' => $local->id]);
+    }
+
     public function test_mysql_enforces_ownership_and_same_tenant_product_category(): void
     {
         $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);

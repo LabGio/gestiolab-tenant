@@ -9,6 +9,9 @@ use App\Models\ThirdPartyPriceList;
 use App\Services\ContoTerziService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ThirdPartyPriceListController extends Controller
@@ -167,32 +170,61 @@ class ThirdPartyPriceListController extends Controller
             return back()->with('error', 'Impossibile leggere il file CSV.');
         }
 
-        $header = fgetcsv($file);
-        $columns = array_flip(array_map(fn ($v) => trim((string) $v), $header ?: []));
-
-        while (($line = fgetcsv($file)) !== false) {
-            $principalId = (int) ($line[$columns['principal_customer_id'] ?? -1] ?? 0);
-            $productId = (int) ($line[$columns['product_id'] ?? -1] ?? 0);
-            $processingTypeId = (int) ($line[$columns['processing_type_id'] ?? -1] ?? 0);
-            $price = (float) ($line[$columns['unit_price'] ?? -1] ?? 0);
-
-            if ($principalId <= 0 || $productId <= 0) {
-                continue;
+        try {
+            $header = fgetcsv($file);
+            $columns = array_flip(array_map(fn ($v) => trim((string) $v), $header ?: []));
+            if (array_diff(['principal_customer_id', 'product_id', 'unit_price'], array_keys($columns))) {
+                throw ValidationException::withMessages(['csv_file' => 'Il CSV deve contenere committente, prodotto e prezzo.']);
             }
 
-            $service->aggiornaListino(
-                $principalId,
-                $productId,
-                $processingTypeId > 0 ? $processingTypeId : null,
-                $price,
-                ($line[$columns['valid_from'] ?? -1] ?? null) ?: null,
-                ($line[$columns['valid_to'] ?? -1] ?? null) ?: null,
-                ($line[$columns['currency'] ?? -1] ?? null) ?: 'EUR',
-                ($line[$columns['notes'] ?? -1] ?? null) ?: null
-            );
-        }
+            DB::transaction(function () use ($file, $columns, $service): void {
+                $rowNumber = 1;
+                while (($line = fgetcsv($file)) !== false) {
+                    $rowNumber++;
+                    if ($line === [null]) {
+                        continue;
+                    }
 
-        fclose($file);
+                    $row = [];
+                    foreach (['principal_customer_id', 'product_id', 'processing_type_id', 'unit_price', 'valid_from', 'valid_to', 'currency', 'notes'] as $column) {
+                        $value = $line[$columns[$column] ?? -1] ?? null;
+                        $row[$column] = $value === '' ? null : $value;
+                    }
+                    if ($row['processing_type_id'] === '0') {
+                        $row['processing_type_id'] = null;
+                    }
+
+                    $validator = Validator::make($row, [
+                        'principal_customer_id' => 'required|integer|exists:subjects,id',
+                        'product_id' => 'required|integer|exists:products,id',
+                        'processing_type_id' => 'nullable|integer|exists:processing_types,id',
+                        'unit_price' => 'required|numeric|min:0',
+                        'valid_from' => 'nullable|date',
+                        'valid_to' => 'nullable|date|after_or_equal:valid_from',
+                        'currency' => 'nullable|string|max:3',
+                        'notes' => 'nullable|string',
+                    ]);
+                    if ($validator->fails()) {
+                        throw ValidationException::withMessages([
+                            'csv_file' => "Riga $rowNumber: " . $validator->errors()->first(),
+                        ]);
+                    }
+
+                    $service->aggiornaListino(
+                        (int) $row['principal_customer_id'],
+                        (int) $row['product_id'],
+                        $row['processing_type_id'] !== null ? (int) $row['processing_type_id'] : null,
+                        (float) $row['unit_price'],
+                        $row['valid_from'],
+                        $row['valid_to'],
+                        $row['currency'] ?: 'EUR',
+                        $row['notes']
+                    );
+                }
+            });
+        } finally {
+            fclose($file);
+        }
 
         return redirect()->route('third-party-price-lists.index')->with('success', 'Import CSV completato.');
     }

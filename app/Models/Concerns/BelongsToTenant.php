@@ -22,18 +22,36 @@ trait BelongsToTenant
 
             $builder->where($builder->getModel()->qualifyColumn('tenant_id'), $tenantId);
         });
+    }
 
-        static::creating(function ($model): void {
-            $model->validateTenantOwnership(true);
-        });
+    public function save(array $options = [])
+    {
+        $this->validateTenantOwnership(!$this->exists);
 
-        static::updating(function ($model): void {
-            $model->validateTenantOwnership(false);
-        });
+        return parent::save($options);
+    }
 
-        static::deleting(function ($model): void {
-            $model->assertTenantOwnership(false);
-        });
+    public function delete()
+    {
+        if ($this->exists) {
+            $this->assertTenantOwnership(false);
+        }
+
+        return parent::delete();
+    }
+
+    protected function incrementOrDecrement($column, $amount, $extra, $method)
+    {
+        if ($this->exists) {
+            if ($column === 'tenant_id' || str_ends_with($column, '_id')) {
+                throw new LogicException('Non è consentito incrementare identificativi aziendali.');
+            }
+
+            $this->forceFill($extra);
+            $this->validateTenantOwnership(false);
+        }
+
+        return parent::incrementOrDecrement($column, $amount, $extra, $method);
     }
 
     private function validateTenantOwnership(bool $creating): void
@@ -76,6 +94,7 @@ trait BelongsToTenant
             'advance_invoice_id' => \App\Models\Invoice::class,
             'final_invoice_id' => \App\Models\Invoice::class,
             'team_id' => \App\Models\WorkTeam::class,
+            'created_by' => \App\Models\User::class,
         ];
 
         foreach ($relations as $attribute => $modelClass) {

@@ -150,7 +150,7 @@ class WorkerPortalDdtController extends Controller
         $ddt = $this->ddtForWorkOrder($workOrder, $ddt);
         abort_if(empty($ddt->recipient_signature_path), 404);
         $path = ltrim((string) $ddt->recipient_signature_path, '/');
-        $disk = Storage::disk('public');
+        $disk = Storage::disk('signatures');
         abort_unless($disk->exists($path), 404);
 
         return response()->file($disk->path($path), ['Cache-Control' => 'private, max-age=3600']);

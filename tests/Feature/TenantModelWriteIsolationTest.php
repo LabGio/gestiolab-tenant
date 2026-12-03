@@ -14,8 +14,11 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Services\TenantContext;
+use App\Services\WorkOrderDdtService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class TenantModelWriteIsolationTest extends TestCase
@@ -98,6 +101,68 @@ class TenantModelWriteIsolationTest extends TestCase
         $this->resolveTenant($a);
         $this->assertRejected(fn () => $workOrder->update(['work_orderable_id' => $ddtB->id]));
         $this->assertDatabaseHas('work_orders', ['id' => $workOrder->id, 'work_orderable_id' => $ddtA->id]);
+    }
+
+    public function test_silent_instance_writes_and_increment_cannot_cross_tenants(): void
+    {
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->resolveTenant($a);
+        $product = $this->product(ProductCategory::create(['name' => 'A']), 'A');
+        $deleted = $this->product(ProductCategory::create(['name' => 'B']), 'B');
+        $deleted->delete();
+
+        $this->resolveTenant($b);
+        $categoryB = ProductCategory::create(['name' => 'Esterno']);
+        $this->assertRejected(fn () => $product->updateQuietly(['name' => 'Esterno']));
+        $this->assertRejected(fn () => Model::withoutEvents(fn () => $product->save()));
+        $this->assertRejected(fn () => $product->deleteQuietly());
+        $this->assertRejected(fn () => $product->forceDeleteQuietly());
+        $this->assertRejected(fn () => $deleted->restoreQuietly());
+        $this->assertRejected(fn () => $product->incrementQuietly('stock', 1));
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => 'A', 'tenant_id' => $a->id]);
+        $this->assertNotNull(\Illuminate\Support\Facades\DB::table('products')->where('id', $deleted->id)->value('deleted_at'));
+
+        $this->resolveTenant($a);
+        $product->refresh();
+        $this->assertRejected(fn () => $product->updateQuietly(['category_id' => $categoryB->id]));
+        $product->refresh();
+        $this->assertRejected(fn () => $product->incrementQuietly('stock', 1, ['tenant_id' => $b->id]));
+        $product->refresh();
+        $quietCategory = Model::withoutEvents(fn () => ProductCategory::create(['name' => 'Senza eventi']));
+        $this->assertSame($a->id, $quietCategory->tenant_id);
+        $product->updateQuietly(['name' => 'Locale']);
+        $deleted->restoreQuietly();
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => 'Locale']);
+        $this->assertDatabaseHas('products', ['id' => $deleted->id, 'deleted_at' => null]);
+    }
+
+    public function test_foreign_loaded_ddt_cannot_replace_or_delete_a_signature(): void
+    {
+        Storage::fake('signatures');
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $this->resolveTenant($a);
+        $ddt = Ddt::create(['customer_id' => $this->customer('A')->id, 'ddt_date' => '2026-12-02']);
+        $ddt->forceFill(['recipient_signature_path' => 'signatures/owner.png'])->save();
+        Storage::disk('signatures')->put('signatures/owner.png', 'firma');
+
+        $this->resolveTenant($b);
+        try {
+            app(WorkOrderDdtService::class)->saveRecipientSignature($ddt, 'Altro', 'data:image/png;base64,' . base64_encode('nuova firma'));
+            $this->fail('Una firma di un altro tenant non deve essere modificata.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            Storage::disk('signatures')->assertExists('signatures/owner.png');
+            $this->assertSame([], Storage::disk('signatures')->files('tenant-'.$b->id.'/ddt'));
+            $this->assertDatabaseHas('ddts', ['id' => $ddt->id, 'recipient_signature_path' => 'signatures/owner.png']);
+        }
+
+        $this->resolveTenant($a);
+        app(WorkOrderDdtService::class)->saveRecipientSignature($ddt, 'Locale', 'data:image/png;base64,' . base64_encode('nuova firma'));
+        $ddt->refresh();
+        Storage::disk('signatures')->assertMissing('signatures/owner.png');
+        Storage::disk('signatures')->assertExists($ddt->recipient_signature_path);
+        $this->assertSame('Locale', $ddt->recipient_signature);
     }
 
     private function resolveTenant(Tenant $tenant): void

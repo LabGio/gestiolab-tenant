@@ -120,13 +120,24 @@ class WorkOrderDdtService
 
     public function saveRecipientSignature(Ddt $ddt, string $signedBy, string $dataUrl): void
     {
-        $path = $this->storeSignatureDataUrl($dataUrl, $ddt->id);
-        $this->deleteSignature($ddt->recipient_signature_path);
-
-        $ddt->forceFill([
-            'recipient_signature' => trim($signedBy),
-            'recipient_signature_path' => $path,
-        ])->save();
+        $ddt = Ddt::query()->findOrFail($ddt->getKey());
+        $oldPath = $ddt->recipient_signature_path;
+        $path = $this->storeSignatureDataUrl($dataUrl, $ddt->id, $ddt->tenant_id);
+        $saved = false;
+        try {
+            $saved = $ddt->forceFill([
+                'recipient_signature' => trim($signedBy),
+                'recipient_signature_path' => $path,
+            ])->save();
+            if (!$saved) {
+                throw new \RuntimeException('Impossibile salvare la firma del DDT.');
+            }
+        } finally {
+            if (!$saved) {
+                $this->deleteSignature($path);
+            }
+        }
+        $this->deleteSignature($oldPath);
     }
 
     private function replaceItems(Ddt $ddt, array $items): void
@@ -258,7 +269,7 @@ class WorkOrderDdtService
         }
     }
 
-    private function storeSignatureDataUrl(string $dataUrl, int $ddtId): string
+    private function storeSignatureDataUrl(string $dataUrl, int $ddtId, int $tenantId): string
     {
         if (! str_starts_with($dataUrl, 'data:image/png;base64,')) {
             throw ValidationException::withMessages([
@@ -273,16 +284,18 @@ class WorkOrderDdtService
             ]);
         }
 
-        $path = 'ddt-signatures/ddt_'.$ddtId.'_recipient_'.now()->format('Ymd_His').'_'.Str::random(8).'.png';
-        Storage::disk('public')->put($path, $binary);
+        $path = 'tenant-'.$tenantId.'/ddt/ddt_'.$ddtId.'_recipient_'.now()->format('Ymd_His').'_'.Str::random(8).'.png';
+        if (!Storage::disk('signatures')->put($path, $binary)) {
+            throw new \RuntimeException('Impossibile scrivere il file della firma del DDT.');
+        }
 
         return $path;
     }
 
     private function deleteSignature(?string $path): void
     {
-        if (! empty($path)) {
-            Storage::disk('public')->delete(ltrim($path, '/'));
+        if (! empty($path) && !Storage::disk('signatures')->delete(ltrim($path, '/'))) {
+            throw new \RuntimeException('Impossibile eliminare il file della firma del DDT.');
         }
     }
 }

@@ -14,7 +14,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Illuminate\Validation\Rule;
@@ -217,8 +216,8 @@ class WorkOrderController extends Controller
 
         abort_if(empty($path), 404);
 
-        $relativePath = $this->normalizePublicDiskPath($path);
-        $disk = Storage::disk('public');
+        $relativePath = ltrim($path, '/');
+        $disk = Storage::disk('signatures');
 
         abort_unless($disk->exists($relativePath), 404);
 
@@ -375,16 +374,4 @@ class WorkOrderController extends Controller
         ]);
     }
 
-    private function normalizePublicDiskPath(?string $path): string
-    {
-        $relativePath = ltrim((string) $path, '/');
-
-        foreach (['storage/app/public/', 'app/public/', 'public/', 'storage/'] as $prefix) {
-            if (Str::startsWith($relativePath, $prefix)) {
-                $relativePath = Str::after($relativePath, $prefix);
-            }
-        }
-
-        return ltrim($relativePath, '/');
-    }
 }

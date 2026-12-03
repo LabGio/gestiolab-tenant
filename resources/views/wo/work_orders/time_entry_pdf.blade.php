@@ -49,8 +49,8 @@
         $signatureSrc = null;
         if (!empty($workOrder->signature?->signature_path)) {
             $signatureRelativePath = ltrim((string) $workOrder->signature->signature_path, '/');
-            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($signatureRelativePath)) {
-                $signatureSrc = \Illuminate\Support\Facades\Storage::disk('public')->path($signatureRelativePath);
+            if (\Illuminate\Support\Facades\Storage::disk('signatures')->exists($signatureRelativePath)) {
+                $signatureSrc = \Illuminate\Support\Facades\Storage::disk('signatures')->path($signatureRelativePath);
             }
         }
 

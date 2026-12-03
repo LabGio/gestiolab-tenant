@@ -598,7 +598,7 @@ class DdtController extends Controller
         abort_if(empty($path), 404);
 
         $relativePath = ltrim((string) $path, '/');
-        $disk = Storage::disk('public');
+        $disk = Storage::disk('signatures');
 
         abort_unless($disk->exists($relativePath), 404);
 
@@ -950,39 +950,41 @@ class DdtController extends Controller
 
     private function applySignatureImages(Ddt $ddt, Request $request, bool $allowClear): void
     {
-        $shouldClearDriver = $allowClear && $request->boolean('driver_signature_clear');
-        $shouldClearRecipient = $allowClear && $request->boolean('recipient_signature_clear');
+        $oldPaths = [];
+        $newPaths = [];
+        $saved = false;
+        try {
+            foreach (['driver', 'recipient'] as $kind) {
+                $attribute = $kind.'_signature_path';
+                $data = trim((string) $request->input($kind.'_signature_data', ''));
+                if ($data !== '') {
+                    $newPaths[] = $path = $this->storeSignatureDataUrl($data, $kind, $ddt->id, $ddt->tenant_id);
+                    $oldPaths[] = $ddt->{$attribute};
+                    $ddt->{$attribute} = $path;
+                } elseif ($allowClear && $request->boolean($kind.'_signature_clear')) {
+                    $oldPaths[] = $ddt->{$attribute};
+                    $ddt->{$attribute} = null;
+                }
+            }
 
-        if ($shouldClearDriver) {
-            $this->deleteSignaturePath($ddt->driver_signature_path);
-            $ddt->driver_signature_path = null;
+            if ($ddt->isDirty(['driver_signature_path', 'recipient_signature_path']) && ! $ddt->saveQuietly()) {
+                throw new \RuntimeException('Impossibile salvare le firme del DDT.');
+            }
+            $saved = true;
+        } finally {
+            if (! $saved) {
+                foreach ($newPaths as $path) {
+                    $this->deleteSignaturePath($path);
+                }
+            }
         }
 
-        if ($shouldClearRecipient) {
-            $this->deleteSignaturePath($ddt->recipient_signature_path);
-            $ddt->recipient_signature_path = null;
-        }
-
-        $driverData = trim((string) $request->input('driver_signature_data', ''));
-        if ($driverData !== '') {
-            $newPath = $this->storeSignatureDataUrl($driverData, 'driver', $ddt->id);
-            $this->deleteSignaturePath($ddt->driver_signature_path);
-            $ddt->driver_signature_path = $newPath;
-        }
-
-        $recipientData = trim((string) $request->input('recipient_signature_data', ''));
-        if ($recipientData !== '') {
-            $newPath = $this->storeSignatureDataUrl($recipientData, 'recipient', $ddt->id);
-            $this->deleteSignaturePath($ddt->recipient_signature_path);
-            $ddt->recipient_signature_path = $newPath;
-        }
-
-        if ($ddt->isDirty(['driver_signature_path', 'recipient_signature_path'])) {
-            $ddt->saveQuietly();
+        foreach ($oldPaths as $path) {
+            $this->deleteSignaturePath($path);
         }
     }
 
-    private function storeSignatureDataUrl(string $dataUrl, string $kind, int $ddtId): string
+    private function storeSignatureDataUrl(string $dataUrl, string $kind, int $ddtId, int $tenantId): string
     {
         if (! str_starts_with($dataUrl, 'data:image/png;base64,')) {
             throw ValidationException::withMessages([
@@ -1000,8 +1002,8 @@ class DdtController extends Controller
         }
 
         $fileName = 'ddt_'.$ddtId.'_'.$kind.'_'.now()->format('Ymd_His').'_'.Str::random(8).'.png';
-        $path = 'ddt-signatures/'.$fileName;
-        Storage::disk('public')->put($path, $binary);
+        $path = 'tenant-'.$tenantId.'/ddt/'.$fileName;
+        Storage::disk('signatures')->put($path, $binary);
 
         return $path;
     }
@@ -1009,7 +1011,7 @@ class DdtController extends Controller
     private function deleteSignaturePath(?string $path): void
     {
         if (! empty($path)) {
-            Storage::disk('public')->delete(ltrim((string) $path, '/'));
+            Storage::disk('signatures')->delete(ltrim((string) $path, '/'));
         }
     }
 }

@@ -449,11 +449,12 @@ class WorkerPortalWorkOrderController extends Controller
         }
 
         $fileName = 'wo_' . $workOrder->id . '_' . now()->format('Ymd_His') . '_' . Str::random(8) . '.png';
-        $path = 'workorder-signatures/' . $fileName;
+        $path = 'tenant-' . $workOrder->tenant_id . '/workorder/' . $fileName;
 
-        Storage::disk('public')->put($path, $binary);
+        Storage::disk('signatures')->put($path, $binary);
 
         $signature = $workOrder->signature;
+        $oldPath = $signature?->signature_path;
         $payload = [
             'signed_by_name' => $data['signed_by_name'],
             'signed_at' => now(),
@@ -463,10 +464,23 @@ class WorkerPortalWorkOrderController extends Controller
             'user_agent' => (string) $request->userAgent(),
         ];
 
-        if ($signature) {
-            $signature->update($payload);
-        } else {
-            $workOrder->signature()->create($payload);
+        $saved = false;
+        try {
+            if ($signature) {
+                $saved = $signature->update($payload);
+            } else {
+                $saved = $workOrder->signature()->create($payload)->exists;
+            }
+            if (! $saved) {
+                throw new \RuntimeException('Impossibile salvare la firma della WorkOrder.');
+            }
+        } finally {
+            if (! $saved) {
+                Storage::disk('signatures')->delete($path);
+            }
+        }
+        if ($oldPath) {
+            Storage::disk('signatures')->delete(ltrim($oldPath, '/'));
         }
 
         if ($workOrder->status !== WorkOrder::STATUS_SIGNED) {
@@ -493,27 +507,14 @@ class WorkerPortalWorkOrderController extends Controller
 
         abort_if(empty($path), 404);
 
-        $relativePath = $this->normalizePublicDiskPath($path);
-        $disk = Storage::disk('public');
+        $relativePath = ltrim($path, '/');
+        $disk = Storage::disk('signatures');
 
         abort_unless($disk->exists($relativePath), 404);
 
         return response()->file($disk->path($relativePath), [
             'Cache-Control' => 'private, max-age=3600',
         ]);
-    }
-
-    private function normalizePublicDiskPath(?string $path): string
-    {
-        $relativePath = ltrim((string) $path, '/');
-
-        foreach (['storage/app/public/', 'app/public/', 'public/', 'storage/'] as $prefix) {
-            if (Str::startsWith($relativePath, $prefix)) {
-                $relativePath = Str::after($relativePath, $prefix);
-            }
-        }
-
-        return ltrim($relativePath, '/');
     }
 
     private function validateTimeEntryRequest(Request $request, array $extraRules = []): array

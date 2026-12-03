@@ -136,14 +136,18 @@ class UserController extends Controller
         try {
             $user->delete();
         } catch (QueryException $exception) {
-            if (!PolymorphicDeleteConstraint::matches($exception, [
+            $subjectCreatorConstraint = ($exception->errorInfo[1] ?? null) === 1451
+                && str_contains($exception->errorInfo[2] ?? '', '`tenant_fk_subject_created_by`');
+            if (!$subjectCreatorConstraint && !PolymorphicDeleteConstraint::matches($exception, [
                 'work_orders.closed_by.user', 'work_orders.reopened_by.user',
                 'agenda_items.created_by.user', 'agenda_items.updated_by.user',
             ])) {
                 throw $exception;
             }
 
-            return back()->with('error', 'Utente collegato a eventi agenda o WorkOrder: eliminazione non consentita.');
+            return back()->with('error', $subjectCreatorConstraint
+                ? 'Utente collegato a un’anagrafica: eliminazione non consentita.'
+                : 'Utente collegato a eventi agenda o WorkOrder: eliminazione non consentita.');
         }
 
         return redirect()->route('users.index')->with('success', 'Utente eliminato correttamente.');

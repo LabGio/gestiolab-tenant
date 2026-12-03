@@ -31,19 +31,25 @@ class DatabaseSeeder extends Seeder
             throw new LogicException('I dati demo sono disponibili solo in ambiente locale o testing.');
         }
 
-        $credentials = DB::transaction(function (): array {
-            $this->callWith(RolesAndPermissionsSeeder::class, ['preserveExisting' => true]);
-            $this->callWith(VatRateSeeder::class, ['preserveExisting' => true]);
-            $this->callWith(NatureSeeder::class, ['preserveExisting' => true]);
+        $auditConnection = config('audit.db_connection');
+        config(['audit.db_connection' => DB::getDefaultConnection()]);
+        try {
+            $credentials = DB::transaction(function (): array {
+                $this->callWith(RolesAndPermissionsSeeder::class, ['preserveExisting' => true]);
+                $this->callWith(VatRateSeeder::class, ['preserveExisting' => true]);
+                $this->callWith(NatureSeeder::class, ['preserveExisting' => true]);
 
-            $credentials = [];
-            foreach (['A', 'B'] as $label) {
-                $tenant = Tenant::create(['name' => "Azienda demo $label", 'status' => Tenant::STATUS_ACTIVE]);
-                $credentials[$tenant->id] = app(TenantContext::class)->runForJob($tenant->id, fn () => $this->seedTenant($tenant));
-            }
+                $credentials = [];
+                foreach (['A', 'B'] as $label) {
+                    $tenant = Tenant::create(['name' => "Azienda demo $label", 'status' => Tenant::STATUS_ACTIVE]);
+                    $credentials[$tenant->id] = app(TenantContext::class)->runForJob($tenant->id, fn () => $this->seedTenant($tenant));
+                }
 
-            return $credentials;
-        });
+                return $credentials;
+            });
+        } finally {
+            config(['audit.db_connection' => $auditConnection]);
+        }
 
         if (app()->environment('local') && $this->command) {
             $this->command->warn('Credenziali demo generate: conservarle in modo sicuro; non saranno mostrate nuovamente.');
