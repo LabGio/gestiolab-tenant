@@ -52,10 +52,10 @@ class UserController extends Controller
         $allowedRoles = $roleNames->map(fn (string $role): string => 'web:'.$role)
             ->merge($roleNames->reject(fn (string $role): bool => in_array($role, ['worker', 'agent'], true)))
             ->all();
-        if (config('features.workorder')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('workorder')) {
             $allowedRoles[] = 'worker';
         }
-        if (config('features.sales_agents')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('sales_agents')) {
             $allowedRoles[] = 'agent';
         }
 

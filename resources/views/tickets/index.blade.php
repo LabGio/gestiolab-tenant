@@ -139,7 +139,7 @@
                                         <i class="bi bi-pencil"></i> Modifica
                                     </a>
                                 </li>
-                                @if(config('features.workorder'))
+                                @if(app(\App\Services\TenantFeatures::class)->enabled('workorder'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('tickets.work-order.edit', $t) }}">
                                             <i class="bi bi-tools"></i> Gestisci WorkOrder

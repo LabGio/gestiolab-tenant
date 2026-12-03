@@ -76,6 +76,29 @@ class AccountRoleManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'operaio@example.test']);
     }
 
+    public function test_business_admin_cannot_manage_another_tenants_accounts(): void
+    {
+        $other = Tenant::create(['name' => 'Altra azienda', 'status' => Tenant::STATUS_ACTIVE]);
+        $foreignUser = User::factory()->create(['tenant_id' => $other->id]);
+        $foreignUser->assignRole('user');
+        $foreignWorker = new Worker(['name' => 'Operaio esterno', 'email' => 'esterno-worker@example.test', 'password' => 'PasswordTest!123']);
+        $foreignWorker->tenant()->associate($other);
+        $foreignWorker->save();
+        $foreignAgent = new Agent(['name' => 'Agente esterno', 'email' => 'esterno-agent@example.test', 'password' => 'PasswordTest!123']);
+        $foreignAgent->tenant()->associate($other);
+        $foreignAgent->save();
+
+        foreach (['users' => $foreignUser, 'workers' => $foreignWorker, 'agents' => $foreignAgent] as $route => $account) {
+            $this->get(route("{$route}.edit", $account))->assertNotFound();
+            $this->put(route("{$route}.update", $account), ['name' => 'Modificato'])->assertNotFound();
+            $this->delete(route("{$route}.destroy", $account))->assertNotFound();
+            $this->post(route("{$route}.send_password_reset", $account))->assertNotFound();
+            $this->assertDatabaseHas($account->getTable(), ['id' => $account->id, 'name' => $account->name]);
+        }
+
+        Notification::assertNothingSent();
+    }
+
     public function test_the_last_business_administrator_cannot_be_demoted(): void
     {
         $this->put(route('users.update', $this->admin), [
@@ -85,6 +108,28 @@ class AccountRoleManagementTest extends TestCase
         ])->assertSessionHasErrors('role');
 
         $this->assertTrue($this->admin->fresh()->hasRole('admin'));
+    }
+
+    public function test_a_demoted_admin_session_cannot_demote_the_remaining_admin(): void
+    {
+        $otherAdmin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        $otherAdmin->assignRole('admin');
+        $this->actingAs($otherAdmin)->get(route('users.index'))->assertOk();
+
+        $this->actingAs($this->admin)->put(route('users.update', $otherAdmin), [
+            'name' => $otherAdmin->name,
+            'email' => $otherAdmin->email,
+            'role' => 'user',
+        ])->assertRedirect(route('users.index'))->assertSessionHasNoErrors();
+
+        $this->actingAs($otherAdmin)->put(route('users.update', $this->admin), [
+            'name' => $this->admin->name,
+            'email' => $this->admin->email,
+            'role' => 'user',
+        ])->assertForbidden();
+
+        $this->assertTrue($this->admin->fresh()->hasRole('admin'));
+        $this->assertTrue($otherAdmin->fresh()->hasRole('user'));
     }
 
     #[DataProvider('portalRoles')]

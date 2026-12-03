@@ -31,7 +31,7 @@ class FatturapaCreditNoteController extends Controller
 
     public function send(Request $request, CreditNote $creditNote): RedirectResponse
     {
-        if (!(bool) config('features.fatturapa_send')) {
+        if (!(bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send')) {
             return redirect()
                 ->route('credit-notes.show', $creditNote)
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');

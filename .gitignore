@@ -52,6 +52,8 @@ Thumbs.db
 !/tests/Feature/PlatformAccountFoundationTest.php
 !/tests/Feature/AccountEmailConflictAuditTest.php
 !/tests/Feature/AccountRoleManagementTest.php
+!/tests/Feature/ConcurrentAdminRoleTest.php
+!/tests/Feature/TenantFeaturesTest.php
 !/tests/Feature/PlatformAdminSeederTest.php
 !/tests/Feature/PlatformTenantManagementTest.php
 !/tests/Feature/UnifiedAccountLoginTest.php

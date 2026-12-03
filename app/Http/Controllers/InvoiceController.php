@@ -408,7 +408,7 @@ class InvoiceController extends Controller
 
 			(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
-			if (config('features.accounting')) {
+			if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
 				(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
 			}
 		});
@@ -443,7 +443,7 @@ class InvoiceController extends Controller
 			->limit(10)
 			->get();
 
-		$featureDdtFromInvoiceEnabled = (bool) config('features.ddt_from_invoice');
+		$featureDdtFromInvoiceEnabled = (bool) app(\App\Services\TenantFeatures::class)->enabled('ddt_from_invoice');
 		$shippingAddresses = collect();
 		$shippedByInvoiceItemId = [];
 		$hasRemaining = false;
@@ -523,7 +523,7 @@ class InvoiceController extends Controller
 
 	public function storeDdt(Request $request, Invoice $invoice, CreateDdtFromInvoice $service)
 	{
-		if (!(bool) config('features.ddt_from_invoice')) {
+		if (!(bool) app(\App\Services\TenantFeatures::class)->enabled('ddt_from_invoice')) {
 			abort(404);
 		}
 
@@ -755,7 +755,7 @@ class InvoiceController extends Controller
 
 		(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
-		if (config('features.accounting')) {
+		if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
 			(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
 		}
 

@@ -70,12 +70,14 @@
                     <option value="SUSPENDED" {{ $customer->status == 'SUSPENDED' ? 'selected' : '' }}>Sospeso</option>
                 </select>
             </div>
+            @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
             <div class="form-check mb-3 mt-2">
                 <input class="form-check-input" type="checkbox" value="1" id="is_third_party_principal" name="is_third_party_principal" {{ old('is_third_party_principal', $customer->is_third_party_principal) ? 'checked' : '' }}>
                 <label class="form-check-label" for="is_third_party_principal">
                     Anagrafica abilitata come committente conto terzi
                 </label>
             </div>
+            @endif
             <div class="form-group">
                 <label for="payment_method_id">Modalità di pagamento predefinita</label>
                 <select class="form-select" id="payment_method_id" name="payment_method_id">

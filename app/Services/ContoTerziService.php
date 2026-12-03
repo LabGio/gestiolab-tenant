@@ -100,8 +100,14 @@ class ContoTerziService
         );
     }
 
-    public function creaDdtCarico(int $principalCustomerId, $date, array $rows, ?string $notes = null): InboundDdt
+    public function creaDdtCarico(int $principalCustomerId, string $documentNumber, $date, array $rows, ?string $notes = null): InboundDdt
     {
+        $documentNumber = trim($documentNumber);
+        if ($documentNumber === '') {
+            throw ValidationException::withMessages([
+                'document_number' => 'Inserire il numero del DDT del committente.',
+            ]);
+        }
         if (empty($rows)) {
             throw ValidationException::withMessages([
                 'rows' => 'Inserire almeno una riga nel DDT di carico.',
@@ -115,53 +121,48 @@ class ContoTerziService
             ]);
         }
 
-        return DB::transaction(function () use ($principalCustomerId, $date, $rows, $notes) {
-            $year = Carbon::parse($date)->year;
-            $prefix = 'INB' . $year . '-';
-            $existing = InboundDdt::query()
-                ->where('document_number', 'like', $prefix . '%')
-                ->pluck('document_number')
-                ->map(function (string $number): int {
-                    $pos = strrpos($number, '-');
-                    return $pos === false ? 0 : (int) substr($number, $pos + 1);
-                })
-                ->all();
+        try {
+            return DB::transaction(function () use ($principalCustomerId, $documentNumber, $date, $rows, $notes) {
+                $inbound = InboundDdt::create([
+                    'document_number' => $documentNumber,
+                    'document_date' => Carbon::parse($date)->toDateString(),
+                    'principal_customer_id' => $principalCustomerId,
+                    'status' => 'open',
+                    'notes' => $notes,
+                    'created_by' => Auth::id(),
+                ]);
 
-            $next = 1;
-            while (in_array($next, $existing, true)) {
-                $next++;
-            }
+                foreach ($rows as $row) {
+                    $productId = (int) ($row['product_id'] ?? 0);
+                    $quantity = (float) ($row['quantity'] ?? 0);
+                    if ($productId <= 0 || $quantity <= 0) {
+                        throw ValidationException::withMessages([
+                            'rows' => 'Ogni riga deve avere prodotto valido e quantità positiva.',
+                        ]);
+                    }
 
-            $inbound = InboundDdt::create([
-                'document_number' => sprintf('%s%06d', $prefix, $next),
-                'document_date' => Carbon::parse($date)->toDateString(),
-                'principal_customer_id' => $principalCustomerId,
-                'status' => 'open',
-                'notes' => $notes,
-                'created_by' => Auth::id(),
-            ]);
+                    Product::findOrFail($productId);
 
-            foreach ($rows as $row) {
-                $productId = (int) ($row['product_id'] ?? 0);
-                $quantity = (float) ($row['quantity'] ?? 0);
-                if ($productId <= 0 || $quantity <= 0) {
-                    throw ValidationException::withMessages([
-                        'rows' => 'Ogni riga deve avere prodotto valido e quantità positiva.',
+                    $inbound->items()->create([
+                        'product_id' => $productId,
+                        'quantity' => $quantity,
+                        'batch' => $row['batch'] ?? null,
+                        'line_notes' => $row['line_notes'] ?? null,
                     ]);
                 }
 
-                Product::findOrFail($productId);
-
-                $inbound->items()->create([
-                    'product_id' => $productId,
-                    'quantity' => $quantity,
-                    'batch' => $row['batch'] ?? null,
-                    'line_notes' => $row['line_notes'] ?? null,
+                return $inbound;
+            });
+        } catch (\Illuminate\Database\QueryException $exception) {
+            if ((int) ($exception->errorInfo[1] ?? 0) === 1062
+                && str_contains((string) ($exception->errorInfo[2] ?? ''), 'inbound_ddts_principal_year_number_unique')) {
+                throw ValidationException::withMessages([
+                    'document_number' => 'Questo DDT è già stato registrato per il committente e l’anno indicati.',
                 ]);
             }
 
-            return $inbound;
-        });
+            throw $exception;
+        }
     }
 
     public function preparaRigaScarico(int $inboundDdtId, int $productId, float $quantity, ?int $processingTypeId = null, $date = null): array

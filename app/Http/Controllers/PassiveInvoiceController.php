@@ -411,7 +411,7 @@ class PassiveInvoiceController extends Controller
 
         $conti = collect();
         $codiciIva = collect();
-        if (config('features.accounting')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
             $company = CompanySetting::active();
             $piano = PianoDeiConti::defaultFor($company);
             $conti = $this->buildPostableAccountsForSelect($piano);
@@ -1126,7 +1126,7 @@ class PassiveInvoiceController extends Controller
 
         // Se contabilità attiva, rigenera la prima nota (ordinaria) per ripartizione per conti.
         $accountingSucceeded = true;
-        if (config('features.accounting')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
             try {
                 $svc = $this->accountingService();
                 $company = CompanySetting::active();

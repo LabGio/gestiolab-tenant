@@ -34,7 +34,7 @@
             <label for="fatturapa" class="mb-0">FatturaPA:</label>
             <select name="fatturapa" id="fatturapa" onchange="this.form.submit()" class="form-select" style="width: auto;">
                 <option value="" {{ request('fatturapa') ? '' : 'selected' }}>Tutte</option>
-                @if((bool) config('features.fatturapa_send'))
+                @if((bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send'))
                     <option value="to_send" {{ request('fatturapa') === 'to_send' ? 'selected' : '' }}>Da inviare</option>
                 @endif
                 <option value="sent_any" {{ request('fatturapa') === 'sent_any' ? 'selected' : '' }}>Inviate (tutte)</option>
@@ -205,7 +205,7 @@
                                 </a>
                             </li>
 
-                            @if($invoice->canSendToFatturapa() && (bool) config('features.fatturapa_send'))
+                            @if($invoice->canSendToFatturapa() && (bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send'))
                                 <li>
                                     <form action="{{ route('fatturapa.send', $invoice) }}" method="POST" onsubmit="return confirm('{{ $invoice->isDiscardedByFatturapa() ? 'La fattura verra reinviata a FatturaPA con i dati aggiornati. Continuare?' : 'Inviare la fattura a FatturaPA?' }}')">
                                         @csrf

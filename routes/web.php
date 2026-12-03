@@ -84,6 +84,7 @@ Route::post('platform/logout', [PlatformTenantController::class, 'logout'])
 Route::prefix('platform')->name('platform.')->middleware(['auth:platform', EnsureActivePlatformAccount::class])->group(function () {
     Route::get('/', [PlatformTenantController::class, 'index'])->name('index');
     Route::post('tenants', [PlatformTenantController::class, 'store'])->name('tenants.store');
+    Route::put('tenants/{tenant}/features', [PlatformTenantController::class, 'updateFeatures'])->name('tenants.features.update');
     Route::get('audit', [PlatformTenantController::class, 'audit'])->name('audit');
 });
 
@@ -142,25 +143,24 @@ Route::get('reset-password/{token}', [PasswordResetController::class, 'edit'])->
 Route::post('reset-password', [PasswordResetController::class, 'update'])->name('password.update')->middleware('guest');
 
 // Worker portal (operai): login, ore, firma (mobile)
-if (config('features.workorder')) {
-    Route::prefix('wo')->name('wo.')->group(function () {
+Route::prefix('wo')->name('wo.')->group(function () {
         Route::get('login', fn () => redirect()->route('login'))->name('login')->middleware('guest:worker');
         Route::post('login', [AuthController::class, 'login'])->name('login.submit')->middleware('guest:worker');
 
         Route::post('logout', [WorkerAuthController::class, 'logout'])->name('logout')->middleware('auth:worker');
 
-        Route::middleware(['auth:worker', 'tenant:worker'])->group(function () {
+        Route::middleware(['auth:worker', 'tenant:worker', 'feature:workorder'])->group(function () {
             Route::get('/', function () {
-                return redirect()->route(config('features.agenda') ? 'wo.agenda.index' : 'wo.work-orders.index');
+                return redirect()->route(app(\App\Services\TenantFeatures::class)->enabled('agenda') ? 'wo.agenda.index' : 'wo.work-orders.index');
             })->name('home');
 
-            if (config('features.agenda')) {
+            Route::middleware('feature:agenda')->group(function () {
                 Route::get('agenda', [WorkerPortalAgendaController::class, 'index'])->name('agenda.index');
                 Route::get('agenda/create', [WorkerPortalAgendaController::class, 'create'])->name('agenda.create');
                 Route::post('agenda', [WorkerPortalAgendaController::class, 'store'])->name('agenda.store');
                 Route::get('agenda/{agendaItem}/edit', [WorkerPortalAgendaController::class, 'edit'])->name('agenda.edit');
                 Route::put('agenda/{agendaItem}', [WorkerPortalAgendaController::class, 'update'])->name('agenda.update');
-            }
+            });
 
             Route::get('work-orders/{workOrder}/ddts', [WorkerPortalDdtController::class, 'index'])->name('work-orders.ddts.index');
             Route::get('work-orders/{workOrder}/ddts/create', [WorkerPortalDdtController::class, 'create'])->name('work-orders.ddts.create');
@@ -187,27 +187,25 @@ if (config('features.workorder')) {
             Route::post('work-orders/{workOrder}/signature', [WorkerPortalWorkOrderController::class, 'storeSignature'])->name('work-orders.signature.store');
             Route::get('work-orders/{workOrder}/signature-image', [WorkerPortalWorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');
         });
-    });
-}
+});
 
-if (config('features.sales_agents')) {
-    Route::prefix('sa')->name('sa.')->group(function () {
+Route::prefix('sa')->name('sa.')->group(function () {
         Route::get('login', fn () => redirect()->route('login'))->name('login')->middleware('guest:agent');
         Route::post('login', [AuthController::class, 'login'])->name('login.submit')->middleware('guest:agent');
         Route::post('logout', [AgentAuthController::class, 'logout'])->name('logout')->middleware('auth:agent');
 
-        Route::middleware(['auth:agent', 'tenant:agent'])->group(function () {
+        Route::middleware(['auth:agent', 'tenant:agent', 'feature:sales_agents'])->group(function () {
             Route::get('/', function () {
-                return redirect()->route(config('features.agenda') ? 'sa.agenda.index' : 'sa.sales-cases.index');
+                return redirect()->route(app(\App\Services\TenantFeatures::class)->enabled('agenda') ? 'sa.agenda.index' : 'sa.sales-cases.index');
             })->name('home');
 
-            if (config('features.agenda')) {
+            Route::middleware('feature:agenda')->group(function () {
                 Route::get('agenda', [AgentPortalAgendaController::class, 'index'])->name('agenda.index');
                 Route::get('agenda/create', [AgentPortalAgendaController::class, 'create'])->name('agenda.create');
                 Route::post('agenda', [AgentPortalAgendaController::class, 'store'])->name('agenda.store');
                 Route::get('agenda/{agendaItem}/edit', [AgentPortalAgendaController::class, 'edit'])->name('agenda.edit');
                 Route::put('agenda/{agendaItem}', [AgentPortalAgendaController::class, 'update'])->name('agenda.update');
-            }
+            });
 
             Route::get('sales-cases', [AgentPortalSalesCaseController::class, 'index'])->name('sales-cases.index');
             Route::get('sales-cases/{salesCase}', [AgentPortalSalesCaseController::class, 'show'])->name('sales-cases.show');
@@ -221,8 +219,7 @@ if (config('features.sales_agents')) {
             Route::get('sales-cases/{salesCase}/quote/{quote}/pdf', [AgentPortalQuoteController::class, 'pdf'])->name('sales-cases.quotes.pdf');
             Route::post('sales-cases/{salesCase}/quote/{quote}/send-pdf-email', [AgentPortalQuoteController::class, 'sendPdfEmail'])->name('sales-cases.quotes.send_pdf_email');
         });
-    });
-}
+});
 
 // Raggruppiamo qui tutte le rotte protette usando il middleware di auth standard
 Route::post('logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
@@ -257,7 +254,7 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
     Route::resource('payment-methods', PaymentMethodController::class)->except(['show']);
 
     // Abbonamenti e Ticket (monte ore)
-    if (config('features.assistance')) {
+    Route::middleware('feature:assistance')->group(function () {
         Route::resource('subscriptions', SubscriptionController::class);
         Route::resource('customer-subscriptions', CustomerSubscriptionController::class);
         Route::post('customer-subscriptions/{customerSubscription}/invoice', [CustomerSubscriptionController::class, 'createInvoice'])->name('customer-subscriptions.invoice.store');
@@ -266,7 +263,7 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
         Route::resource('tickets', TicketController::class);
         Route::post('tickets/{ticket}/invoice', [TicketController::class, 'createInvoice'])->name('tickets.invoice.store');
         Route::post('tickets/{ticket}/close-and-invoice', [TicketController::class, 'closeAndCreateInvoice'])->name('tickets.close_and_invoice');
-    }
+    });
 
     // Addresses and contacts
     Route::resource('addresses', \App\Http\Controllers\AddressController::class);
@@ -303,7 +300,7 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
     Route::post('ddts/{ddt}/send-pdf-email', [DdtController::class, 'sendPdfEmail'])->name('ddts.send_pdf_email');
 
     // Conto Terzi
-    if (config('features.third_party')) {
+    Route::middleware('feature:third_party')->group(function () {
         Route::resource('processing-types', ProcessingTypeController::class)->except(['show']);
 
         Route::resource('third-party-price-lists', ThirdPartyPriceListController::class)->except(['show']);
@@ -319,22 +316,22 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
             Route::get('reports/availability', [ThirdPartyController::class, 'availabilityReport'])->name('reports.availability');
             Route::get('reports/movements', [ThirdPartyController::class, 'movementsReport'])->name('reports.movements');
         });
-    }
+    });
 
     // WorkOrder generalizzato: disponibile su DDT e ticket
-    if (config('features.workorder')) {
+    Route::middleware('feature:workorder')->group(function () {
         Route::get('work-orders', [WorkOrderController::class, 'index'])->name('work-orders.index');
         Route::get('work-orders/{workOrder}/signature-image', [WorkOrderController::class, 'showSignatureImage'])->name('work-orders.signature-image');
         Route::post('work-orders/{workOrder}/close', [WorkOrderController::class, 'close'])->name('work-orders.close');
         Route::post('work-orders/{workOrder}/reopen', [WorkOrderController::class, 'reopen'])->name('work-orders.reopen');
         Route::get('ddts/{ddt}/work-order', [WorkOrderController::class, 'editDdt'])->name('ddts.work-order.edit');
         Route::put('ddts/{ddt}/work-order', [WorkOrderController::class, 'updateDdt'])->name('ddts.work-order.update');
-    }
+    });
 
-    if (config('features.workorder') && config('features.assistance')) {
+    Route::middleware(['feature:workorder', 'feature:assistance'])->group(function () {
         Route::get('tickets/{ticket}/work-order', [WorkOrderController::class, 'editTicket'])->name('tickets.work-order.edit');
         Route::put('tickets/{ticket}/work-order', [WorkOrderController::class, 'updateTicket'])->name('tickets.work-order.update');
-    }
+    });
 
     // Fatture (Invoices)
     // IMPORTANT: custom routes must stay BEFORE resource to avoid being caught by invoices.show
@@ -438,7 +435,7 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
     });
 
     // Contabilità (prima nota comune; partita doppia solo in ordinaria)
-    if (config('features.accounting')) {
+    Route::middleware('feature:accounting')->group(function () {
         Route::prefix('accounting')->name('accounting.')->middleware('role:admin')->group(function () {
             Route::get('/', [AccountingDashboardController::class, 'index'])->name('dashboard');
 
@@ -463,7 +460,7 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
             Route::put('conti/{conto}', [ContoController::class, 'update'])->name('conti.update');
             Route::patch('conti/{conto}/toggle-active', [ContoController::class, 'toggleActive'])->name('conti.toggle-active');
         });
-    }
+    });
 
     // Company Settings (Dati Aziendali)
     Route::get('company', [CompanySettingController::class, 'index'])->name('company.index')->middleware('role:admin');
@@ -488,7 +485,7 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
         ->middleware('role:admin');
 
     // Gestione operai e team (solo admin)
-    if (config('features.workorder')) {
+    Route::middleware('feature:workorder')->group(function () {
         Route::resource('workers', WorkerController::class)
             ->except(['show'])
             ->middleware('role:admin');
@@ -505,9 +502,9 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
             ->except(['show'])
             ->parameters(['work-teams' => 'workTeam'])
             ->middleware('role:admin');
-    }
+    });
 
-    if (config('features.sales_agents')) {
+    Route::middleware('feature:sales_agents')->group(function () {
         Route::resource('agents', AgentController::class)
             ->except(['show'])
             ->middleware('role:admin');
@@ -521,13 +518,13 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
         Route::get('sales-cases-report', [SalesCaseController::class, 'report'])
             ->name('sales-cases.report')
             ->middleware('role:admin');
-    }
+    });
 
-    if (config('features.agenda')) {
+    Route::middleware('feature:agenda')->group(function () {
         Route::resource('agenda-items', AgendaItemController::class)
             ->except(['show'])
             ->middleware('role:admin');
-    }
+    });
 
     Route::post('users/{user}/send-password-reset', [UserController::class, 'sendPasswordReset'])
         ->name('users.send_password_reset')

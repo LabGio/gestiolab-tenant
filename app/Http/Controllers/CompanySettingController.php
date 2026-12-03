@@ -87,7 +87,7 @@ class CompanySettingController extends Controller
             'remove_logo' => 'nullable|boolean',
         ];
 
-        if (config('features.accounting')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
             $rules['regime_contabile'] = 'nullable|string|in:semplificata,ordinaria';
         }
 

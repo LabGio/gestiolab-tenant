@@ -41,9 +41,9 @@
                     <div class="d-flex flex-wrap gap-2">
                         <a href="{{ route('wo.work-orders.ddts.pdf', [$workOrder, $ddt]) }}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">PDF</a>
                         @unless($workOrder->isClosed())
-                            @empty($ddt->invoice_id)
+                            @if(empty($ddt->invoice_id) && !$ddt->isReadOnly())
                                 <a href="{{ route('wo.work-orders.ddts.edit', [$workOrder, $ddt]) }}" class="btn btn-outline-secondary btn-sm">Gestisci</a>
-                            @endempty
+                            @endif
                         @endunless
                     </div>
                 </div>

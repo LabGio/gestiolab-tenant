@@ -26,10 +26,10 @@
         $isNoProduct = fn($line) => $line->isNoProduct();
         $missingProductCount = $lines->filter(fn($line) => empty($line->product_id) && !$isNoProduct($line))->count();
         $missingInventoryProductCount = $lines->filter(fn($line) => $line->inventory_enabled && empty($line->product_id))->count();
-        $missingContoCount = config('features.accounting')
+        $missingContoCount = app(\App\Services\TenantFeatures::class)->enabled('accounting')
             ? $lines->filter(fn($line) => empty($line->conto_id))->count()
             : 0;
-        $missingCodiceIvaCount = config('features.accounting')
+        $missingCodiceIvaCount = app(\App\Services\TenantFeatures::class)->enabled('accounting')
             ? $lines->filter(fn($line) => empty($line->codice_iva_id))->count()
             : 0;
         $suggestedMatchesCount = $lines->filter(fn($line) => ($line->match_strategy ?? null) === \App\Models\ReceivedInvoiceLine::MATCH_STRATEGY_FUZZY_SUGGESTION)->count();
@@ -241,7 +241,7 @@
                 </div>
             </div>
 
-            @if(config('features.accounting'))
+            @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                 <div class="card shadow-sm mb-3">
                     <div class="card-header bg-white fw-semibold">Contabilità</div>
                     <div class="card-body">
@@ -492,7 +492,7 @@
                                         <th style="width: 90px;">IVA%</th>
                                         <th style="width: 220px;">Prodotto</th>
                                         <th style="width: 170px;">Magazzino</th>
-                                        @if(config('features.accounting'))
+                                        @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                                             <th style="width: 260px;">Conto (costo)</th>
                                             <th style="width: 260px;">Codice IVA</th>
                                             <th style="width: 130px;">Modalita</th>
@@ -509,10 +509,10 @@
                                             if ($line->inventory_enabled && !$line->product_id) {
                                                 $lineWarnings[] = 'Carico attivo senza prodotto';
                                             }
-                                            if (config('features.accounting') && !$line->conto_id) {
+                                            if (app(\App\Services\TenantFeatures::class)->enabled('accounting') && !$line->conto_id) {
                                                 $lineWarnings[] = 'Conto costo mancante';
                                             }
-                                            if (config('features.accounting') && !$line->codice_iva_id) {
+                                            if (app(\App\Services\TenantFeatures::class)->enabled('accounting') && !$line->codice_iva_id) {
                                                 $lineWarnings[] = 'Codice IVA mancante';
                                             }
                                         @endphp
@@ -586,7 +586,7 @@
                                                     <div class="text-muted">Quantita presa automaticamente dalla fattura</div>
                                                 </div>
                                             </td>
-                                            @if(config('features.accounting'))
+                                            @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                                                 <td>
                                                     <select name="lines[{{ $line->id }}][conto_id]" class="form-select form-select-sm js-conto-select">
                                                         <option value="">—</option>
@@ -650,10 +650,10 @@
                                         if ($line->inventory_enabled && !$line->product_id) {
                                             $wizardWarnings[] = 'Carico abilitato senza prodotto';
                                         }
-                                        if (config('features.accounting') && !$line->conto_id) {
+                                        if (app(\App\Services\TenantFeatures::class)->enabled('accounting') && !$line->conto_id) {
                                             $wizardWarnings[] = 'Conto costo da impostare';
                                         }
-                                        if (config('features.accounting') && !$line->codice_iva_id) {
+                                        if (app(\App\Services\TenantFeatures::class)->enabled('accounting') && !$line->codice_iva_id) {
                                             $wizardWarnings[] = 'Codice IVA da impostare';
                                         }
                                     @endphp
@@ -681,7 +681,7 @@
                                                         <span class="badge text-bg-secondary"><i class="bi bi-pause-circle me-1"></i>Carico non attivo</span>
                                                     @endif
                                                     <span class="badge text-bg-light">{{ $modeLabels[$line->inventory_mode ?? 'auto'] ?? 'Automatica' }} magazzino</span>
-                                                    @if(config('features.accounting'))
+                                                    @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                                                         <span class="badge text-bg-light">{{ $modeLabels[$line->accounting_mode ?? 'auto'] ?? 'Automatica' }} contabilità</span>
                                                     @endif
                                                 </div>
@@ -777,7 +777,7 @@
                                                     <div class="form-text">La quantità viene letta dalla riga XML.</div>
                                                 </div>
 
-                                                @if(config('features.accounting'))
+                                                @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                                                     <div class="col-12 col-md-8">
                                                         <label class="form-label">Conto costo</label>
                                                         <select name="lines[{{ $line->id }}][conto_id]" class="form-select form-select-sm js-conto-select js-line-conto">
@@ -859,7 +859,7 @@
                                                 <div class="d-flex justify-content-between"><span>Righe totali</span><strong>{{ $lineCount }}</strong></div>
                                                 <div class="d-flex justify-content-between"><span>Prodotti mancanti</span><strong class="js-live-missing-product">{{ $missingProductCount }}</strong></div>
                                                 <div class="d-flex justify-content-between"><span>Carichi da eseguire</span><strong class="js-live-inventory-lines">{{ $inventoryLinesCount }}</strong></div>
-                                                @if(config('features.accounting'))
+                                                @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                                                     <div class="d-flex justify-content-between"><span>Conti mancanti</span><strong class="js-live-missing-conto">{{ $missingContoCount }}</strong></div>
                                                     <div class="d-flex justify-content-between"><span>Codici IVA mancanti</span><strong class="js-live-missing-codice-iva">{{ $missingCodiceIvaCount }}</strong></div>
                                                 @endif
@@ -879,10 +879,10 @@
                                                         if ($line->inventory_enabled && !$line->product_id) {
                                                             $lineIssueCount++;
                                                         }
-                                                        if (config('features.accounting') && !$line->conto_id) {
+                                                        if (app(\App\Services\TenantFeatures::class)->enabled('accounting') && !$line->conto_id) {
                                                             $lineIssueCount++;
                                                         }
-                                                        if (config('features.accounting') && !$line->codice_iva_id) {
+                                                        if (app(\App\Services\TenantFeatures::class)->enabled('accounting') && !$line->codice_iva_id) {
                                                             $lineIssueCount++;
                                                         }
                                                     @endphp

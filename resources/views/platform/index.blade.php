@@ -42,13 +42,54 @@
             <label for="admin_email" class="form-label">Email amministratore</label>
             <input id="admin_email" name="admin_email" type="email" value="{{ old('admin_email') }}" class="form-control" required>
         </div>
+        <fieldset class="col-12">
+            <legend class="fs-6">Moduli abilitati</legend>
+            <input type="hidden" name="features_present" value="1">
+            @foreach ($features as $key => $label)
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="features[]" value="{{ $key }}" id="new-feature-{{ $key }}" @checked(in_array($key, old('features', []), true))>
+                    <label class="form-check-label" for="new-feature-{{ $key }}">{{ $label }}</label>
+                </div>
+            @endforeach
+        </fieldset>
+        <fieldset class="col-12">
+            <legend class="fs-6">Numeri iniziali per l'anno {{ now()->year }}</legend>
+            <div class="row g-2">
+                @foreach ($numberingStarts as $key => $label)
+                    <div class="col-md-4">
+                        <label for="numbering-{{ $key }}" class="form-label">{{ $label }}</label>
+                        <input id="numbering-{{ $key }}" name="numbering[{{ $key }}]" type="number" min="1" max="4294967295" value="{{ old('numbering.'.$key, 1) }}" class="form-control" required>
+                    </div>
+                @endforeach
+            </div>
+        </fieldset>
         <div class="col-12"><button class="btn btn-primary" type="submit">Crea azienda</button></div>
     </form>
 
     <h2 class="h5">Aziende</h2>
     <ul class="list-group">
         @forelse ($tenants as $tenant)
-            <li class="list-group-item">{{ $tenant->name }} — {{ $tenant->status === 'active' ? 'Attiva' : 'Sospesa' }}</li>
+            <li class="list-group-item">
+                <strong>{{ $tenant->name }}</strong> — {{ $tenant->status === 'active' ? 'Attiva' : 'Sospesa' }}
+                @if (!$tenant->featureSettings)
+                    <span class="text-danger">Moduli non configurati</span>
+                @endif
+                <form method="POST" action="{{ route('platform.tenants.features.update', $tenant) }}" class="mt-2">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="features_present" value="1">
+                    <fieldset>
+                        <legend class="fs-6">Moduli abilitati</legend>
+                        @foreach ($features as $key => $label)
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="features[]" value="{{ $key }}" id="feature-{{ $tenant->id }}-{{ $key }}" @checked($tenant->featureSettings?->getAttribute($key))>
+                                <label class="form-check-label" for="feature-{{ $tenant->id }}-{{ $key }}">{{ $label }}</label>
+                            </div>
+                        @endforeach
+                    </fieldset>
+                    <button class="btn btn-outline-primary btn-sm mt-2" type="submit">Salva moduli</button>
+                </form>
+            </li>
         @empty
             <li class="list-group-item">Nessuna azienda presente.</li>
         @endforelse

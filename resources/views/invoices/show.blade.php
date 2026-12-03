@@ -92,7 +92,7 @@
 
     <div class="card mt-4">
         <div class="card-body">
-            @if(config('features.accounting'))
+            @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                 @php
                     $pnEmissione = $invoice->primaNote?->firstWhere('tipo', 'emissione_fattura_attiva');
                     $scadenzaAttiva = $invoice->scadenze?->sortByDesc('id')->first();
@@ -480,7 +480,7 @@
                     </a>
 
                     @if($canSendToFatturapa)
-                        @if((bool) config('features.fatturapa_send'))
+                        @if((bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send'))
                             <form method="POST" action="{{ route('fatturapa.send', $invoice) }}" onsubmit="return confirm('{{ $invoice->isDiscardedByFatturapa() ? 'La fattura verra reinviata a FatturaPA con i dati aggiornati. Continuare?' : 'Inviare la fattura a FatturaPA?' }}')">
                                 @csrf
                                 <button class="btn btn-sm {{ $invoice->isDiscardedByFatturapa() ? 'btn-warning' : 'btn-primary' }}" type="submit">
@@ -513,7 +513,7 @@
 
             <div class="row g-3">
                 <div class="col-12 col-lg-6">
-                    @if(!$invoice->isSentToFatturapa() && !(bool) config('features.fatturapa_send'))
+                    @if(!$invoice->isSentToFatturapa() && !(bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send'))
                         <div class="alert alert-warning">
                             <div class="fw-semibold">Invio a FatturaPA disabilitato</div>
                             <div class="small mb-0">Puoi comunque generare l’XML in preview.</div>

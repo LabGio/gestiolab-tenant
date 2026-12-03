@@ -35,8 +35,8 @@
         <thead>
             <tr>
                 <th>ID</th>
-                <th>Numero</th>
-                <th>Data</th>
+                <th>Numero DDT committente</th>
+                <th>Data DDT committente</th>
                 <th>Committente</th>
                 <th>Stato</th>
                 <th>Righe</th>

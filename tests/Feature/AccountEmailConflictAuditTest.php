@@ -10,6 +10,7 @@ use App\Services\AccountEmailConflictAudit;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -75,6 +76,58 @@ class AccountEmailConflictAuditTest extends TestCase
 
         $this->assertDatabaseMissing('account_email_registry', ['email' => 'persona@example.test']);
         $this->assertDatabaseHas('account_email_registry', ['email' => 'nuovo@example.test']);
+    }
+
+    public function test_concurrent_accounts_cannot_reserve_the_same_email(): void
+    {
+        $configuration = config('database.connections.'.DB::getDefaultConnection());
+        $first = DB::connectUsing('email_race_first', $configuration);
+        $second = DB::connectUsing('email_race_second', $configuration);
+        $email = 'race-'.Str::uuid().'@example.test';
+        $winner = new Worker(['name' => 'Operaio', 'email' => $email, 'password' => 'PasswordTest!123']);
+        $winner->setConnection('email_race_first');
+        $competitor = new Agent(['name' => 'Agente', 'email' => strtoupper($email), 'password' => 'PasswordTest!123']);
+        $competitor->setConnection('email_race_second');
+        $committed = false;
+
+        try {
+            $second->statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $first->beginTransaction();
+            $winner->save();
+
+            try {
+                $competitor->save();
+                $this->fail('Una prenotazione concorrente non deve superare il lock.');
+            } catch (QueryException $exception) {
+                $this->assertSame(1205, $exception->errorInfo[1]);
+            }
+
+            $first->commit();
+            $committed = true;
+
+            try {
+                $competitor->save();
+                $this->fail('Una prenotazione già confermata non deve essere duplicata.');
+            } catch (QueryException $exception) {
+                $this->assertSame(1062, $exception->errorInfo[1]);
+            }
+
+            $this->assertSame(1, $first->table('account_email_registry')->where('email', $email)->count());
+            $this->assertSame(1, $first->table('workers')->where('email', $email)->count());
+            $this->assertSame(0, $first->table('agents')->where('email', $email)->count());
+        } finally {
+            if ($first->transactionLevel() > 0) {
+                $first->rollBack(0);
+            }
+            if ($second->transactionLevel() > 0) {
+                $second->rollBack(0);
+            }
+            if ($committed) {
+                $winner->delete();
+            }
+            DB::purge('email_race_first');
+            DB::purge('email_race_second');
+        }
     }
 
     public function test_direct_insert_without_a_registered_email_is_rejected(): void

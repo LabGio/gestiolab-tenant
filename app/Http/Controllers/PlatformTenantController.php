@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Tenant;
+use App\Models\TenantDocumentNumbering;
 use App\Models\User;
 use App\Support\AccountEmailValidation;
+use App\Services\TenantFeatures;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,9 +19,13 @@ class PlatformTenantController extends Controller
 {
     public function index()
     {
-        $tenants = Tenant::query()->orderBy('name')->get();
+        $tenants = Tenant::query()->with('featureSettings')->orderBy('name')->get();
 
-        return view('platform.index', compact('tenants'));
+        return view('platform.index', [
+            'tenants' => $tenants,
+            'features' => TenantFeatures::LABELS,
+            'numberingStarts' => TenantDocumentNumbering::STARTS,
+        ]);
     }
 
     public function store(Request $request)
@@ -28,11 +34,21 @@ class PlatformTenantController extends Controller
             'tenant_name' => ['required', 'string', 'max:255'],
             'admin_name' => ['required', 'string', 'max:255'],
             'admin_email' => ['required', 'email', 'max:255', Rule::unique('account_email_registry', 'email')],
+            'features_present' => ['required', 'accepted'],
+            'features' => ['nullable', 'array'],
+            'features.*' => ['string', 'distinct', Rule::in(array_keys(TenantFeatures::LABELS))],
+            'numbering' => ['sometimes', 'array:'.implode(',', array_keys(TenantDocumentNumbering::STARTS))],
+            'numbering.*' => ['required', 'integer', 'min:1', 'max:4294967295'],
         ]);
 
         $admin = AccountEmailValidation::run(fn () => DB::transaction(function () use ($validated): User {
             $role = Role::findByName('admin', 'web');
             $tenant = Tenant::create(['name' => $validated['tenant_name'], 'status' => Tenant::STATUS_ACTIVE]);
+            $tenant->featureSettings()->updateOrCreate([], app(TenantFeatures::class)->values($validated['features'] ?? []));
+            $tenant->documentNumbering()->create([
+                'start_year' => now()->year,
+                ...array_replace(array_fill_keys(array_keys(TenantDocumentNumbering::STARTS), 1), $validated['numbering'] ?? []),
+            ]);
             $admin = new User([
                 'name' => $validated['admin_name'],
                 'email' => $validated['admin_email'],
@@ -54,6 +70,22 @@ class PlatformTenantController extends Controller
 
         return redirect()->route('platform.index')
             ->with('success', 'Azienda creata e collegamento inviato al primo amministratore.');
+    }
+
+    public function updateFeatures(Request $request, Tenant $tenant)
+    {
+        $validated = $request->validate([
+            'features_present' => ['required', 'accepted'],
+            'features' => ['nullable', 'array'],
+            'features.*' => ['string', 'distinct', Rule::in(array_keys(TenantFeatures::LABELS))],
+        ]);
+
+        DB::transaction(function () use ($tenant, $validated): void {
+            $tenant = Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->firstOrFail();
+            $tenant->featureSettings()->updateOrCreate([], app(TenantFeatures::class)->values($validated['features'] ?? []));
+        });
+
+        return redirect()->route('platform.index')->with('success', 'Moduli aziendali aggiornati.');
     }
 
     public function audit()

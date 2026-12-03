@@ -129,6 +129,35 @@ class PasswordResetTest extends TestCase
         $this->assertDatabaseMissing('account_password_reset_tokens', ['email' => 'vecchia@example.test']);
     }
 
+    public function test_a_reset_token_cannot_be_used_for_another_accounts_broker(): void
+    {
+        $user = User::factory()->create(['email' => 'reset-user@example.test']);
+        $worker = Worker::create([
+            'name' => 'Operaio',
+            'email' => 'reset-worker@example.test',
+            'password' => 'VecchiaPassword!123',
+        ]);
+        $token = Password::broker('users')->createToken($user);
+
+        $this->post(route('password.update'), [
+            'token' => $token,
+            'email' => $worker->email,
+            'broker' => 'workers',
+            'password' => 'NuovaPassword!123',
+            'password_confirmation' => 'NuovaPassword!123',
+        ])->assertSessionHas('error');
+        $this->assertTrue(Hash::check('VecchiaPassword!123', $worker->fresh()->password));
+
+        $this->post(route('password.update'), [
+            'token' => $token,
+            'email' => $user->email,
+            'broker' => 'users',
+            'password' => 'NuovaPassword!123',
+            'password_confirmation' => 'NuovaPassword!123',
+        ])->assertRedirect(route('login'))->assertSessionHas('success');
+        $this->assertTrue(Hash::check('NuovaPassword!123', $user->fresh()->password));
+    }
+
     public function test_an_old_token_cannot_reset_a_new_user_with_the_same_email(): void
     {
         $user = User::factory()->create(['email' => 'account@example.test']);

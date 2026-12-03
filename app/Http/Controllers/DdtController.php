@@ -141,7 +141,7 @@ class DdtController extends Controller
         }
 
         $principalCustomers = Customer::query()
-            ->when((bool) config('features.third_party'), function ($query) {
+            ->when((bool) app(\App\Services\TenantFeatures::class)->enabled('third_party'), function ($query) {
                 $query->where('is_third_party_principal', true);
             }, function ($query) {
                 $query->whereRaw('1 = 0');
@@ -151,7 +151,7 @@ class DdtController extends Controller
 
         $openInboundDdts = InboundDdt::query()
             ->with('principalCustomer')
-            ->when((bool) config('features.third_party'), function ($query) {
+            ->when((bool) app(\App\Services\TenantFeatures::class)->enabled('third_party'), function ($query) {
                 $query->open();
             }, function ($query) {
                 $query->whereRaw('1 = 0');
@@ -304,7 +304,7 @@ class DdtController extends Controller
             }
         }
 
-        $thirdPartyEnabled = (bool) config('features.third_party');
+        $thirdPartyEnabled = (bool) app(\App\Services\TenantFeatures::class)->enabled('third_party');
         $ddtType = $request->input('ddt_type', 'normal');
 
         if (! $thirdPartyEnabled && $ddtType === 'third_party_outbound') {
@@ -464,13 +464,14 @@ class DdtController extends Controller
     public function edit(string $id)
     {
         $ddt = Ddt::with('customer', 'principalCustomer', 'inboundDdt', 'items.product', 'items.processingTypeModel', 'items.serials')->findOrFail($id);
+        $ddt->assertWritable();
         if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica non consentita.');
         }
         $customers = Customer::all();
         $products = Product::with(['serials:id,product_id,serial_number,status,invoice_id,invoice_item_id'])->get();
         $principalCustomers = Customer::query()
-            ->when((bool) config('features.third_party'), function ($query) {
+            ->when((bool) app(\App\Services\TenantFeatures::class)->enabled('third_party'), function ($query) {
                 $query->where('is_third_party_principal', true);
             }, function ($query) {
                 $query->whereRaw('1 = 0');
@@ -479,7 +480,7 @@ class DdtController extends Controller
             ->get();
         $openInboundDdts = InboundDdt::query()
             ->with('principalCustomer')
-            ->when((bool) config('features.third_party'), function ($query) {
+            ->when((bool) app(\App\Services\TenantFeatures::class)->enabled('third_party'), function ($query) {
                 $query->open();
             }, function ($query) {
                 $query->whereRaw('1 = 0');
@@ -551,6 +552,7 @@ class DdtController extends Controller
     public function editSignatures(string $id)
     {
         $ddt = Ddt::with('customer', 'shippingAddress')->findOrFail($id);
+        $ddt->assertWritable();
         if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica firme non consentita.');
         }
@@ -561,6 +563,7 @@ class DdtController extends Controller
     public function updateSignatures(Request $request, string $id)
     {
         $ddt = Ddt::findOrFail($id);
+        $ddt->assertWritable();
         if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica firme non consentita.');
         }
@@ -610,6 +613,7 @@ class DdtController extends Controller
     public function update(Request $request, string $id)
     {
         $ddt = Ddt::findOrFail($id);
+        $ddt->assertWritable();
         if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: modifica non consentita.');
         }
@@ -670,7 +674,7 @@ class DdtController extends Controller
             }
         }
 
-        $thirdPartyEnabled = (bool) config('features.third_party');
+        $thirdPartyEnabled = (bool) app(\App\Services\TenantFeatures::class)->enabled('third_party');
         $ddtType = $request->input('ddt_type', 'normal');
 
         if (! $thirdPartyEnabled && $ddtType === 'third_party_outbound') {
@@ -764,6 +768,7 @@ class DdtController extends Controller
     public function destroy(string $id)
     {
         $ddt = Ddt::findOrFail($id);
+        $ddt->assertWritable();
         if (! empty($ddt->invoice_id)) {
             abort(403, 'DDT già fatturato: eliminazione non consentita.');
         }
@@ -812,6 +817,7 @@ class DdtController extends Controller
     public function sendPdfEmail(string $id)
     {
         $ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
+        $ddt->assertWritable();
 
         $email = trim((string) ($ddt->customer?->email ?? ''));
         if ($email === '') {

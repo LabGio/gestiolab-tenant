@@ -53,8 +53,10 @@
             @if(($ddt->ddt_type ?? 'normal') === 'third_party_outbound')
                 <p class="card-text"><strong>Committente:</strong> {{ optional($ddt->principalCustomer)->company_name ?: '-' }}</p>
                 <p class="card-text"><strong>DDT Carico:</strong>
-                    @if($ddt->inboundDdt)
+                    @if($ddt->inboundDdt && app(\App\Services\TenantFeatures::class)->enabled('third_party'))
                         <a href="{{ route('inbound-ddts.show', $ddt->inboundDdt) }}">{{ $ddt->inboundDdt->document_number }}</a>
+                    @elseif($ddt->inboundDdt)
+                        {{ $ddt->inboundDdt->document_number }}
                     @else
                         -
                     @endif
@@ -103,7 +105,7 @@
                 <th>Prodotto</th>
                 <th>Quantità</th>
                 <th>Prezzo</th>
-                @if(config('features.third_party'))
+                @if(app(\App\Services\TenantFeatures::class)->enabled('third_party') || $ddt->isThirdPartyOutbound())
                 <th>Lavorazione</th>
                 @endif
                 <th>Subtotale</th>
@@ -120,7 +122,7 @@
                 </td>
                 <td>{{ $item->quantity }}</td>
                 <td>€ {{ number_format($item->price, 2, ',', '.') }}</td>
-                @if(config('features.third_party'))
+                @if(app(\App\Services\TenantFeatures::class)->enabled('third_party') || $ddt->isThirdPartyOutbound())
                 <td>{{ $item->processing_type ?: '-' }}</td>
                 @endif
                 <td>€ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
@@ -129,7 +131,9 @@
         </tbody>
     </table>
 
-    @if(empty($ddt->invoice_id))
+    @if($ddt->isReadOnly())
+        <p class="text-muted mt-3">DDT conto terzi consultabile in sola lettura.</p>
+    @elseif(empty($ddt->invoice_id))
         <a href="{{ route('ddts.edit', $ddt) }}" class="btn btn-warning mt-3">Modifica DDT</a>
         <a href="{{ route('ddts.signatures.edit', $ddt) }}" class="btn btn-outline-primary mt-3">Pagina firme</a>
     @else
@@ -137,19 +141,23 @@
     @endif
     <a href="{{ route('ddts.index') }}" class="btn btn-secondary mt-3">Torna alla Lista</a>
     <a href="{{ route('ddts.pdf', $ddt) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3">Stampa PDF</a>
-    <form action="{{ route('ddts.send_pdf_email', $ddt) }}" method="POST" class="d-inline" onsubmit="return confirm('Inviare il PDF del DDT al cliente via email?')">
-        @csrf
-        <button type="submit" class="btn btn-outline-primary mt-3">Invia PDF via email</button>
-    </form>
+    @unless($ddt->isReadOnly())
+        <form action="{{ route('ddts.send_pdf_email', $ddt) }}" method="POST" class="d-inline" onsubmit="return confirm('Inviare il PDF del DDT al cliente via email?')">
+            @csrf
+            <button type="submit" class="btn btn-outline-primary mt-3">Invia PDF via email</button>
+        </form>
+    @endunless
 
-    @if(config('features.workorder'))
+    @if(app(\App\Services\TenantFeatures::class)->enabled('workorder'))
         <div class="card mt-4">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center">
                     <h5 class="card-title mb-0">WorkOrder</h5>
-                    <a href="{{ route('ddts.work-order.edit', $ddt) }}" class="btn btn-outline-dark btn-sm">
-                        Gestisci WorkOrder
-                    </a>
+                    @unless($ddt->isReadOnly())
+                        <a href="{{ route('ddts.work-order.edit', $ddt) }}" class="btn btn-outline-dark btn-sm">
+                            Gestisci WorkOrder
+                        </a>
+                    @endunless
                 </div>
 
                 @php

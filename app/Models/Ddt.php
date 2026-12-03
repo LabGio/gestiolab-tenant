@@ -8,10 +8,30 @@ use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Auth\Access\AuthorizationException;
+use App\Services\TenantFeatures;
 
 class Ddt extends Model
 {
-    use HasFactory, BelongsToTenant;
+    use HasFactory;
+    use BelongsToTenant {
+        save as private saveForTenant;
+        delete as private deleteForTenant;
+    }
+
+    public function save(array $options = []): bool
+    {
+        $this->assertWritable();
+
+        return $this->saveForTenant($options);
+    }
+
+    public function delete()
+    {
+        $this->assertWritable();
+
+        return $this->deleteForTenant();
+    }
 
     protected $fillable = [
         'tenant_id',
@@ -94,6 +114,24 @@ class Ddt extends Model
     public function isThirdPartyOutbound(): bool
     {
         return $this->ddt_type === 'third_party_outbound';
+    }
+
+    public function isReadOnly(): bool
+    {
+        $originalType = $this->getRawOriginal('ddt_type');
+        if ($this->exists && !array_key_exists('ddt_type', $this->getRawOriginal())) {
+            $originalType = $this->newQuery()->whereKey($this->getKey())->firstOrFail(['ddt_type'])->ddt_type;
+        }
+
+        return ($this->isThirdPartyOutbound() || $originalType === 'third_party_outbound')
+            && !app(TenantFeatures::class)->enabled('third_party');
+    }
+
+    public function assertWritable(): void
+    {
+        if ($this->isReadOnly()) {
+            throw new AuthorizationException('DDT conto terzi consultabile in sola lettura.');
+        }
     }
 
     protected static function booted()

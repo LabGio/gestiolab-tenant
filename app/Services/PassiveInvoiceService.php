@@ -547,7 +547,7 @@ class PassiveInvoiceService
             // Hook contabile: alla ricezione fattura passiva registriamo la prima nota.
             // - In semplificata: solo prima nota + scadenza
             // - In ordinaria: prima nota + partita doppia automatica
-            if (config('features.accounting')) {
+            if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
                 try {
                     (new AccountingService)->registerPrimaNotaFromReceivedInvoice($receivedInvoice);
                 } catch (\Throwable $e) {
@@ -897,7 +897,7 @@ class PassiveInvoiceService
     private function autoClassifyLine(ReceivedInvoice $invoice, ReceivedInvoiceLine $line): void
     {
         // ACCOUNTING auto: set conto_id default if missing
-        if ($line->accounting_mode === 'auto' && config('features.accounting')) {
+        if ($line->accounting_mode === 'auto' && app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
             try {
                 $company = \App\Models\CompanySetting::active();
                 $piano = \App\Models\PianoDeiConti::defaultFor($company);

@@ -30,7 +30,7 @@ class PassiveInvoiceWorkflowTest extends TestCase
         bool $expectedProcessed,
     ): void
     {
-        config()->set('features.accounting', false);
+        app(\App\Services\TenantContext::class)->current()->featureSettings->update(['accounting' => false]);
 
         $invoice = ReceivedInvoice::create([
             'fatturapa_key' => 'TEST-RI-001',
@@ -101,7 +101,7 @@ class PassiveInvoiceWorkflowTest extends TestCase
 
     public function test_update_lines_keeps_invoice_received_when_automatic_steps_fail(): void
     {
-        config()->set('features.accounting', false);
+        app(\App\Services\TenantContext::class)->current()->featureSettings->update(['accounting' => false]);
 
         $invoice = ReceivedInvoice::create([
             'fatturapa_key' => 'TEST-RI-002',

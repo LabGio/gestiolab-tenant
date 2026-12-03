@@ -74,6 +74,13 @@ class SubjectDataService
             throw new \InvalidArgumentException('Profilo anagrafica non supportato.');
         }
 
+        $thirdPartyEnabled = app(TenantFeatures::class)->enabled('third_party');
+        if (!$thirdPartyEnabled && $request->has('is_third_party_principal')) {
+            throw ValidationException::withMessages([
+                'is_third_party_principal' => 'Il modulo conto terzi non è attivo.',
+            ]);
+        }
+
         $data = $request->validate($rules);
 
         if ($profile === 'subject') {
@@ -89,9 +96,16 @@ class SubjectDataService
             $data['is_supplier'] = $profile === 'supplier' || (bool) $subject?->is_supplier;
         }
 
-        $data['is_third_party_principal'] = $request->boolean('is_third_party_principal');
+        $data['is_third_party_principal'] = $thirdPartyEnabled
+            ? $request->boolean('is_third_party_principal')
+            : (bool) $subject?->is_third_party_principal;
 
         if (! $data['is_customer']) {
+            if (!$thirdPartyEnabled && $data['is_third_party_principal']) {
+                throw ValidationException::withMessages([
+                    'is_customer' => 'Riattiva il modulo conto terzi prima di rimuovere il ruolo cliente.',
+                ]);
+            }
             $data['customer_code'] = null;
             $data['customer_type'] = null;
             $data['credit_limit'] = 0;

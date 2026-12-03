@@ -10,6 +10,7 @@ use App\Models\Worker;
 use App\Services\AccountIdentityResolver;
 use App\Services\AgendaService;
 use App\Services\TenantContext;
+use App\Services\TenantFeatures;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,17 +54,18 @@ class AuthController extends Controller
             try {
                 $context->resolveForGuard($guard);
                 $account = Auth::guard($guard)->user();
+                $agendaEnabled = app(TenantFeatures::class)->enabled('agenda');
 
                 if ($account instanceof Worker || $account instanceof Agent) {
                     $account->forceFill(['last_login_at' => now()])->saveQuietly();
                 }
 
-                $message = match (true) {
+                $message = $agendaEnabled ? match (true) {
                     $account instanceof User => $agendaService->buildLoginAlertForAdmin($account),
                     $account instanceof Worker => $agendaService->buildLoginAlertForWorker($account),
                     $account instanceof Agent => $agendaService->buildLoginAlertForAgent($account),
                     default => throw new \LogicException('Account autenticato non valido.'),
-                };
+                } : null;
             } catch (AuthorizationException) {
                 Auth::guard($guard)->logout();
                 $request->session()->invalidate();
@@ -76,8 +78,8 @@ class AuthController extends Controller
 
             $route = match ($guard) {
                 'web' => 'dashboard',
-                'worker' => config('features.agenda') ? 'wo.agenda.index' : 'wo.work-orders.index',
-                'agent' => config('features.agenda') ? 'sa.agenda.index' : 'sa.sales-cases.index',
+                'worker' => $agendaEnabled ? 'wo.agenda.index' : 'wo.work-orders.index',
+                'agent' => $agendaEnabled ? 'sa.agenda.index' : 'sa.sales-cases.index',
             };
             $redirect = redirect()->route($route);
 
@@ -110,13 +112,17 @@ class AuthController extends Controller
             }
         }
 
-        if (($account instanceof Worker && !config('features.workorder'))
-            || ($account instanceof Agent && !config('features.sales_agents'))) {
+        $tenant = $account->tenant()->where('status', Tenant::STATUS_ACTIVE)->first();
+        if ($tenant === null) {
             return false;
         }
 
-        return $account->tenant_id !== null
-            && $account->tenant()->where('status', Tenant::STATUS_ACTIVE)->exists();
+        if (($account instanceof Worker && !app(TenantFeatures::class)->enabled('workorder', $tenant))
+            || ($account instanceof Agent && !app(TenantFeatures::class)->enabled('sales_agents', $tenant))) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Handle logout */

@@ -96,6 +96,67 @@ class UnifiedAccountLoginTest extends TestCase
         $this->get(route('dashboard'))->assertForbidden();
     }
 
+    #[DataProvider('sessionRoutes')]
+    public function test_an_existing_session_loses_access_when_its_account_is_disabled(
+        string $type,
+        string $guard,
+        string $route,
+        int $initialStatus,
+    ): void {
+        $account = $this->makeAccount($type);
+        $this->actingAs($account, $guard)->get(route($route))->assertStatus($initialStatus);
+
+        $account::query()->whereKey($account->id)->update(['is_active' => false]);
+
+        $this->get(route($route))->assertForbidden();
+    }
+
+    public static function sessionRoutes(): array
+    {
+        return [
+            'gestionale' => ['user', 'web', 'dashboard', 200],
+            'operaio' => ['worker', 'worker', 'wo.home', 302],
+            'agente' => ['agent', 'agent', 'sa.home', 302],
+            'piattaforma' => ['platform', 'platform', 'platform.index', 200],
+        ];
+    }
+
+    public function test_a_role_change_revokes_admin_access_in_an_existing_session(): void
+    {
+        $account = $this->makeAccount('user');
+        $account->syncRoles([Role::findOrCreate('admin', 'web')]);
+        $this->actingAs($account, 'web')->get(route('users.index'))->assertOk();
+
+        User::query()->findOrFail($account->id)->syncRoles([Role::findOrCreate('user', 'web')]);
+
+        $this->get(route('users.index'))->assertForbidden();
+        $this->get(route('dashboard'))->assertOk();
+    }
+
+    #[DataProvider('otherPortalRoutes')]
+    public function test_an_account_cannot_open_another_guards_portal(string $type, string $guard, string $route, int $status): void
+    {
+        $account = $this->makeAccount($type);
+
+        $response = $this->actingAs($account, $guard)->get(route($route))->assertStatus($status);
+        if ($status === 302) {
+            $response->assertRedirect(route('login'));
+        }
+    }
+
+    public static function otherPortalRoutes(): array
+    {
+        return [
+            'gestionale verso piattaforma' => ['user', 'web', 'platform.index', 302],
+            'gestionale verso operaio' => ['user', 'web', 'wo.home', 302],
+            'operaio verso agente' => ['worker', 'worker', 'sa.home', 302],
+            'operaio verso gestionale' => ['worker', 'worker', 'dashboard', 403],
+            'agente verso operaio' => ['agent', 'agent', 'wo.home', 302],
+            'agente verso piattaforma' => ['agent', 'agent', 'platform.index', 302],
+            'piattaforma verso gestionale' => ['platform', 'platform', 'dashboard', 403],
+        ];
+    }
+
     public function test_logging_in_with_another_account_clears_the_previous_guard(): void
     {
         $worker = $this->makeAccount('worker');

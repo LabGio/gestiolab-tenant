@@ -13,7 +13,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1>Ticket #{{ $ticket->id }}</h1>
         <div class="d-flex" style="gap: .5rem;">
-            @if(config('features.workorder'))
+            @if(app(\App\Services\TenantFeatures::class)->enabled('workorder'))
                 <a href="{{ route('tickets.work-order.edit', $ticket) }}" class="btn btn-outline-dark">Gestisci WorkOrder</a>
             @endif
             @if($ticket->invoice)
@@ -59,7 +59,7 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h5 class="card-title mb-0">WorkOrder</h5>
-                        @if(config('features.workorder'))
+                        @if(app(\App\Services\TenantFeatures::class)->enabled('workorder'))
                             <a href="{{ route('tickets.work-order.edit', $ticket) }}" class="btn btn-outline-dark btn-sm">
                                 Gestisci WorkOrder
                             </a>

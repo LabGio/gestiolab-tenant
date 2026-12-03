@@ -27,6 +27,7 @@ class CreateInvoiceFromDdts
             }
 
             $collection->each(function (Ddt $ddt) {
+                $ddt->assertWritable();
                 $ddt->loadMissing('items.product', 'items.serials', 'order');
             });
 

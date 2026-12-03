@@ -85,7 +85,7 @@ class FatturapaController extends Controller
      */
     public function sendForm(Invoice $invoice): View|RedirectResponse
     {
-        if (!(bool) config('features.fatturapa_send')) {
+        if (!(bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send')) {
             return redirect()
                 ->route('invoices.show', $invoice)
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
@@ -107,7 +107,7 @@ class FatturapaController extends Controller
      */
     public function send(Request $request, Invoice $invoice): RedirectResponse
     {
-        if (!(bool) config('features.fatturapa_send')) {
+        if (!(bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send')) {
             return redirect()
                 ->route('invoices.show', $invoice)
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');

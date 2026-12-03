@@ -18,10 +18,14 @@
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label">Data</label>
+                <label class="form-label" for="document_number">Numero DDT committente</label>
+                <input id="document_number" type="text" name="document_number" class="form-control" value="{{ old('document_number') }}" maxlength="255" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Data DDT committente</label>
                 <input type="date" name="document_date" class="form-control" value="{{ old('document_date', now()->toDateString()) }}" required>
             </div>
-            <div class="col-md-5">
+            <div class="col-md-2">
                 <label class="form-label">Note</label>
                 <input type="text" name="notes" class="form-control" value="{{ old('notes') }}">
             </div>

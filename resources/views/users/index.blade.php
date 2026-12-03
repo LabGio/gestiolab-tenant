@@ -8,10 +8,10 @@
     </div>
 
     <div class="d-flex gap-2 mb-3">
-        @if(config('features.workorder'))
+        @if(app(\App\Services\TenantFeatures::class)->enabled('workorder'))
             <a href="{{ route('workers.index') }}" class="btn btn-outline-secondary">Gestione operai</a>
         @endif
-        @if(config('features.sales_agents'))
+        @if(app(\App\Services\TenantFeatures::class)->enabled('sales_agents'))
             <a href="{{ route('agents.index') }}" class="btn btn-outline-secondary">Gestione agenti</a>
         @endif
     </div>

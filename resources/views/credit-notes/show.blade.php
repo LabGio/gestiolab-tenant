@@ -99,7 +99,7 @@
                         <i class="bi bi-bell me-1"></i> Notifiche SDI
                     </a>
                     @if(!$creditNote->isSentToFatturapa())
-                        @if((bool) config('features.fatturapa_send'))
+                        @if((bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send'))
                             <form method="POST" action="{{ route('fatturapa.credit-notes.send', $creditNote) }}" onsubmit="return confirm('Inviare la nota di credito a FatturaPA?')">
                                 @csrf
                                 <button class="btn btn-sm btn-primary" type="submit">
@@ -131,7 +131,7 @@
 
             <div class="row g-3">
                 <div class="col-12 col-lg-6">
-                    @if(!$creditNote->isSentToFatturapa() && !(bool) config('features.fatturapa_send'))
+                    @if(!$creditNote->isSentToFatturapa() && !(bool) app(\App\Services\TenantFeatures::class)->enabled('fatturapa_send'))
                         <div class="alert alert-warning">
                             <div class="fw-semibold">Invio a FatturaPA disabilitato</div>
                             <div class="small mb-0">Puoi comunque generare l’XML in preview.</div>

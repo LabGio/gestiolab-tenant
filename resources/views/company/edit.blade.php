@@ -117,7 +117,7 @@
                             @enderror
                         </div>
                     </div>
-                    @if(config('features.accounting'))
+                    @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="regime_contabile" class="form-label">Regime Contabile</label>

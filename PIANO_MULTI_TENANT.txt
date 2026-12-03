@@ -5727,9 +5727,35 @@ Primo incremento in preparazione
   10 test e 157 asserzioni sui flussi work order. Superati anche 2 test e
   13 asserzioni per creazione azienda e primo accesso, 7 test e 45 asserzioni
   per creazione e invito ai portali, e 4 test legacy con 19 asserzioni.
-  La suite completa e le verifiche integrate di concorrenza, accessi diretti,
-  sessioni e hosting restano da eseguire. Il blocco di transizione resta
-  obbligatorio e il blocco 4 non è ancora completato.
+  Il blocco di transizione resta obbligatorio e il blocco 4 non è ancora
+  completato.
+- La suite completa avviata dal committente si è fermata dopo 172 test e
+  895 asserzioni per un inserimento SQL diretto di operai senza registrazione
+  delle email in un test di integrità tenant. Il test usa ora i modelli per
+  creare gli operai e mantiene le verifiche SQL sui vincoli della tabella
+  ponte; la classe mirata è passata con 10 test e 62 asserzioni. La suite
+  completa ripetuta dal committente è passata: 214 test e 1210 asserzioni,
+  prima delle successive modifiche alle verifiche integrate.
+- Verifiche integrate successive: negati accessi ad account di altre aziende
+  e ad altri guard; verificata la disattivazione delle sessioni per tutti i
+  tipi di account e il cambio ruolo tra due sessioni simulate. Individuato
+  e corretto un ruolo amministratore rimasto in memoria dopo il declassamento.
+  Verificati anche l'isolamento dei token reset e la prenotazione concorrente
+  della stessa email con due connessioni MySQL indipendenti. Regressione
+  mirata: 72 test e 227 asserzioni; ulteriori 2 test e 11 asserzioni per
+  concorrenza email e reset. Le prove hanno disabilitato il blocco temporaneo
+  soltanto nei singoli test; una classe separata ne ha verificato la presenza.
+- Provata la modifica concorrente degli ultimi due amministratori con due
+  processi e connessioni MySQL indipendenti: entrambi hanno incontrato il
+  lock aziendale; dopo lo sblocco una modifica è riuscita e l'altra è stata
+  rifiutata, lasciando un admin attivo. La prova invoca il controller nei
+  processi, non simula due browser; superata tre ripetizioni, 8 asserzioni
+  ciascuna. I dati temporanei della prova sono stati rimossi.
+- Suite completa ripetuta dal committente dopo le verifiche integrate:
+  231 test e 1280 asserzioni superati.
+- Restano eventuali verifiche con sessioni browser indipendenti e la
+  compatibilità dell'hosting. Queste prove non autorizzano da sole il rilascio
+  o la rimozione del blocco di transizione.
 - Il precedente tentativo con trigger è fallito per i privilegi disponibili;
   la soluzione è stata sostituita su richiesta del committente.
 
@@ -5753,6 +5779,41 @@ BLOCCO 5 - MODULI: DALLE VARIABILI .ENV AL TENANT
 ======================================================================
 Spiegazione: ogni azienda può avere moduli diversi. Il file .env deve
 continuare a descrivere l'installazione, non cambiare a ogni visita.
+
+Decisioni del committente - 3 dicembre 2026
+- In questo blocco si spostano nel tenant soltanto le otto FEATURE_*;
+  le altre impostazioni aziendali restano nei blocchi successivi e le
+  impostazioni tecniche comuni rimangono nell'ambiente dell'installazione.
+- L'amministratore piattaforma sceglie i moduli alla creazione dell'azienda
+  e può modificarli successivamente. Non ci sono aziende reali esistenti
+  da migrare; non assegnare automaticamente configurazioni a dati esistenti.
+- Se il modulo conto terzi è disattivato, i DDT conto terzi esistenti
+  rimangono consultabili in sola lettura, senza modifica o cancellazione.
+
+Incremento in corso
+- Predisposti catalogo e impostazioni persistenti per tenant, selezione
+  piattaforma e controlli dei moduli a tempo di richiesta; configurazione
+  assente segnalata come errore, senza fallback globale. Le rotte sono
+  registrate indipendentemente dal tenant e controllate dopo la risoluzione
+  del contesto, anche con rotte compilate.
+- Verificati accessi ai moduli disattivati, isolamento tra tenant, portali,
+  dati conservati e riattivazione; i ticket WorkOrder non sono accessibili
+  quando assistenza è disattivata. Il salvataggio anagrafica non cancella le
+  impostazioni conto terzi quando il modulo è disattivato.
+- Test mirati sullo schema di test temporaneo: 46 test e 214 asserzioni per
+  piattaforma, login, account e moduli; ulteriori 14 test e 55 asserzioni per
+  isolamento, dipendenze e conservazione dati; 41 test e 326 asserzioni di
+  regressione precedenti alle modifiche DDT. Sono stati poi verificati
+  dettaglio e PDF, blocco delle operazioni di scrittura anche per il portale
+  operaio e la fatturazione, e riattivazione; 25 test e 234 asserzioni sui
+  moduli e i flussi WorkOrder. Altri 37 test e 282 asserzioni di regressione
+  sono precedenti agli ultimi controlli nei servizi. La tabella temporanea
+  vuota e non registrata è stata rimossa dal solo database di test.
+- Suite completa MySQL eseguita dal committente dopo queste modifiche:
+  247 test e 1376 asserzioni superati.
+- Il blocco 5 non è completato: restano da verificare altri percorsi condivisi,
+  job e notifiche. I job e gli scheduler richiedono la conversione prevista
+  nel blocco 8. Il blocco di transizione resta attivo.
 
 Secondo incremento implementato - 2 dicembre 2026
 - Migrazione MySQL progressiva per subjects, addresses, contacts,
@@ -6123,6 +6184,42 @@ BLOCCO 6 - IMPOSTAZIONI AZIENDALI E NUMERAZIONE
 ======================================================================
 Spiegazione: ogni azienda deve usare i propri dati fiscali e la propria
 sequenza di fatture, preventivi e altri documenti.
+
+Decisioni del committente - 3 dicembre 2026
+- Non esistono dati reali da salvaguardare o migrare: le aziende partono
+  da nuove configurazioni. I valori iniziali sono scelti dalla piattaforma
+  alla creazione, valgono per l'anno di creazione e sono 1 per impostazione
+  predefinita; negli altri anni si parte da 1.
+- I documenti confermati hanno progressivi separati per tenant, anno e
+  tipo/sezionale, assegnati con transazione e lock; i numeri già assegnati
+  non si riutilizzano dopo la cancellazione.
+- Le bozze non ricevono un numero definitivo fino alla conferma o emissione
+  e la loro eliminazione non consuma progressivi. È bloccato il cambio
+  d'anno dei documenti numerati; fa eccezione la bozza non ancora numerata.
+- Il numero è assegnato al passaggio fuori dalla bozza. Per ora si usa un
+  unico sezionale predefinito per tipo. È ammesso il PDF marcato BOZZA;
+  gli invii restano bloccati fino alla conferma.
+- Aggiungere uno stato distinto confermato/emesso prima dell'invio effettivo,
+  per non indicare come inviato un documento soltanto numerato.
+- Il DDT di carico è emesso dal committente: registrare solo il suo numero
+  e la sua data, senza progressivo interno. Il DDT di scarico aziendale
+  segue le normali regole di numerazione dei DDT. Un DDT ricevuto è duplicato
+  se coincidono committente, numero e anno, nell'ambito dello stesso tenant.
+
+Primo incremento in corso
+- La piattaforma acquisisce e salva, alla creazione del tenant, i valori
+  iniziali per i cinque documenti commerciali, con default 1 e anno di
+  creazione. Nessuna configurazione è assegnata
+  automaticamente a tenant esistenti.
+- Le nuove impostazioni non sono ancora utilizzate per numerare documenti:
+  generatori, bozze, conferma, PDF e invii devono ancora essere convertiti.
+  La numerazione attuale non soddisfa ancora le decisioni sopra riportate.
+- Il carico conto terzi registra numero e data del committente; il vincolo
+  database impedisce duplicati per committente e anno, anche in concorrenza.
+- Test mirati su piattaforma, conto terzi e moduli: 24 test, 137 asserzioni.
+  Le modifiche temporanee allo schema test sono state ripristinate. Non è
+  stata rieseguita la suite completa dopo questo incremento; il lock resta
+  attivo.
 
 PROMPT:
 «Associa impostazioni aziendali, indirizzi, logo, dati fiscali, piano dei

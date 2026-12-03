@@ -215,6 +215,7 @@ class WorkerController extends Controller
     private function hoursReportEntries(array $filters)
     {
         $entries = WorkOrderTimeEntry::query()
+            ->whereHas('workOrder')
             ->with(['worker', 'workOrder.team', 'workOrder.workOrderable'])
             ->whereDate('started_at', '>=', $filters['from_date'])
             ->whereDate('started_at', '<=', $filters['to_date'])

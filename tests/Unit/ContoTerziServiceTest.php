@@ -108,6 +108,7 @@ class ContoTerziServiceTest extends TestCase
 
         $inbound = $service->creaDdtCarico(
             $principal->id,
+            'DDT-123',
             now()->toDateString(),
             [
                 [
@@ -155,6 +156,7 @@ class ContoTerziServiceTest extends TestCase
 
         $inbound = $service->creaDdtCarico(
             $principal->id,
+            'DDT-456',
             now()->toDateString(),
             [
                 [
@@ -171,5 +173,27 @@ class ContoTerziServiceTest extends TestCase
             null,
             now()->toDateString()
         );
+    }
+
+    public function test_inbound_document_number_is_unique_per_principal_and_year(): void
+    {
+        $service = app(ContoTerziService::class);
+        $principal = Customer::factory()->create(['is_third_party_principal' => true]);
+        $otherPrincipal = Customer::factory()->create(['is_third_party_principal' => true]);
+        $product = Product::factory()->create();
+        $rows = [['product_id' => $product->id, 'quantity' => 1]];
+
+        $first = $service->creaDdtCarico($principal->id, '  12/A  ', '2026-01-02', $rows);
+        $this->assertSame('12/A', $first->document_number);
+        $service->creaDdtCarico($otherPrincipal->id, '12/A', '2026-01-02', $rows);
+        $service->creaDdtCarico($principal->id, '12/A', '2027-01-02', $rows);
+
+        try {
+            $service->creaDdtCarico($principal->id, '12/A', '2026-12-01', $rows);
+            $this->fail('Il DDT duplicato deve essere rifiutato.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('document_number', $exception->errors());
+        }
+        $this->assertSame(2, \App\Models\InboundDdt::where('principal_customer_id', $principal->id)->count());
     }
 }

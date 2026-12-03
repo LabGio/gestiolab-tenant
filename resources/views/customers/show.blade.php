@@ -32,7 +32,7 @@
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="contacts-tab" data-bs-toggle="tab" data-bs-target="#contacts" type="button" role="tab" aria-controls="contacts" aria-selected="false">Contatti</button>
       </li>
-      @if(config('features.assistance'))
+      @if(app(\App\Services\TenantFeatures::class)->enabled('assistance'))
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="subscriptions-tab" data-bs-toggle="tab" data-bs-target="#subscriptions" type="button" role="tab" aria-controls="subscriptions" aria-selected="false">Abbonamenti</button>
             </li>
@@ -130,7 +130,7 @@
         @endif
       </div>
 
-          @if(config('features.assistance'))
+          @if(app(\App\Services\TenantFeatures::class)->enabled('assistance'))
           <div class="tab-pane fade" id="subscriptions" role="tabpanel" aria-labelledby="subscriptions-tab">
                 @php
                         $today = \Carbon\Carbon::today();

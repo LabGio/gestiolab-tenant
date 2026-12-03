@@ -18,7 +18,7 @@ class PassiveInvoiceProductMatchingTest extends TestCase
 
     public function test_manual_selection_learns_supplier_description_and_code_aliases(): void
     {
-        config(['features.accounting' => false]);
+        app(\App\Services\TenantContext::class)->current()->featureSettings->update(['accounting' => false]);
 
         $user = User::factory()->create();
         $supplier = Supplier::factory()->create();

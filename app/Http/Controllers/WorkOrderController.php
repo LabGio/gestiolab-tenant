@@ -95,6 +95,7 @@ class WorkOrderController extends Controller
 
     public function editDdt(Ddt $ddt): View
     {
+        $ddt->assertWritable();
         $ddt->load(['customer', 'workOrder.team', 'workOrder.workers', 'workOrder.timeEntries.worker', 'workOrder.signature']);
 
         return $this->renderEditor(
@@ -113,6 +114,7 @@ class WorkOrderController extends Controller
 
     public function updateDdt(Request $request, Ddt $ddt): RedirectResponse
     {
+        $ddt->assertWritable();
         $workOrder = $this->resolveWorkOrder($ddt);
 
         if ($workOrder->isClosed()) {

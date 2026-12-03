@@ -147,7 +147,7 @@ class ReceivedInvoice extends Model
                 return false;
             }
 
-            if (! config('features.accounting')) {
+            if (! app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
                 return true;
             }
 

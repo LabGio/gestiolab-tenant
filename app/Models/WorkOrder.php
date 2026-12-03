@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use App\Models\Concerns\BelongsToTenant;
 use App\Services\TenantContext;
+use App\Services\TenantFeatures;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -22,6 +23,15 @@ class WorkOrder extends Model
 
     protected static function booted(): void
     {
+        static::addGlobalScope('enabled_assistance', function ($query): void {
+            if (!app(TenantFeatures::class)->enabled('assistance')) {
+                $query->where(function ($query): void {
+                    $query->whereNull('work_orders.work_orderable_type')
+                        ->orWhere('work_orders.work_orderable_type', '!=', (new Ticket())->getMorphClass());
+                });
+            }
+        });
+
         static::saving(function (self $workOrder): void {
             if ($workOrder->exists && !$workOrder->isDirty(['work_orderable_type', 'work_orderable_id'])) {
                 return;

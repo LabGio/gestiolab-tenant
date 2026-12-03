@@ -75,6 +75,7 @@ class WorkOrderDdtService
 
     public function update(Ddt $ddt, WorkOrder $workOrder, array $data): void
     {
+        $ddt->assertWritable();
         $customer = $this->customerFor($workOrder);
         $shippingAddressId = $this->validateShippingAddress($customer, $data['shipping_address_id'] ?? null);
 
@@ -99,6 +100,7 @@ class WorkOrderDdtService
 
     public function delete(Ddt $ddt): void
     {
+        $ddt->assertWritable();
         DB::transaction(function () use ($ddt) {
             $serialIds = $ddt->items()
                 ->with('serials:id')
@@ -121,6 +123,7 @@ class WorkOrderDdtService
     public function saveRecipientSignature(Ddt $ddt, string $signedBy, string $dataUrl): void
     {
         $ddt = Ddt::query()->findOrFail($ddt->getKey());
+        $ddt->assertWritable();
         $oldPath = $ddt->recipient_signature_path;
         $path = $this->storeSignatureDataUrl($dataUrl, $ddt->id, $ddt->tenant_id);
         $saved = false;

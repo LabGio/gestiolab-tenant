@@ -6,7 +6,8 @@ return [
      | Feature Flags
      |--------------------------------------------------------------------------
      |
-     | Toggle experimental/optional features via .env.
+     | Legacy defaults retained for test fixtures. Runtime feature state is
+     | stored per tenant and managed by the platform.
      |
      */
 

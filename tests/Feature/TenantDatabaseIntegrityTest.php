@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\User;
 use App\Models\WorkOrder;
+use App\Models\Worker;
 use App\Services\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -70,19 +71,23 @@ class TenantDatabaseIntegrityTest extends TestCase
         $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
         $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
         $team = DB::table('work_teams')->insertGetId(['tenant_id' => $a->id, 'name' => 'A']);
-        $workerA = DB::table('workers')->insertGetId(['tenant_id' => $a->id, 'name' => 'A', 'email' => 'a@example.test', 'password' => 'test']);
-        $workerB = DB::table('workers')->insertGetId(['tenant_id' => $b->id, 'name' => 'B', 'email' => 'b@example.test', 'password' => 'test']);
+        $workerA = new Worker(['name' => 'A', 'email' => 'a@example.test', 'password' => 'test']);
+        $workerA->tenant()->associate($a);
+        $workerA->save();
+        $workerB = new Worker(['name' => 'B', 'email' => 'b@example.test', 'password' => 'test']);
+        $workerB->tenant()->associate($b);
+        $workerB->save();
 
         $this->assertMysqlError(1452, fn () => DB::table('work_team_worker')->insert([
-            'tenant_id' => $a->id, 'work_team_id' => $team, 'worker_id' => $workerB,
+            'tenant_id' => $a->id, 'work_team_id' => $team, 'worker_id' => $workerB->id,
         ]));
         $this->assertMysqlError(1452, fn () => DB::table('work_team_worker')->insert([
-            'tenant_id' => $b->id, 'work_team_id' => $team, 'worker_id' => $workerB,
+            'tenant_id' => $b->id, 'work_team_id' => $team, 'worker_id' => $workerB->id,
         ]));
 
-        DB::table('work_team_worker')->insert(['tenant_id' => $a->id, 'work_team_id' => $team, 'worker_id' => $workerA]);
+        DB::table('work_team_worker')->insert(['tenant_id' => $a->id, 'work_team_id' => $team, 'worker_id' => $workerA->id]);
         DB::table('work_teams')->where('id', $team)->delete();
-        $this->assertDatabaseMissing('work_team_worker', ['work_team_id' => $team, 'worker_id' => $workerA]);
+        $this->assertDatabaseMissing('work_team_worker', ['work_team_id' => $team, 'worker_id' => $workerA->id]);
     }
 
     public function test_mysql_rejects_cross_tenant_document_children_even_when_using_raw_sql(): void

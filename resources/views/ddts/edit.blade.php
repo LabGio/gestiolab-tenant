@@ -64,7 +64,7 @@
                     <option value="">Caricamento indirizzi...</option>
                 </select>
             </div>
-            @if(config('features.third_party'))
+            @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
             <div class="col-md-3">
                 <label class="form-label d-block">Tipo DDT</label>
                 @php $ddtTypeValue = old('ddt_type', $ddt->ddt_type ?? 'normal'); @endphp
@@ -89,7 +89,7 @@
             @endif
         </div>
 
-        @if(config('features.third_party'))
+        @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
         <div class="row g-3 mt-1 third-party-only" style="display:none;">
             <div class="col-md-6">
                 <label for="inbound_ddt_id">DDT Carico di riferimento</label>
@@ -247,7 +247,7 @@
                                             @endforeach
                                         </select>
                                     </div>
-                                    @if(config('features.third_party'))
+                                    @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
                                     <div class="col-md-2">
                                         <label class="form-label mb-1">Lavorazione</label>
                                         <select class="form-control" name="items[{{ $i }}][processing_type_id]">
@@ -263,11 +263,11 @@
                                         <input type="hidden" name="items[{{ $i }}][price_manually_overridden]" value="{{ old('items.'.$i.'.price_manually_overridden', $item->price_manually_overridden ? 1 : 0) }}">
                                     </div>
                                     @endif
-                                    <div class="col-md-{{ config('features.third_party') ? '2' : '3' }}">
+                                    <div class="col-md-{{ app(\App\Services\TenantFeatures::class)->enabled('third_party') ? '2' : '3' }}">
                                         <label class="form-label mb-1">Subtotale</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal]" value="{{ old('items.'.$i.'.subtotal', $item->subtotal) }}" required readonly>
                                     </div>
-                                    <div class="col-md-{{ config('features.third_party') ? '2' : '3' }}">
+                                    <div class="col-md-{{ app(\App\Services\TenantFeatures::class)->enabled('third_party') ? '2' : '3' }}">
                                         <label class="form-label mb-1">Subtotale (con IVA)</label>
                                         <input type="number" step="0.01" class="form-control" name="items[{{ $i }}][subtotal_with_vat]" value="{{ old('items.'.$i.'.subtotal_with_vat', round(($item->subtotal ?? 0) * (1 + (($item->vat_rate ?? 22.00) / 100)), 2)) }}" readonly>
                                     </div>

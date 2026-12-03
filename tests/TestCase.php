@@ -5,10 +5,22 @@ namespace Tests;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\TenantContext;
+use App\Services\TenantFeatures;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Legacy tests create tenants directly instead of through the platform form.
+        Tenant::created(function (Tenant $tenant): void {
+            $enabled = array_keys(array_filter(config('features')));
+            $tenant->featureSettings()->create(app(TenantFeatures::class)->values($enabled));
+        });
+    }
+
     protected function setUpTenantContext(): void
     {
         $tenant = Tenant::create([

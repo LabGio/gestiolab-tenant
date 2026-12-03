@@ -128,13 +128,13 @@
                                 </a>
                             </li>
                             <li>
-                                @if(!$invoiced)
+                                @if(!$invoiced && !$ddt->isReadOnly())
                                     <a class="dropdown-item action-item action-edit" href="{{ route('ddts.edit', $ddt) }}">
                                         <i class="bi bi-pencil"></i> Modifica
                                     </a>
                                 @else
                                     <span class="dropdown-item text-muted">
-                                        <i class="bi bi-lock"></i> Modifica bloccata (fatturato)
+                                        <i class="bi bi-lock"></i> Modifica bloccata
                                     </span>
                                 @endif
                             </li>
@@ -145,7 +145,7 @@
                             </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                @if(!$invoiced)
+                                @if(!$invoiced && !$ddt->isReadOnly())
                                     <form action="{{ route('ddts.destroy', $ddt) }}" method="POST" onsubmit="return confirm('Sei sicuro di voler eliminare questo DDT?')">
                                         @csrf
                                         @method('DELETE')
@@ -155,7 +155,7 @@
                                     </form>
                                 @else
                                     <span class="dropdown-item text-muted">
-                                        <i class="bi bi-lock"></i> Eliminazione bloccata (fatturato)
+                                        <i class="bi bi-lock"></i> Eliminazione bloccata
                                     </span>
                                 @endif
                             </li>

@@ -43,6 +43,7 @@ class InboundDdtController extends Controller
     {
         $data = $request->validate([
             'principal_customer_id' => 'required|integer|exists:subjects,id',
+            'document_number' => 'required|string|max:255',
             'document_date' => 'required|date',
             'notes' => 'nullable|string',
             'rows' => 'required|array|min:1',
@@ -54,6 +55,7 @@ class InboundDdtController extends Controller
 
         $inbound = $service->creaDdtCarico(
             (int) $data['principal_customer_id'],
+            $data['document_number'],
             $data['document_date'],
             $data['rows'],
             $data['notes'] ?? null

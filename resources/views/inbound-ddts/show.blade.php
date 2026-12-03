@@ -7,7 +7,7 @@
     <div class="card mb-3">
         <div class="card-body">
             <p><strong>Committente:</strong> {{ $inboundDdt->principalCustomer?->company_name }}</p>
-            <p><strong>Data:</strong> {{ optional($inboundDdt->document_date)->format('d/m/Y') }}</p>
+            <p><strong>Data DDT committente:</strong> {{ optional($inboundDdt->document_date)->format('d/m/Y') }}</p>
             <p><strong>Stato:</strong> {{ $inboundDdt->status === 'completed' ? 'Completato' : 'Aperto' }}</p>
             <p class="mb-0"><strong>Note:</strong> {{ $inboundDdt->notes ?: '-' }}</p>
         </div>

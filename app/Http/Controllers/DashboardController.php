@@ -29,7 +29,7 @@ class DashboardController extends Controller
         $yearStart = $now->copy()->startOfYear();
 
         $accounting = [];
-        if (config('features.accounting')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
             $accounting = $financialDashboard->summarize($monthStart, $yearStart, $now);
         }
 
@@ -52,7 +52,7 @@ class DashboardController extends Controller
             'received_invoices_total' => ReceivedInvoice::count(),
         ];
 
-        if (config('features.sales_agents')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('sales_agents')) {
             $stats['sales_cases_open'] = SalesCase::query()
                 ->whereIn('status', SalesCase::openStatuses())
                 ->count();
@@ -96,7 +96,7 @@ class DashboardController extends Controller
             'items' => collect(),
         ];
 
-        if (config('features.agenda')) {
+        if (app(\App\Services\TenantFeatures::class)->enabled('agenda')) {
             $todayStart = AgendaItem::displayDayStartAsStorage($now->copy()->setTimezone(AgendaItem::displayTimezone())->toDateString());
             $todayEnd = AgendaItem::displayDayEndAsStorage($now->copy()->setTimezone(AgendaItem::displayTimezone())->toDateString());
 

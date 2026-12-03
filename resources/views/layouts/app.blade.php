@@ -109,7 +109,7 @@
                            </ul>
                     </li>
 
-                    @if(config('features.assistance') || config('features.workorder'))
+                    @if(app(\App\Services\TenantFeatures::class)->enabled('assistance') || app(\App\Services\TenantFeatures::class)->enabled('workorder'))
                         <li class="nav-item dropdown">
                             @php
                                 $supportActive = request()->routeIs('subscriptions.*')
@@ -123,7 +123,7 @@
                                 <i class="bi bi-headset"></i> Assistenza
                             </a>
                             <ul class="dropdown-menu" aria-labelledby="supportDropdown">
-                                @if(config('features.assistance'))
+                                @if(app(\App\Services\TenantFeatures::class)->enabled('assistance'))
                                     <li>
                                         <a class="dropdown-item {{ request()->routeIs('subscriptions.*') ? 'active' : '' }}" href="{{ route('subscriptions.index') }}">
                                             <i class="bi bi-clock-history me-2"></i> Abbonamenti
@@ -141,8 +141,8 @@
                                     </li>
                                 @endif
 
-                                @if(config('features.workorder'))
-                                    @if(config('features.assistance'))
+                                @if(app(\App\Services\TenantFeatures::class)->enabled('workorder'))
+                                    @if(app(\App\Services\TenantFeatures::class)->enabled('assistance'))
                                         <li><hr class="dropdown-divider"></li>
                                     @endif
                                     <li>
@@ -165,7 +165,7 @@
                         </li>
                     @endif
 
-                    @if(config('features.sales_agents'))
+                    @if(app(\App\Services\TenantFeatures::class)->enabled('sales_agents'))
                         <li class="nav-item dropdown">
                             @php
                                 $salesActive = request()->routeIs('sales-cases.*') || request()->routeIs('agents.*');
@@ -193,7 +193,7 @@
                         </li>
                     @endif
 
-                    @if(config('features.agenda'))
+                    @if(app(\App\Services\TenantFeatures::class)->enabled('agenda'))
                         <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('agenda-items.*') ? 'active' : '' }}" href="{{ route('agenda-items.index') }}">
                                 <i class="bi bi-calendar-check"></i> Agenda
@@ -233,7 +233,7 @@
                                     <i class="bi bi-truck me-2"></i> DDT
                                 </a>
                             </li>
-                            @if(config('features.third_party'))
+                            @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
                                 <li>
                                     <a class="dropdown-item {{ request()->routeIs('inbound-ddts.*') ? 'active' : '' }}" href="{{ route('inbound-ddts.index') }}">
                                         <i class="bi bi-box-arrow-in-down me-2"></i> DDT Carico C/T
@@ -285,7 +285,7 @@
                     </li>
 
                     @role('admin')
-                        @if(config('features.accounting'))
+                        @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
                             <li class="nav-item dropdown">
                                 @php
                                     $accountingActive = request()->routeIs('accounting.*');

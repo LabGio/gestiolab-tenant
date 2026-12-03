@@ -131,7 +131,7 @@
             </div>
         </div>
     </div>
-    @if(config('features.third_party'))
+    @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
         <div class="col-12 col-md-4 d-flex align-items-end">
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" value="1" id="is_third_party_principal" name="is_third_party_principal" {{ old('is_third_party_principal', $subject?->is_third_party_principal) ? 'checked' : '' }}>

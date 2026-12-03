@@ -48,7 +48,7 @@
                     <option value="">-- Seleziona prima un cliente --</option>
                 </select>
             </div>
-            @if(config('features.third_party'))
+            @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
             <div class="col-md-3">
                 <label class="form-label d-block">Tipo DDT</label>
                 <div class="form-check form-check-inline">
@@ -72,7 +72,7 @@
             @endif
         </div>
 
-        @if(config('features.third_party'))
+        @if(app(\App\Services\TenantFeatures::class)->enabled('third_party'))
         <div class="row g-3 mt-1 third-party-only" style="display:none;">
             <div class="col-md-6">
                 <label for="inbound_ddt_id">DDT Carico di riferimento</label>

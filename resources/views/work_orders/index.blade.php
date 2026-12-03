@@ -77,10 +77,10 @@
                                 ? ('#' . $owner->id)
                                 : ($owner->ddt_number ?: ('#' . $owner->id));
                             $originUrl = $isTicket
-                                ? (config('features.assistance') ? route('tickets.show', $owner) : null)
+                                ? (app(\App\Services\TenantFeatures::class)->enabled('assistance') ? route('tickets.show', $owner) : null)
                                 : route('ddts.show', $owner);
                             $manageUrl = $isTicket
-                                ? (config('features.assistance') ? route('tickets.work-order.edit', $owner) : null)
+                                ? (app(\App\Services\TenantFeatures::class)->enabled('assistance') ? route('tickets.work-order.edit', $owner) : null)
                                 : route('ddts.work-order.edit', $owner);
                             $minutes = (int) ($workOrder->time_entries_sum_minutes ?? 0);
                             $hoursFormatted = sprintf('%d:%02d', floor($minutes / 60), $minutes % 60);

@@ -131,7 +131,7 @@
         </div>
     </div>
 
-    @if(config('features.agenda') && !empty($agendaSnapshot['summary']))
+    @if(app(\App\Services\TenantFeatures::class)->enabled('agenda') && !empty($agendaSnapshot['summary']))
         <div class="row g-3 mb-3">
             <div class="col-12">
                 <div class="card shadow-sm border-0 overflow-hidden">
@@ -198,7 +198,7 @@
         </div>
     @endif
 
-    @if(config('features.accounting'))
+    @if(app(\App\Services\TenantFeatures::class)->enabled('accounting'))
         <div class="row g-3 mb-3">
             <div class="col-12">
                 <div class="card shadow-sm">

@@ -41,10 +41,10 @@
                         @foreach($roles as $role)
                             <option value="web:{{ $role->name }}" @selected(old('role', request('role')) === 'web:'.$role->name)>{{ $role->name }} (gestionale)</option>
                         @endforeach
-                        @if(config('features.workorder'))
+                        @if(app(\App\Services\TenantFeatures::class)->enabled('workorder'))
                             <option value="worker" @selected(old('role', request('role')) === 'worker')>Operaio</option>
                         @endif
-                        @if(config('features.sales_agents'))
+                        @if(app(\App\Services\TenantFeatures::class)->enabled('sales_agents'))
                             <option value="agent" @selected(old('role', request('role')) === 'agent')>Agente</option>
                         @endif
                     </select>

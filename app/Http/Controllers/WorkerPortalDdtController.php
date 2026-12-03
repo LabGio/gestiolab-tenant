@@ -217,6 +217,7 @@ class WorkerPortalDdtController extends Controller
 
     private function abortIfInvoiced(Ddt $ddt): void
     {
+        $ddt->assertWritable();
         abort_if(!empty($ddt->invoice_id), 403, 'DDT già fatturato: modifica non consentita.');
     }
 

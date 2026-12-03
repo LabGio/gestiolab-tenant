@@ -15,7 +15,7 @@ class PassiveInvoiceNewProductTest extends TestCase
 
     public function test_selecting_new_product_creates_product_and_stock_movement(): void
     {
-        config(['features.accounting' => false]);
+        app(\App\Services\TenantContext::class)->current()->featureSettings->update(['accounting' => false]);
 
         Storage::fake('local');
 

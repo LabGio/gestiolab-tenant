@@ -40,6 +40,7 @@ class ResolveTenant
                 if ($roles->count() !== 1 || $roles->first()->guard_name !== 'web') {
                     throw new AuthorizationException('Il ruolo dell’account non è valido.');
                 }
+                $account->setRelation('roles', $roles);
             }
 
             return $next($request);
