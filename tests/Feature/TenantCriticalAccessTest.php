@@ -48,7 +48,7 @@ class TenantCriticalAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_audit_delete_leaves_other_tenants_and_platform_logs_intact(): void
+    public function test_business_admin_cannot_read_or_delete_audit_logs(): void
     {
         $admin = auth()->user();
         Role::findOrCreate('admin');
@@ -61,10 +61,11 @@ class TenantCriticalAccessTest extends TestCase
             ['tenant_id' => null, 'level' => 'INFO', 'message' => 'log piattaforma'],
         ]);
 
-        $this->get(route('audit.index'))->assertOk()->assertSee('log corrente')->assertDontSee('log altro');
-        $this->delete(route('audit.destroy_all'))->assertRedirect(route('audit.index'));
+        $this->get('/audit-logs')->assertNotFound();
+        $this->delete('/audit-logs')->assertNotFound();
+        $this->get(route('platform.audit'))->assertRedirect(route('login'));
 
-        $this->assertDatabaseMissing('audit_logs', ['tenant_id' => $currentId, 'message' => 'log corrente']);
+        $this->assertDatabaseHas('audit_logs', ['tenant_id' => $currentId, 'message' => 'log corrente']);
         $this->assertDatabaseHas('audit_logs', ['tenant_id' => $other->id, 'message' => 'log altro']);
         $this->assertDatabaseHas('audit_logs', ['tenant_id' => null, 'message' => 'log piattaforma']);
     }

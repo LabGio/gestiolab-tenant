@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class TenantContextTest extends TestCase
@@ -285,6 +286,7 @@ class TenantContextTest extends TestCase
     {
         if ($model === User::class) {
             $account = User::factory()->create();
+            $account->assignRole(Role::findOrCreate('user', 'web'));
         } else {
             $account = $model::create([
                 'name' => 'Account di prova',

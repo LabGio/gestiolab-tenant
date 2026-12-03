@@ -7,8 +7,9 @@ use App\Models\PlatformAccount;
 use App\Models\User;
 use App\Models\Worker;
 use App\Services\AccountEmailConflictAudit;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -17,20 +18,26 @@ class AccountEmailConflictAuditTest extends TestCase
     use RefreshDatabase;
 
     #[DataProvider('accountPairs')]
-    public function test_audit_finds_collisions_for_each_pair_of_account_types(string $first, string $second): void
+    public function test_database_rejects_collisions_between_account_types(string $first, string $second): void
     {
         $first::create([
             'name' => 'Account test A',
             'email' => 'persona@example.test',
             'password' => 'password-di-prova',
         ]);
-        $second::create([
-            'name' => 'Account test B',
-            'email' => ' PERSONA@example.test ',
-            'password' => 'password-di-prova',
-        ]);
+        try {
+            $second::create([
+                'name' => 'Account test B',
+                'email' => ' PERSONA@example.test ',
+                'password' => 'password-di-prova',
+            ]);
+            $this->fail('Il database deve rifiutare email duplicate tra account.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->getCode());
+        }
 
-        $this->assertSame(1, app(AccountEmailConflictAudit::class)->countConflictingEmails());
+        $this->assertSame(1, $first::count());
+        $this->assertSame(0, $second::count());
     }
 
     public static function accountPairs(): array
@@ -45,34 +52,65 @@ class AccountEmailConflictAuditTest extends TestCase
         ];
     }
 
-    public function test_audit_counts_conflicts_between_all_account_types_without_modifying_them(): void
+    public function test_email_updates_and_deletes_keep_the_global_registry_consistent(): void
     {
         $user = User::factory()->create(['email' => 'Persona@example.test']);
         $worker = Worker::create([
             'name' => 'Operaio test',
-            'email' => ' persona@example.test ',
-            'password' => 'password-di-prova',
-        ]);
-        Agent::create([
-            'name' => 'Agente test',
-            'email' => 'altra@example.test',
-            'password' => 'password-di-prova',
-        ]);
-        PlatformAccount::create([
-            'name' => 'Piattaforma test',
-            'email' => 'ALTRA@example.test',
+            'email' => 'operaio@example.test',
             'password' => 'password-di-prova',
         ]);
 
-        $this->assertSame(2, app(AccountEmailConflictAudit::class)->countConflictingEmails());
-        $this->assertSame('Persona@example.test', $user->fresh()->email);
-        $this->assertSame(' persona@example.test ', $worker->fresh()->email);
+        try {
+            $worker->update(['email' => ' PERSONA@example.test ']);
+            $this->fail('Il database deve rifiutare modifiche verso email già utilizzate.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->getCode());
+        }
 
-        $this->artisan('accounts:audit-email-conflicts')
-            ->expectsOutputToContain('2 gruppi')
-            ->assertFailed();
-        $this->assertSame(1, Artisan::call('accounts:audit-email-conflicts'));
-        $this->assertStringNotContainsString('@example.test', Artisan::output());
+        $this->assertSame('operaio@example.test', $worker->fresh()->email);
+        $user->update(['email' => 'nuovo@example.test']);
+        $worker->update(['email' => 'persona@example.test']);
+        $worker->delete();
+
+        $this->assertDatabaseMissing('account_email_registry', ['email' => 'persona@example.test']);
+        $this->assertDatabaseHas('account_email_registry', ['email' => 'nuovo@example.test']);
+    }
+
+    public function test_direct_insert_without_a_registered_email_is_rejected(): void
+    {
+        $this->expectException(QueryException::class);
+
+        DB::table('workers')->insert([
+            'name' => 'Operaio test',
+            'email' => 'senza-registro@example.test',
+            'password' => 'password-di-prova',
+        ]);
+    }
+
+    public function test_an_account_cannot_use_another_account_types_registry_entry(): void
+    {
+        User::factory()->create(['email' => 'utente@example.test']);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('workers')->insert([
+            'name' => 'Operaio test',
+            'email' => 'utente@example.test',
+            'account_registry_type' => 'users',
+            'password' => 'password-di-prova',
+        ]);
+    }
+
+    public function test_email_can_be_updated_when_the_account_was_partially_loaded(): void
+    {
+        $user = User::factory()->create(['email' => 'vecchia@example.test']);
+        $partial = User::query()->select('id')->findOrFail($user->id);
+
+        $partial->update(['email' => 'nuova@example.test']);
+
+        $this->assertDatabaseMissing('account_email_registry', ['email' => 'vecchia@example.test']);
+        $this->assertDatabaseHas('account_email_registry', ['email' => 'nuova@example.test']);
     }
 
     public function test_audit_succeeds_when_emails_are_distinct(): void
@@ -96,7 +134,7 @@ class AccountEmailConflictAuditTest extends TestCase
 
         $this->assertSame(0, app(AccountEmailConflictAudit::class)->countConflictingEmails());
         $this->artisan('accounts:audit-email-conflicts')
-            ->expectsOutputToContain('unicità globale non è ancora applicata')
+            ->expectsOutputToContain('Nessun conflitto di email rilevato')
             ->assertSuccessful();
     }
 }

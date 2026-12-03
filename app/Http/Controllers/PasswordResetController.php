@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AccountIdentityResolver;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password as PasswordBroker;
@@ -23,13 +24,20 @@ class PasswordResetController extends Controller
         return view('auth.forgot-password');
     }
 
-    public function store(Request $request)
+    public function store(Request $request, AccountIdentityResolver $accounts)
     {
         $validated = $request->validate([
             'email' => ['required', 'email'],
         ]);
 
-        $status = PasswordBroker::sendResetLink(['email' => $validated['email']]);
+        $identity = $accounts->findByEmail($validated['email']);
+        if ($identity === null) {
+            return back()->with('success', 'Se l\'email è valida, riceverai a breve un link per reimpostare la password.');
+        }
+
+        $status = PasswordBroker::broker($identity['broker'])->sendResetLink([
+            'email' => $identity['account']->getEmailForPasswordReset(),
+        ]);
 
         if ($status === PasswordBroker::RESET_LINK_SENT) {
             return back()->with('success', 'Se l\'email è valida, riceverai a breve un link per reimpostare la password.');
@@ -52,7 +60,7 @@ class PasswordResetController extends Controller
         $validated = $request->validate([
             'token' => ['required'],
             'email' => ['required', 'email'],
-            'broker' => ['nullable', 'in:users,workers,agents'],
+            'broker' => ['nullable', 'in:users,workers,agents,platform'],
             'password' => ['required', 'confirmed', $this->passwordRule()],
         ]);
 
@@ -79,6 +87,7 @@ class PasswordResetController extends Controller
             return redirect()->route('login')->with('success', 'Password aggiornata correttamente. Ora puoi accedere.');
         }
 
-        return back()->with('error', 'Il link di reset non è valido o è scaduto.')->withInput();
+        return back()->with('error', 'Il link di reset non è valido o è scaduto.')
+            ->withInput($request->only('email', 'broker'));
     }
 }

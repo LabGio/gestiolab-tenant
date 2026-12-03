@@ -328,7 +328,6 @@
                                 $opzioniActive = request()->routeIs('company.*')
                                     || request()->routeIs('payment-methods.*')
                                     || request()->routeIs('ddt-options.*')
-                                    || request()->routeIs('audit.*')
                                     || request()->routeIs('users.*')
                                     || request()->routeIs('statistics.*')
                                     || request()->routeIs('fatturapa.json-test');
@@ -340,11 +339,6 @@
                                 <li>
                                     <a class="dropdown-item {{ request()->routeIs('company.*') ? 'active' : '' }}" href="{{ route('company.index') }}">
                                         <i class="bi bi-building me-2"></i> Azienda
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item {{ request()->routeIs('audit.*') ? 'active' : '' }}" href="{{ route('audit.index') }}">
-                                        <i class="bi bi-journal-text me-2"></i> Audit
                                     </a>
                                 </li>
                                 <li>

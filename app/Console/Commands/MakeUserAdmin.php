@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -31,7 +32,7 @@ class MakeUserAdmin extends Command
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $adminRole->givePermissionTo($manageUsers);
 
-        $user->assignRole($adminRole);
+        DB::transaction(fn () => $user->syncRoles([$adminRole]));
 
         $this->info("OK: {$email} ora è admin");
         return self::SUCCESS;

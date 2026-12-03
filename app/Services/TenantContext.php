@@ -35,7 +35,7 @@ class TenantContext
         }
 
         $account = $model::query()->find($authenticated->getAuthIdentifier());
-        if (!$account || !$account->tenant_id || ($guard !== 'web' && !$account->is_active)) {
+        if (!$account || !$account->tenant_id || !$account->is_active) {
             throw new AuthorizationException('Account non associato a un’azienda attiva.');
         }
 

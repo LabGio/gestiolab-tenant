@@ -14,7 +14,6 @@ class PlatformRolesSeeder extends Seeder
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform');
-        Role::findOrCreate(PlatformAccount::ROLE_SUPPORT_SUPER, 'platform');
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\PolymorphicDeleteConstraint;
+use App\Support\AccountEmailValidation;
 use Illuminate\Database\QueryException;
 use App\Models\Ddt;
 use App\Models\Ticket;
@@ -117,14 +118,14 @@ class WorkerController extends Controller
 
     public function create()
     {
-        return view('workers.create');
+        return redirect()->route('users.create', ['role' => 'worker']);
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:workers,email',
+            'email' => ['required', 'email', 'max:255', Rule::unique('account_email_registry', 'email')],
             'is_active' => 'sometimes|boolean',
         ]);
 
@@ -133,7 +134,7 @@ class WorkerController extends Controller
 
         $worker = new Worker($data);
         $worker->tenant()->associate(app(TenantContext::class)->current());
-        $worker->save();
+        AccountEmailValidation::run(fn () => $worker->save());
 
         $status = PasswordBroker::broker('workers')->sendResetLink(['email' => $worker->email]);
 
@@ -153,13 +154,13 @@ class WorkerController extends Controller
     {
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:workers,email,' . $worker->id,
+            'email' => ['required', 'email', 'max:255', Rule::unique('account_email_registry', 'email')->ignore($worker->normalized_account_email, 'email')],
             'is_active' => 'sometimes|boolean',
         ]);
 
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
 
-        $worker->update($data);
+        AccountEmailValidation::run(fn () => $worker->update($data));
 
         return redirect()->route('workers.index')->with('success', 'Operaio aggiornato con successo.');
     }

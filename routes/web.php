@@ -16,7 +16,6 @@ use App\Http\Controllers\FatturapaController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\PassiveInvoiceController;
 use App\Http\Controllers\StatisticsController;
-use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\CustomerSubscriptionController;
@@ -42,6 +41,8 @@ use App\Http\Controllers\WorkerPortalAgendaController;
 use App\Http\Controllers\WorkerPortalDdtController;
 use App\Http\Controllers\WorkerPortalWorkOrderController;
 use App\Http\Controllers\WorkerController;
+use App\Http\Controllers\PlatformTenantController;
+use App\Http\Middleware\EnsureActivePlatformAccount;
 use App\Http\Controllers\WorkTeamController;
 use App\Http\Controllers\AdvanceInvoiceController;
 use App\Http\Controllers\InboundDdtController;
@@ -75,8 +76,16 @@ Route::get('login', function (Request $request) {
         $request->session()->flash('warning', 'Devi effettuare il login per accedere a questa pagina.');
     }
     return view('auth.login');
-})->name('login')->middleware('guest');
-Route::post('login', [AuthController::class, 'login'])->middleware('guest');
+})->name('login')->middleware('guest:web');
+Route::post('login', [AuthController::class, 'login'])->middleware('guest:web');
+
+Route::post('platform/logout', [PlatformTenantController::class, 'logout'])
+    ->name('platform.logout')->middleware('auth:platform');
+Route::prefix('platform')->name('platform.')->middleware(['auth:platform', EnsureActivePlatformAccount::class])->group(function () {
+    Route::get('/', [PlatformTenantController::class, 'index'])->name('index');
+    Route::post('tenants', [PlatformTenantController::class, 'store'])->name('tenants.store');
+    Route::get('audit', [PlatformTenantController::class, 'audit'])->name('audit');
+});
 
 $registerCronRoutes = static function (string $prefix): void {
     Route::prefix($prefix)->name('cron.')->group(function () {
@@ -135,8 +144,8 @@ Route::post('reset-password', [PasswordResetController::class, 'update'])->name(
 // Worker portal (operai): login, ore, firma (mobile)
 if (config('features.workorder')) {
     Route::prefix('wo')->name('wo.')->group(function () {
-        Route::get('login', [WorkerAuthController::class, 'showLogin'])->name('login')->middleware('guest:worker');
-        Route::post('login', [WorkerAuthController::class, 'login'])->name('login.submit')->middleware('guest:worker');
+        Route::get('login', fn () => redirect()->route('login'))->name('login')->middleware('guest:worker');
+        Route::post('login', [AuthController::class, 'login'])->name('login.submit')->middleware('guest:worker');
 
         Route::post('logout', [WorkerAuthController::class, 'logout'])->name('logout')->middleware('auth:worker');
 
@@ -183,8 +192,8 @@ if (config('features.workorder')) {
 
 if (config('features.sales_agents')) {
     Route::prefix('sa')->name('sa.')->group(function () {
-        Route::get('login', [AgentAuthController::class, 'showLogin'])->name('login')->middleware('guest:agent');
-        Route::post('login', [AgentAuthController::class, 'login'])->name('login.submit')->middleware('guest:agent');
+        Route::get('login', fn () => redirect()->route('login'))->name('login')->middleware('guest:agent');
+        Route::post('login', [AuthController::class, 'login'])->name('login.submit')->middleware('guest:agent');
         Route::post('logout', [AgentAuthController::class, 'logout'])->name('logout')->middleware('auth:agent');
 
         Route::middleware(['auth:agent', 'tenant:agent'])->group(function () {
@@ -528,7 +537,4 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
 
     Route::get('statistiche', [StatisticsController::class, 'index'])->name('statistics.index')->middleware('role:admin');
 
-    Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit.index')->middleware('role:admin');
-    Route::get('audit-logs/detailed', [AuditLogController::class, 'detailed'])->name('audit.detailed')->middleware('role:admin');
-    Route::delete('audit-logs', [AuditLogController::class, 'destroyAll'])->name('audit.destroy_all')->middleware('role:admin');
 });

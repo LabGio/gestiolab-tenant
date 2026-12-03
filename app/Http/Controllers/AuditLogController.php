@@ -34,21 +34,6 @@ class AuditLogController extends Controller
         ]);
     }
 
-    public function destroyAll(Request $request)
-    {
-        if (!Schema::hasTable('audit_logs')) {
-            return redirect()
-                ->route('audit.index')
-                ->with('error', 'Tabella audit_logs non trovata.');
-        }
-
-        AuditLog::query()->delete();
-
-        return redirect()
-            ->route('audit.index')
-            ->with('success', 'Audit log svuotato.');
-    }
-
     /**
      * @return array{0: \Illuminate\Pagination\LengthAwarePaginator|\Illuminate\Contracts\Pagination\LengthAwarePaginator, 1: array<string, array<int, string>>}
      */

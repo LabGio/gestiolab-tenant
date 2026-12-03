@@ -15,7 +15,7 @@ class BlockBusinessDuringTransition
             return $next($request);
         }
 
-        if ($request->isMethod('POST') && $request->is('logout', 'wo/logout', 'sa/logout')) {
+        if ($request->isMethod('POST') && $request->is('logout', 'wo/logout', 'sa/logout', 'platform/logout')) {
             return $next($request);
         }
 

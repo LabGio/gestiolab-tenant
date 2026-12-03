@@ -373,8 +373,9 @@ Prime evidenze
 - La rotta storage/{path} è pubblica e può servire file del disco pubblico;
   company-logo è anch'essa pubblica. Verificare anche il collegamento
   public/storage e separare i documenti riservati dagli asset pubblici.
-- AuditLogController::destroyAll() svuota l'intera tabella audit_logs.
-  Vanno definiti isolamento e conservazione dei log, inclusa l'assistenza.
+- AuditLogController::destroyAll() svuotava l'intera tabella audit_logs:
+  l'azione è stata rimossa nel blocco 4. Restano da verificare conservazione
+  e accesso ai log, inclusa l'assistenza.
 - Esistono query dirette, ad esempio su ddt_items, che non sarebbero protette
   automaticamente da uno scope Eloquent; controllare anche importazioni,
   statistiche, ricerche, binding, validazioni e relazioni polimorfiche.
@@ -5668,18 +5669,82 @@ BLOCCO 4 - UTENTI, ACCESSI E PERMESSI
 Spiegazione: una persona deve vedere soltanto le aziende per cui è autorizzata
 e avere in ciascuna il ruolo corretto.
 
+Decisioni del committente - 3 dicembre 2026
+- Ogni account ha un'email globalmente univoca tra piattaforma, utenti,
+  operai e agenti e un solo ruolo. Ogni account aziendale appartiene a una
+  sola azienda; l'azienda e il portale si riconoscono dall'account.
+- Un'unica pagina di accesso indirizza automaticamente al portale corretto.
+  L'amministratore aziendale crea gli account aziendali da un'unica schermata
+  e assegna il ruolo.
+- Restano i ruoli aziendali admin e user con la divisione attuale dei compiti,
+  oltre agli accessi dedicati di operai e agenti. La struttura deve consentire
+  l'aggiunta di ruoli futuri.
+- È previsto un solo account amministratore di piattaforma, creato per ora
+  tramite seeder con email e password fornite dal committente nelle variabili
+  ADMIN_PLATFORM e ADMIN_PLATFORM_PW. La piattaforma crea l'azienda e il
+  primo amministratore aziendale. Anche il recupero della password della
+  piattaforma avviene tramite email.
+- L'amministratore di piattaforma comprende anche le funzioni di assistenza
+  ed emergenza, sempre soggette alle condizioni di consenso, motivazione e
+  tracciamento già approvate. Questa decisione sostituisce quella sui due
+  ruoli piattaforma cumulabili riportata nello storico del blocco 2.
+  L'accesso di assistenza resta disabilitato fino ai blocchi 9–10.
+- Per questo blocco non migrare né assegnare automaticamente dati o account
+  esistenti. La migrazione dei dati resta oggetto del blocco 11.
+- Il cambio di ruolo di un account esistente è previsto solo tra admin e
+  user; gli account operaio e agente restano del tipo iniziale.
+- Il blocco temporaneo delle funzioni aziendali rimane attivo durante la
+  conversione; non rimuoverlo prima delle verifiche previste.
+- I log audit sono consultabili esclusivamente dalla piattaforma; gli
+  amministratori aziendali non possono consultarli né cancellarli.
+
+Primo incremento in preparazione
+- Predisposto il seeder esplicito PlatformAdminSeeder: richiede email e
+  password da configurazione, rifiuta credenziali non valide o un account
+  piattaforma già presente e verifica l'email negli archivi aziendali. Non
+  modifica account esistenti e non è collegato al seeder demo.
+- Aggiunti test mirati per configurazione, creazione, riavvio e collisioni
+  con gli account aziendali. Eseguiti dal committente sul database di test:
+  6 test, 15 asserzioni, tutti superati. Non è stato utilizzato il database
+  applicativo.
+- Predisposto un registro email condiviso con vincoli MySQL, senza trigger
+  né modifiche globali al server. Richiede MySQL 8.0.16 o superiore; la
+  compatibilità dell'hosting resta da verificare. La migrazione richiede
+  archivi account vuoti e non migra né altera i dati esistenti. Una prova
+  mirata sul database di test ha verificato migrazione, creazione, collisione,
+  modifica, cancellazione, vincolo su inserimento diretto e rollback. Le
+  cancellazioni SQL dirette possono lasciare prenotazioni orfane, impedendo
+  il riutilizzo dell'email.
+- Predisposti login e creazione account unificati, reset password per tutti i
+  guard, creazione azienda e primo amministratore dalla piattaforma, verifica
+  degli account attivi e protezione dell'ultimo amministratore attivo.
+- La piattaforma dispone di una vista audit di sola lettura con i metadati
+  principali; rimossi rotte aziendali, collegamenti e riquadro audit nelle
+  commesse, oltre all'azione di cancellazione manuale. Conservazione,
+  contenuti e controlli completi restano da verificare nei blocchi 9–10.
+- Sullo schema di test già preparato: 71 test e 220 asserzioni per account,
+  accessi e piattaforma; 1 test e 7 asserzioni sul divieto audit aziendale;
+  10 test e 157 asserzioni sui flussi work order. Superati anche 2 test e
+  13 asserzioni per creazione azienda e primo accesso, 7 test e 45 asserzioni
+  per creazione e invito ai portali, e 4 test legacy con 19 asserzioni.
+  La suite completa e le verifiche integrate di concorrenza, accessi diretti,
+  sessioni e hosting restano da eseguire. Il blocco di transizione resta
+  obbligatorio e il blocco 4 non è ancora completato.
+- Il precedente tentativo con trigger è fallito per i privilegi disponibili;
+  la soluzione è stata sostituita su richiesta del committente.
+
 PROMPT:
-«Implementa appartenenze, accesso e scelta/cambio tenant secondo il blocco 0
-per tutti i guard web, worker e agent. Stabilisci se email e identità siano
-globali oppure per tenant, senza introdurre ambiguità al login.
+«Implementa appartenenze e accesso secondo le decisioni aggiornate sopra
+per tutti i guard web, worker e agent. Email e identità degli account sono
+globali, senza ambiguità al login; ogni account aziendale ha un solo tenant.
 Adegua sessioni, logout, reset password, inviti, link, autorizzazioni,
 policy e binding; un reset non deve permettere accessi incrociati.
 Valuta l'uso delle teams di Spatie Permission o una soluzione equivalente:
 progetta migrazioni per ruoli e assegnazioni esistenti, guard, cache e
 ripristino del team attivo. Un ruolo admin di un tenant non è admin globale.
 Rivedi ogni percorso di amministrazione utenti e portali operai/agenti.
-Testa stesso utente con ruoli differenti, utenze sospese, sessioni concorrenti
-e accessi diretti a dati o portali di un'altra azienda.»
+Testa il cambio consentito fra admin e user, utenze sospese, sessioni
+concorrenti e accessi diretti a dati o portali di un'altra azienda.»
 
 Risultato atteso: autenticazione e permessi coerenti per ogni tenant e guard.
 

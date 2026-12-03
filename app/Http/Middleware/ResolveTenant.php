@@ -3,7 +3,9 @@
 namespace App\Http\Middleware;
 
 use App\Services\TenantContext;
+use App\Models\User;
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use LogicException;
@@ -27,6 +29,18 @@ class ResolveTenant
             }
 
             $this->context->resolveForGuard($guard);
+
+            if ($guard === 'web') {
+                $account = Auth::guard('web')->user();
+                if (!$account instanceof User) {
+                    throw new AuthorizationException('Account non autorizzato.');
+                }
+
+                $roles = $account->roles()->get();
+                if ($roles->count() !== 1 || $roles->first()->guard_name !== 'web') {
+                    throw new AuthorizationException('Il ruolo dell’account non è valido.');
+                }
+            }
 
             return $next($request);
         } finally {

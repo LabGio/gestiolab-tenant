@@ -10,13 +10,6 @@
                 <i class="bi bi-arrow-left"></i> Torna al Log
             </a>
 
-            <form method="POST" action="{{ route('audit.destroy_all') }}" onsubmit="return confirm('Vuoi davvero svuotare TUTTO l\'audit log?');">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="btn btn-outline-danger btn-sm">
-                    <i class="bi bi-trash3"></i> Svuota tutto
-                </button>
-            </form>
         </div>
     </div>
 

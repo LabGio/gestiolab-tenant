@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Agent;
+use App\Models\PlatformAccount;
+use App\Models\Worker;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Auth;
@@ -285,7 +288,12 @@ class DbAuditLogger
 
         if ($user) {
             return [
-                'type' => 'user',
+                'type' => match (true) {
+                    $user instanceof PlatformAccount => 'platform',
+                    $user instanceof Worker => 'worker',
+                    $user instanceof Agent => 'agent',
+                    default => 'user',
+                },
                 'id' => $user->getAuthIdentifier(),
                 'email' => $user->email ?? null,
             ];

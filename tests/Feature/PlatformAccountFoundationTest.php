@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\TenantContext;
 use Database\Seeders\PlatformRolesSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Spatie\Permission\Exceptions\GuardDoesNotMatch;
@@ -19,7 +20,7 @@ class PlatformAccountFoundationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_platform_account_can_have_both_separate_platform_roles(): void
+    public function test_platform_account_has_one_platform_role_and_a_separate_guard(): void
     {
         $this->seed(PlatformRolesSeeder::class);
         $this->seed(PlatformRolesSeeder::class);
@@ -29,11 +30,10 @@ class PlatformAccountFoundationTest extends TestCase
             'password' => 'password-di-prova',
             'is_active' => true,
         ]);
-        $account->assignRole(PlatformAccount::ROLE_ADMIN, PlatformAccount::ROLE_SUPPORT_SUPER);
+        $account->assignRole(PlatformAccount::ROLE_ADMIN);
 
         $this->assertTrue($account->hasRole(PlatformAccount::ROLE_ADMIN));
-        $this->assertTrue($account->hasRole(PlatformAccount::ROLE_SUPPORT_SUPER));
-        $this->assertSame(2, Role::where('guard_name', 'platform')->count());
+        $this->assertSame(1, Role::where('guard_name', 'platform')->count());
         $this->actingAs($account, 'platform');
         $this->assertSame($account->id, Auth::guard('platform')->id());
         $this->assertNull(Auth::guard('web')->user());
@@ -45,13 +45,13 @@ class PlatformAccountFoundationTest extends TestCase
     public function test_platform_role_cannot_be_assigned_to_a_business_user(): void
     {
         $this->seed(PlatformRolesSeeder::class);
-        $role = Role::findByName(PlatformAccount::ROLE_SUPPORT_SUPER, 'platform');
+        $role = Role::findByName(PlatformAccount::ROLE_ADMIN, 'platform');
 
         $this->expectException(GuardDoesNotMatch::class);
         User::factory()->create()->assignRole($role);
     }
 
-    public function test_platform_admin_does_not_inherit_the_support_role(): void
+    public function test_database_rejects_a_second_role_on_the_same_platform_account(): void
     {
         $this->seed(PlatformRolesSeeder::class);
         $account = PlatformAccount::create([
@@ -61,9 +61,26 @@ class PlatformAccountFoundationTest extends TestCase
             'is_active' => true,
         ]);
         $account->assignRole(PlatformAccount::ROLE_ADMIN);
+        $other = Role::findOrCreate('another_platform_role', 'platform');
 
-        $this->assertTrue($account->hasRole(PlatformAccount::ROLE_ADMIN));
-        $this->assertFalse($account->hasRole(PlatformAccount::ROLE_SUPPORT_SUPER));
+        $this->expectException(QueryException::class);
+        $account->assignRole($other);
+    }
+
+    public function test_database_rejects_a_second_platform_account(): void
+    {
+        PlatformAccount::create([
+            'name' => 'Primo',
+            'email' => 'platform-one@example.test',
+            'password' => 'password-di-prova',
+        ]);
+
+        $this->expectException(QueryException::class);
+        PlatformAccount::create([
+            'name' => 'Secondo',
+            'email' => 'platform-two@example.test',
+            'password' => 'password-di-prova',
+        ]);
     }
 
     public function test_business_user_management_does_not_list_or_accept_platform_roles(): void
@@ -79,12 +96,10 @@ class PlatformAccountFoundationTest extends TestCase
 
         $this->actingAs($admin)->get(route('users.create'))
             ->assertOk()
-            ->assertDontSee(PlatformAccount::ROLE_ADMIN)
-            ->assertDontSee(PlatformAccount::ROLE_SUPPORT_SUPER);
+            ->assertDontSee(PlatformAccount::ROLE_ADMIN);
         $this->get(route('users.edit', $target))
             ->assertOk()
-            ->assertDontSee(PlatformAccount::ROLE_ADMIN)
-            ->assertDontSee(PlatformAccount::ROLE_SUPPORT_SUPER);
+            ->assertDontSee(PlatformAccount::ROLE_ADMIN);
 
         $this->post(route('users.store'), [
             'name' => 'Nuovo utente test',
@@ -96,7 +111,7 @@ class PlatformAccountFoundationTest extends TestCase
         $this->put(route('users.update', $target), [
             'name' => $target->name,
             'email' => $target->email,
-            'role' => PlatformAccount::ROLE_SUPPORT_SUPER,
+            'role' => PlatformAccount::ROLE_ADMIN,
         ])->assertSessionHasErrors('role');
     }
 }

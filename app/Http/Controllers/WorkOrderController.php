@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AuditLog;
 use App\Models\Ddt;
 use App\Models\Ticket;
 use App\Models\WorkOrder;
@@ -304,16 +303,6 @@ class WorkOrderController extends Controller
 
         $activeTimeEntries = $timeEntries->reject(fn (WorkOrderTimeEntry $entry) => $entry->trashed())->values();
         $deletedTimeEntries = $timeEntries->filter(fn (WorkOrderTimeEntry $entry) => $entry->trashed())->values();
-        $timeEntryIds = $timeEntries->pluck('id')->map(fn ($id) => (string) $id)->all();
-
-        $timeEntryAuditLogs = empty($timeEntryIds)
-            ? collect()
-            : AuditLog::query()
-                ->where('model_type', WorkOrderTimeEntry::class)
-                ->whereIn('model_id', $timeEntryIds)
-                ->orderByDesc('id')
-                ->limit(50)
-                ->get();
 
         return view('work_orders.edit', compact(
             'owner',
@@ -323,7 +312,6 @@ class WorkOrderController extends Controller
             'totalMinutes',
             'activeTimeEntries',
             'deletedTimeEntries',
-            'timeEntryAuditLogs',
             'ownerTypeLabel',
             'ownerReference',
             'ownerTitle',

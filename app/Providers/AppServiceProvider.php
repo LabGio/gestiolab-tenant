@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\CompanyService;
+use App\Services\AccountPasswordBrokerManager;
 use App\Services\TenantContext;
 use App\Support\DbAuditLogger;
 use App\Support\TenantTransitionLock;
@@ -29,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(CompanyService::class, function ($app) {
             return new CompanyService();
         });
+        $this->app->extend('auth.password', fn ($manager, $app) => new AccountPasswordBrokerManager($app));
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\PolymorphicDeleteConstraint;
+use App\Support\AccountEmailValidation;
 use Illuminate\Database\QueryException;
 use App\Models\Agent;
 use App\Services\TenantContext;
@@ -10,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class AgentController extends Controller
 {
@@ -28,14 +30,14 @@ class AgentController extends Controller
 
     public function create()
     {
-        return view('agents.create');
+        return redirect()->route('users.create', ['role' => 'agent']);
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:agents,email',
+            'email' => ['required', 'email', 'max:255', Rule::unique('account_email_registry', 'email')],
             'phone' => 'nullable|string|max:255',
             'notes' => 'nullable|string',
             'is_active' => 'sometimes|boolean',
@@ -46,7 +48,7 @@ class AgentController extends Controller
 
         $agent = new Agent($data);
         $agent->tenant()->associate(app(TenantContext::class)->current());
-        $agent->save();
+        AccountEmailValidation::run(fn () => $agent->save());
 
         $status = PasswordBroker::broker('agents')->sendResetLink(['email' => $agent->email]);
 
@@ -66,7 +68,7 @@ class AgentController extends Controller
     {
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:agents,email,' . $agent->id,
+            'email' => ['required', 'email', 'max:255', Rule::unique('account_email_registry', 'email')->ignore($agent->normalized_account_email, 'email')],
             'phone' => 'nullable|string|max:255',
             'notes' => 'nullable|string',
             'is_active' => 'sometimes|boolean',
@@ -74,7 +76,7 @@ class AgentController extends Controller
 
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
 
-        $agent->update($data);
+        AccountEmailValidation::run(fn () => $agent->update($data));
 
         return redirect()->route('agents.index')->with('success', 'Agente aggiornato con successo.');
     }

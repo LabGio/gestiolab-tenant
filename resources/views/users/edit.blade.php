@@ -46,8 +46,8 @@
                 <div class="col-12">
                     <label for="role" class="form-label">Ruolo</label>
                     @php $currentRole = $user->roles->pluck('name')->first(); @endphp
-                    <select name="role" id="role" class="form-select @error('role') is-invalid @enderror">
-                        <option value="">—</option>
+                    <select name="role" id="role" class="form-select @error('role') is-invalid @enderror" required>
+                        <option value="">Seleziona un ruolo</option>
                         @foreach($roles as $role)
                             <option value="{{ $role->name }}" @selected(old('role', $currentRole) === $role->name)>{{ $role->name }}</option>
                         @endforeach
@@ -55,6 +55,12 @@
                     @error('role')
                         <div class="invalid-feedback">{{ $message }}</div>
                     @enderror
+                </div>
+
+                <div class="col-12 form-check ms-2">
+                    <input type="hidden" name="is_active" value="0">
+                    <input type="checkbox" name="is_active" id="is_active" value="1" class="form-check-input" @checked(old('is_active', $user->is_active))>
+                    <label for="is_active" class="form-check-label">Account attivo</label>
                 </div>
 
                 <div class="col-12">

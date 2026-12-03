@@ -21,7 +21,7 @@ class AuditAccountEmailConflicts extends Command
             return self::FAILURE;
         }
 
-        $this->info('Nessun conflitto di email rilevato. L’unicità globale non è ancora applicata.');
+        $this->info('Nessun conflitto di email rilevato.');
 
         return self::SUCCESS;
     }

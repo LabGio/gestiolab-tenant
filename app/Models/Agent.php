@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\ScopesTenantAccounts;
+use App\Models\Concerns\HasGlobalAccountEmail;
 use App\Notifications\AgentResetPassword;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Notifications\Notifiable;
 
 class Agent extends Authenticatable
 {
-    use HasFactory, ScopesTenantAccounts;
+    use HasFactory, ScopesTenantAccounts, HasGlobalAccountEmail;
     use Notifiable;
 
     public function tenant(): BelongsTo
