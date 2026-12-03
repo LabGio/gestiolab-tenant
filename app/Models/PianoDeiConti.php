@@ -40,6 +40,9 @@ class PianoDeiConti extends Model
 
     public static function defaultFor(?CompanySetting $company): self
     {
+        if ($company) {
+            app(\App\Services\TenantContext::class)->assertTenant((int) $company->tenant_id);
+        }
         $query = static::query()->where('is_default', true)->where('is_active', true);
 
         if ($company?->id) {

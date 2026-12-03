@@ -16,13 +16,17 @@
     @php
         $status_it = [
             'draft' => 'Bozza',
+            'issued' => 'Emessa',
             'sent' => 'Inviata',
+            'partially_paid' => 'Parzialmente pagata',
             'paid' => 'Pagata',
         ];
 
         $status_color = [
             'draft' => 'text-warning',
+            'issued' => 'text-primary',
             'sent' => 'text-primary',
+            'partially_paid' => 'text-warning',
             'paid' => 'text-success',
         ];
     @endphp

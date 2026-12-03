@@ -64,4 +64,9 @@ class Tenant extends Model
     {
         return $this->hasOne(TenantDocumentNumbering::class);
     }
+
+    public function assistanceSettings(): HasOne
+    {
+        return $this->hasOne(TenantAssistanceSettings::class);
+    }
 }

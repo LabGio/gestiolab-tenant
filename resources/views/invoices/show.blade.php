@@ -6,6 +6,7 @@
     @php
         $status_it = [
             'draft' => 'Bozza',
+            'issued' => 'Emessa',
             'sent' => 'Inviata',
             'partially_paid' => 'Parzialmente pagata',
             'paid' => 'Pagata',
@@ -21,7 +22,7 @@
     @endphp
     <div class="card">
         <div class="card-body">
-            <h5 class="card-title">Fattura {{ $invoice->invoice_number ? $invoice->invoice_number : $invoice->id }}</h5>
+            <h5 class="card-title">Fattura {{ $invoice->invoice_number ?: ('bozza (ID ' . $invoice->id . ')') }}</h5>
             <p class="card-text"><strong>Numero Fattura:</strong> {{ $invoice->invoice_number }}</p>
             <p class="card-text"><strong>Cliente:</strong> {{ optional($invoice->customer)->company_name }}</p>
             @php

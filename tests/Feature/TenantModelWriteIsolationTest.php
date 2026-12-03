@@ -186,7 +186,7 @@ class TenantModelWriteIsolationTest extends TestCase
 
         $this->resolveTenant($b);
         $customerB = Customer::factory()->create(['email' => 'cliente-b@example.test']);
-        $quoteB = Quote::create(['customer_id' => $customerB->id, 'quote_date' => now(), 'status' => 'draft', 'total' => 0]);
+        $quoteB = Quote::create(['customer_id' => $customerB->id, 'quote_date' => now(), 'status' => 'confirmed', 'total' => 0]);
         $ticketB = Ticket::create(['customer_id' => $customerB->id, 'title' => 'B', 'status' => 'closed']);
 
         foreach ([

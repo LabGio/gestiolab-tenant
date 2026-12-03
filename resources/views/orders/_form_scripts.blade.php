@@ -16,8 +16,7 @@
         productVatRates: @json($products->pluck('vat_rate', 'name')),
         productCatalog: @json($productCatalog ?? []),
         vatRates: @json($formVatRates),
-        orderSeqs: @json($orderSeqs ?? []),
-        orderNumbering: @json($orderNumberingConfig ?? null),
+
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         productModalId: "orderProductModal",
@@ -25,7 +24,7 @@
         productModalErrorId: "orderProductModalError",
         productModalSaveBtnId: "orderProductModalSaveBtn",
         defaultDate: "{{ old('order_date', isset($order) ? $order->order_date : now()->toDateString()) }}",
-        currentOrderNumber: "{{ old('order_number', $order->order_number ?? '') }}"
+
     };
 </script>
 

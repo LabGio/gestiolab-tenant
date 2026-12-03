@@ -6,6 +6,7 @@
     @php
         $status_it = [
             'draft' => 'Bozza',
+            'confirmed' => 'Confermato',
             'sent' => 'Inviato',
             'accepted' => 'Accettato',
             'rejected' => 'Rifiutato',
@@ -13,7 +14,7 @@
     @endphp
     <div class="card">
         <div class="card-body">
-            <h5 class="card-title">Preventivo {{ $quote->quote_number ? '#'.$quote->quote_number : '#'.$quote->id }}</h5>
+            <h5 class="card-title">Preventivo {{ $quote->quote_number ?: ('bozza (ID ' . $quote->id . ')') }}</h5>
             <p class="card-text"><strong>Numero Preventivo:</strong> {{ $quote->quote_number }}</p>
             <p class="card-text"><strong>Cliente:</strong> {{ $quote->customer->company_name }}</p>
             <p class="card-text"><strong>Data:</strong> {{ $quote->quote_date ? $quote->quote_date->format('d/m/Y') : '' }}</p>

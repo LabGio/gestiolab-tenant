@@ -21,26 +21,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Numerazione documenti: numero iniziale annuale
-    |--------------------------------------------------------------------------
-    |
-    | Permette di impostare il primo progressivo usato per ciascun tipo
-    | documento quando non esistono documenti nell'anno corrente.
-    | Se DOCNUM_START_YEAR è valorizzato, il numero iniziale personalizzato
-    | viene applicato solo per quell'anno; negli altri anni si parte da 1.
-    |
-    */
-    'document_numbering' => [
-        'start_year' => env('DOCNUM_START_YEAR'),
-        'invoice_start' => env('DOCNUM_INVOICE_START', 1),
-        'credit_note_start' => env('DOCNUM_CREDIT_NOTE_START', 1),
-        'ddt_start' => env('DOCNUM_DDT_START', 1),
-        'quote_start' => env('DOCNUM_QUOTE_START', 1),
-        'order_start' => env('DOCNUM_ORDER_START', 1),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Conti minimi di sistema (estendibile)
     |--------------------------------------------------------------------------
     |

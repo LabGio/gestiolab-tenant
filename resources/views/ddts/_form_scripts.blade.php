@@ -10,10 +10,8 @@
         productCatalog: @json($productCatalog ?? []),
         vatRates: @json($formVatRates),
         defaultDate: "{{ old('ddt_date', isset($ddt) ? $ddt->ddt_date : now()->toDateString()) }}",
-        ddtSeqs: @json($ddtSeqs ?? []),
-        currentDdtNumber: "{{ old('ddt_number', isset($ddt) ? $ddt->ddt_number : '') }}",
-        nextDdtNumber: "{{ $nextDdtNumber ?? '' }}",
-        ddtNumbering: @json($ddtNumberingConfig ?? null),
+
+
         customerShippingAddressesUrl: "{{ route('ddts.customer_shipping_addresses') }}",
         initialCustomerName: "{{ old('customer_name', isset($ddt) ? optional($ddt->customer)->company_name : '') }}",
         selectedShippingAddressId: "{{ old('shipping_address_id', isset($ddt) ? ($ddt->shipping_address_id ?? '') : '') }}",

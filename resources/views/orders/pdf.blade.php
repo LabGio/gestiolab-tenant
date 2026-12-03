@@ -48,6 +48,9 @@
     </style>
 </head>
 <body>
+    @if(!$order->order_number)
+        <div style="text-align: center; font-size: 20px; font-weight: bold;">BOZZA - NON CONFERMATO</div>
+    @endif
     @php
         $company = $companyData ?? [];
         $logoSrc = null;
@@ -114,7 +117,7 @@
                 </td>
                 <td style="width: 32%;" class="doc-meta">
                     <div class="title">Ordine</div>
-                    <div class="row"><strong>Numero:</strong> {{ $order->order_number ? $order->order_number : $order->id }}</div>
+                    <div class="row"><strong>Numero:</strong> {{ $order->order_number ?: 'Non assegnato' }}</div>
                     <div class="row"><strong>Data:</strong> {{ $order->order_date ? $order->order_date->format('d/m/Y') : '' }}</div>
                     <div class="row"><strong>Cliente:</strong> {{ optional($order->customer)->company_name ?: '-' }}</div>
                 </td>

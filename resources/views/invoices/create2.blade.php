@@ -25,13 +25,8 @@
             </div>
 
             <div class="col-md-2" id="invoiceNumberGroup">
-                <label for="predictedInvoiceInput">Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedInvoiceInput" name="invoice_number" value="{{ $nextInvoiceNumber ?? '' }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedInvoiceSelect" name="invoice_number" class="form-control"></select>
-                </div>
+                <label>Numero</label>
+                <div class="form-control">Alla conferma</div>
             </div>
 
             <div class="col-md-2">
@@ -43,6 +38,7 @@
                 <label for="status" class="form-label">Stato</label>
                 <select id="status" name="status" class="form-control" required>
                     <option value="draft" {{ (old('status', 'draft') == 'draft') ? 'selected' : '' }}>Bozza</option>
+                    <option value="issued" {{ old('status') == 'issued' ? 'selected' : '' }}>Emessa</option>
                     <option value="sent" {{ (old('status', 'draft') == 'sent') ? 'selected' : '' }}>Inviata</option>
                     <option value="paid" {{ (old('status', 'draft') == 'paid') ? 'selected' : '' }}>Pagata</option>
                 </select>

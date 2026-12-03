@@ -22,13 +22,8 @@
             </div>
 
             <div class="col-md-2" id="ddtNumberGroup">
-                <label for="predictedDdtInput">Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedDdtInput" name="ddt_number" value="{{ old('ddt_number', $ddt->ddt_number ?? $nextDdtNumber ?? '') }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedDdtSelect" name="ddt_number" class="form-control"></select>
-                </div>
+                <label>Numero</label>
+                <div class="form-control">{{ $ddt->ddt_number ?: 'Alla conferma' }}</div>
             </div>
 
             <div class="col-md-2">
@@ -42,6 +37,7 @@
                 @php
                     $ddtStatuses = [
                         'draft' => 'Bozza',
+                        'confirmed' => 'Confermato',
                         'sent' => 'Inviato',
                         'delivered' => 'Consegnato',
                     ];

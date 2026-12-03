@@ -12,7 +12,7 @@
         @if(!empty($creditNote->invoice_id))
             <div class="alert alert-info d-flex justify-content-between align-items-center">
                 <div>
-                    Collegata a fattura <strong>{{ optional($creditNote->invoice)->invoice_number ?: ('#' . $creditNote->invoice_id) }}</strong>
+                    Collegata a fattura <strong>{{ optional($creditNote->invoice)->invoice_number ?: ('bozza (ID ' . $creditNote->invoice_id . ')') }}</strong>
                 </div>
                 <a class="btn btn-sm btn-outline-primary" href="{{ route('invoices.show', $creditNote->invoice_id) }}">
                     Apri fattura
@@ -33,12 +33,7 @@
 
             <div class="col-md-2" id="quoteNumberGroup">
                 <label>Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedQuoteInput" name="quote_number" value="{{ old('quote_number', $creditNote->credit_note_number ?? '') }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedQuoteSelect" name="quote_number" class="form-control"></select>
-                </div>
+                <div class="form-control">{{ $creditNote->credit_note_number ?: 'Alla conferma' }}</div>
             </div>
 
             <div class="col-md-2">

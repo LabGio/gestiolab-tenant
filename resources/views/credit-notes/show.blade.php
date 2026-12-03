@@ -13,12 +13,12 @@
 
     <div class="card">
         <div class="card-body">
-            <h5 class="card-title">Nota di Credito {{ $creditNote->credit_note_number ? '#'.$creditNote->credit_note_number : '#'.$creditNote->id }}</h5>
+            <h5 class="card-title">Nota di Credito {{ $creditNote->credit_note_number ?: ('bozza (ID ' . $creditNote->id . ')') }}</h5>
             <p class="card-text"><strong>Numero:</strong> {{ $creditNote->credit_note_number }}</p>
             @if(!empty($creditNote->invoice_id))
                 <p class="card-text"><strong>Da fattura:</strong>
                     <a href="{{ route('invoices.show', $creditNote->invoice_id) }}">
-                        {{ optional($creditNote->invoice)->invoice_number ?: ('#' . $creditNote->invoice_id) }}
+                        {{ optional($creditNote->invoice)->invoice_number ?: ('bozza (ID ' . $creditNote->invoice_id . ')') }}
                     </a>
                 </p>
             @endif

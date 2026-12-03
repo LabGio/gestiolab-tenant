@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\Ticket;
+use App\Models\TenantAssistanceSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -93,9 +94,10 @@ class TicketInvoicingService
                     throw new \RuntimeException('Nessun minuto registrato: impossibile creare fattura.');
                 }
 
-                $calloutFee = (float) config('assistance.callout_fee', 40.00);
-                $includedMinutes = (int) config('assistance.callout_included_minutes', 30);
-                $hourlyRate = (float) config('assistance.hourly_rate', 40.00);
+                $settings = TenantAssistanceSettings::current();
+                $calloutFee = (float) $settings->callout_fee;
+                $includedMinutes = (int) $settings->callout_included_minutes;
+                $hourlyRate = (float) $settings->hourly_rate;
 
                 $calloutProductName = 'Diritto di chiamata (include ' . $includedMinutes . ' min)';
                 $calloutProduct = $this->ensureServiceProduct(
@@ -154,8 +156,6 @@ class TicketInvoicingService
             $total = (float) InvoiceItem::on($connectionName)->where('invoice_id', $invoice->id)->sum('subtotal');
             $invoice->total = round($total, 2);
             $invoice->save();
-
-            (new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
 
             $ticket->invoice_id = $invoice->id;
             $ticket->save();

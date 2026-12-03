@@ -79,7 +79,7 @@ class FinancialInventorySubjectTest extends TestCase
         $this->assertSame('6.000', $product->fresh()->stock);
 
         $product->update(['tracks_stock' => false]);
-        $ddt->update(['status' => 'draft']);
+        $ddt->update(['status' => 'confirmed']);
         $inventory->syncDeliveredDdt($ddt);
         $this->assertSame('10.000', $product->fresh()->stock);
         $this->assertDatabaseHas('stock_movements', [

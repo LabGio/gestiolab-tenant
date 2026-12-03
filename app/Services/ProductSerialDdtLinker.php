@@ -152,7 +152,7 @@ class ProductSerialDdtLinker
 
                 if ($serial->invoice_id) {
                     $invoiceStatus = (string) optional($serial->invoice)->status;
-                    if (in_array($invoiceStatus, ['sent', 'paid'], true)) {
+                    if (in_array($invoiceStatus, ['issued', 'sent', 'partially_paid', 'paid'], true)) {
                         $newStatus = 'sold';
                         $soldAt = $soldAt ?? now();
                     } else {

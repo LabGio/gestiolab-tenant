@@ -85,6 +85,7 @@ Route::prefix('platform')->name('platform.')->middleware(['auth:platform', Ensur
     Route::get('/', [PlatformTenantController::class, 'index'])->name('index');
     Route::post('tenants', [PlatformTenantController::class, 'store'])->name('tenants.store');
     Route::put('tenants/{tenant}/features', [PlatformTenantController::class, 'updateFeatures'])->name('tenants.features.update');
+    Route::put('tenants/{tenant}/assistance', [PlatformTenantController::class, 'updateAssistance'])->name('tenants.assistance.update');
     Route::get('audit', [PlatformTenantController::class, 'audit'])->name('audit');
 });
 
@@ -466,6 +467,8 @@ Route::middleware(['auth', 'tenant:web'])->group(function () {
     Route::get('company', [CompanySettingController::class, 'index'])->name('company.index')->middleware('role:admin');
     Route::get('company/edit', [CompanySettingController::class, 'edit'])->name('company.edit')->middleware('role:admin');
     Route::put('company', [CompanySettingController::class, 'update'])->name('company.update')->middleware('role:admin');
+    Route::get('company/assistance', [CompanySettingController::class, 'editAssistance'])->name('company.assistance.edit')->middleware('role:admin');
+    Route::put('company/assistance', [CompanySettingController::class, 'updateAssistance'])->name('company.assistance.update')->middleware('role:admin');
 
     // Company Addresses
     Route::get('company/addresses/create', [CompanySettingController::class, 'createAddress'])->name('company.addresses.create');

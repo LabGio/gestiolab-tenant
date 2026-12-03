@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Tenant;
 use App\Models\TenantDocumentNumbering;
+use App\Models\TenantAssistanceSettings;
 use App\Models\User;
 use App\Support\AccountEmailValidation;
 use App\Services\TenantFeatures;
@@ -19,12 +20,13 @@ class PlatformTenantController extends Controller
 {
     public function index()
     {
-        $tenants = Tenant::query()->with('featureSettings')->orderBy('name')->get();
+        $tenants = Tenant::query()->with(['featureSettings', 'assistanceSettings'])->orderBy('name')->get();
 
         return view('platform.index', [
             'tenants' => $tenants,
             'features' => TenantFeatures::LABELS,
             'numberingStarts' => TenantDocumentNumbering::STARTS,
+            'assistanceLabels' => TenantAssistanceSettings::LABELS,
         ]);
     }
 
@@ -45,10 +47,11 @@ class PlatformTenantController extends Controller
             $role = Role::findByName('admin', 'web');
             $tenant = Tenant::create(['name' => $validated['tenant_name'], 'status' => Tenant::STATUS_ACTIVE]);
             $tenant->featureSettings()->updateOrCreate([], app(TenantFeatures::class)->values($validated['features'] ?? []));
-            $tenant->documentNumbering()->create([
+            $tenant->documentNumbering()->updateOrCreate([], [
                 'start_year' => now()->year,
                 ...array_replace(array_fill_keys(array_keys(TenantDocumentNumbering::STARTS), 1), $validated['numbering'] ?? []),
             ]);
+            $tenant->assistanceSettings()->updateOrCreate([], TenantAssistanceSettings::DEFAULTS);
             $admin = new User([
                 'name' => $validated['admin_name'],
                 'email' => $validated['admin_email'],
@@ -86,6 +89,14 @@ class PlatformTenantController extends Controller
         });
 
         return redirect()->route('platform.index')->with('success', 'Moduli aziendali aggiornati.');
+    }
+
+    public function updateAssistance(Request $request, Tenant $tenant)
+    {
+        $validated = $request->validate(TenantAssistanceSettings::rules());
+        $tenant->assistanceSettings()->firstOrFail()->update($validated);
+
+        return redirect()->route('platform.index')->with('success', 'Impostazioni assistenza aggiornate.');
     }
 
     public function audit()

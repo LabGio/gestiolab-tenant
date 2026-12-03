@@ -32,7 +32,7 @@
                 <div class="col-sm-6">
                     <label class="form-label wo-form-label">Stato</label>
                     <select class="form-select" name="status" required>
-                        @foreach(['draft' => 'Bozza', 'sent' => 'Inviato', 'delivered' => 'Consegnato'] as $value => $label)
+                        @foreach(['draft' => 'Bozza', 'confirmed' => 'Confermato', 'sent' => 'Inviato', 'delivered' => 'Consegnato'] as $value => $label)
                             <option value="{{ $value }}" @selected(old('status', $ddt->status ?: 'draft') === $value)>{{ $label }}</option>
                         @endforeach
                     </select>

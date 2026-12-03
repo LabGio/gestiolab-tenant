@@ -18,6 +18,11 @@ abstract class TestCase extends BaseTestCase
         Tenant::created(function (Tenant $tenant): void {
             $enabled = array_keys(array_filter(config('features')));
             $tenant->featureSettings()->create(app(TenantFeatures::class)->values($enabled));
+            $tenant->documentNumbering()->create([
+                'start_year' => now()->year,
+                ...array_fill_keys(array_keys(\App\Models\TenantDocumentNumbering::STARTS), 1),
+            ]);
+            $tenant->assistanceSettings()->create(\App\Models\TenantAssistanceSettings::DEFAULTS);
         });
     }
 

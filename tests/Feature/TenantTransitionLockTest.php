@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class TenantTransitionLockTest extends TestCase
@@ -31,6 +32,24 @@ class TenantTransitionLockTest extends TestCase
         $this->post('/products', [])->assertStatus(503);
         $this->get('/storage/private-document.pdf')->assertStatus(503);
         $this->get('/cron/schedule')->assertStatus(503);
+    }
+
+    public function test_standalone_fatturapa_endpoint_is_blocked_even_with_valid_cron_token(): void
+    {
+        $process = new Process([
+            PHP_BINARY, '-r',
+            '$_SERVER["HTTPS"] = "on"; $_SERVER["HTTP_X_CRON_TOKEN"] = "transition-test-token"; '
+            .'register_shutdown_function(function () { echo "\nHTTP ".http_response_code(); }); '
+            .'require "public/fatturapa-json.php";',
+        ], base_path(), [
+            'APP_ENV' => 'testing',
+            'CRON_HTTP_TOKEN' => 'transition-test-token',
+            'FATTURAPA_API_KEY' => '',
+        ]);
+        $process->mustRun();
+
+        $this->assertStringContainsString(TenantTransitionLock::MESSAGE, $process->getOutput());
+        $this->assertStringContainsString('HTTP 503', $process->getOutput());
     }
 
     public function test_health_and_login_page_remain_available_but_login_submission_is_blocked(): void

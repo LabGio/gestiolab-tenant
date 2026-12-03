@@ -7,6 +7,7 @@
         <a href="{{ route('company.edit') }}" class="btn btn-primary">
             <i class="bi bi-pencil"></i> Modifica Dati
         </a>
+        <a href="{{ route('company.assistance.edit') }}" class="btn btn-outline-primary">Impostazioni assistenza</a>
     </div>
 
     @if($company)

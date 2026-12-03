@@ -7,7 +7,7 @@
     @if(isset($invoice))
         <div class="alert alert-info d-flex justify-content-between align-items-center">
             <div>
-                Creazione da fattura <strong>{{ $invoice->invoice_number ?: ('#' . $invoice->id) }}</strong>
+                Creazione da fattura <strong>{{ $invoice->invoice_number ?: ('bozza (ID ' . $invoice->id . ')') }}</strong>
             </div>
             <a class="btn btn-sm btn-outline-primary" href="{{ route('invoices.show', $invoice) }}">
                 Apri fattura
@@ -33,12 +33,7 @@
 
             <div class="col-md-2" id="quoteNumberGroup">
                 <label>Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedQuoteInput" name="quote_number" value="{{ $nextCreditNoteNumber ?? '' }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedQuoteSelect" name="quote_number" class="form-control"></select>
-                </div>
+                <div class="form-control">Alla conferma</div>
             </div>
 
             <div class="col-md-2">

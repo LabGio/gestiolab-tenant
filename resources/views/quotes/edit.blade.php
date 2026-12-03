@@ -36,12 +36,7 @@
 
             <div class="col-md-2" id="quoteNumberGroup">
                 <label>Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedQuoteInput" name="quote_number" value="{{ old('quote_number', $quote->quote_number ?? '') }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedQuoteSelect" name="quote_number" class="form-control"></select>
-                </div>
+                <div class="form-control">{{ $quote->quote_number ?: 'Alla conferma' }}</div>
             </div>
 
             <div class="col-md-2">
@@ -53,9 +48,13 @@
                 <label for="status">Stato</label>
                 <select class="form-control" id="status" name="status" required>
                     <option value="draft" {{ old('status', $quote->status) == 'draft' ? 'selected' : '' }}>Bozza</option>
+                    <option value="confirmed" {{ old('status', $quote->status) == 'confirmed' ? 'selected' : '' }}>Confermato</option>
                     <option value="sent" {{ old('status', $quote->status) == 'sent' ? 'selected' : '' }}>Inviato</option>
                     <option value="accepted" {{ old('status', $quote->status) == 'accepted' ? 'selected' : '' }}>Accettato</option>
                     <option value="rejected" {{ old('status', $quote->status) == 'rejected' ? 'selected' : '' }}>Rifiutato</option>
+                    @if($quote->status === 'converted')
+                    <option value="converted" {{ old('status', $quote->status) == 'converted' ? 'selected' : '' }}>Convertito in ordine</option>
+                    @endif
                 </select>
             </div>
         </div>

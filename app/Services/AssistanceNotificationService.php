@@ -10,6 +10,7 @@ use App\Models\CustomerSubscription;
 use App\Models\Invoice;
 use App\Models\Subscription;
 use App\Models\Ticket;
+use App\Models\TenantAssistanceSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -59,9 +60,10 @@ class AssistanceNotificationService
 
         $hasSubscription = (bool) $ticket->subscription;
 
-        $calloutFee = (float) config('assistance.callout_fee', 40.0);
-        $calloutIncludedMinutes = (int) config('assistance.callout_included_minutes', 30);
-        $hourlyRate = (float) config('assistance.hourly_rate', 40.0);
+        $settings = TenantAssistanceSettings::current();
+        $calloutFee = (float) $settings->callout_fee;
+        $calloutIncludedMinutes = (int) $settings->callout_included_minutes;
+        $hourlyRate = (float) $settings->hourly_rate;
 
         $billedMinutes = 0;
         if ($hasSubscription) {
@@ -97,8 +99,9 @@ class AssistanceNotificationService
     public function notifySubscriptions(bool $dryRun = false): array
     {
         $today = Carbon::today();
-        $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
-        $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
+        $settings = TenantAssistanceSettings::current();
+        $expiringDays = (int) $settings->expiring_days_threshold;
+        $lowThreshold = (int) $settings->remaining_minutes_low_threshold;
         $expiringUntil = $today->copy()->addDays($expiringDays);
 
         $counts = [

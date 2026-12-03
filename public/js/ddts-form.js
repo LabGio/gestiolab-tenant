@@ -1,6 +1,5 @@
 (function() {
     const DATA = window.DDT_DATA || {};
-    const ddtNumbering = DATA.ddtNumbering || {};
 
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
@@ -1099,97 +1098,6 @@
         updateDdtTotal();
     };
 
-    function getBaseSequenceForYear(year) {
-        const y = Number(year);
-        const startYear = Number(ddtNumbering.start_year);
-        const configuredStart = Number(ddtNumbering.ddt_start);
-        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
-
-        if (Number.isFinite(startYear) && startYear === y) {
-            return hasValidStart ? Math.floor(configuredStart) : 1;
-        }
-
-        return 1;
-    }
-
-    // handle predicted DDT number
-    function renderPredictedForYear(year) {
-        const seqs = (DATA.ddtSeqs && DATA.ddtSeqs[year]) ? (DATA.ddtSeqs[year].map(Number)) : [];
-        const baseSeq = getBaseSequenceForYear(year);
-        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
-
-        const missing = [];
-        for (let i = baseSeq; i <= maxSeq; i++) {
-            if (!seqs.includes(i)) missing.push(i);
-        }
-
-        const predictedInput = document.getElementById('predictedDdtInput');
-        const selectContainer = document.getElementById('predictedSelectContainer');
-        const selectEl = document.getElementById('predictedDdtSelect');
-        const currentDdtNumber = (DATA.currentDdtNumber || '').toString();
-
-        if (!selectEl || !predictedInput) return;
-
-        if (missing.length > 0) {
-            const vals = [];
-            missing.forEach(n => vals.push(`DDT${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = Math.max(maxSeq + 1, baseSeq);
-            const newVal = `DDT${year}-${String(newSeq).padStart(6, '0')}`;
-            vals.push(newVal);
-
-            if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`) && !vals.includes(currentDdtNumber)) {
-                vals.push(currentDdtNumber);
-            }
-
-            vals.sort((a, b) => {
-                const sa = parseInt(a.split('-').pop(), 10) || 0;
-                const sb = parseInt(b.split('-').pop(), 10) || 0;
-                return sa - sb;
-            });
-
-            selectEl.innerHTML = '';
-            vals.forEach(val => {
-                const opt = document.createElement('option');
-                opt.value = val;
-                opt.textContent = val;
-                selectEl.appendChild(opt);
-            });
-
-            if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`)) {
-                selectEl.value = currentDdtNumber;
-            } else {
-                selectEl.value = newVal;
-            }
-
-            selectContainer.style.display = '';
-            document.getElementById('predictedDisplay').style.display = 'none';
-            predictedInput.disabled = true;
-            selectEl.disabled = false;
-        } else {
-            const seq = Math.max(maxSeq + 1, baseSeq);
-            const predicted = `DDT${year}-${String(seq).padStart(6, '0')}`;
-
-            if (currentDdtNumber && currentDdtNumber.startsWith(`DDT${year}-`)) {
-                selectEl.innerHTML = '';
-                const curOpt = document.createElement('option');
-                curOpt.value = currentDdtNumber;
-                curOpt.textContent = currentDdtNumber;
-                selectEl.appendChild(curOpt);
-                selectEl.value = currentDdtNumber;
-                selectContainer.style.display = '';
-                document.getElementById('predictedDisplay').style.display = 'none';
-                predictedInput.disabled = true;
-                selectEl.disabled = false;
-            } else {
-                predictedInput.value = DATA.nextDdtNumber || predicted;
-                predictedInput.disabled = false;
-                selectEl.disabled = true;
-                selectContainer.style.display = 'none';
-                document.getElementById('predictedDisplay').style.display = '';
-            }
-        }
-    }
-
     document.addEventListener('DOMContentLoaded', function() {
         if (typeof flatpickr === 'function') {
             flatpickr('#ddt_date', {
@@ -1360,12 +1268,6 @@
             modalSaveBtn.addEventListener('click', createProductFromModal);
         }
 
-        // initialize predicted DDT number based on date
-        const dateEl = document.getElementById('ddt_date');
-        const dateVal = dateEl ? dateEl.value : null;
-        const year = dateVal ? new Date(dateVal).getFullYear() : new Date().getFullYear();
-        renderPredictedForYear(year);
-
         // initialize totals and recalculate existing rows
         document.querySelectorAll('#itemsBody tr.ddt-item-row-bottom').forEach(row => updateRowSubtotals(row));
         updateDdtTotal();
@@ -1393,12 +1295,4 @@
         }
     });
 
-    const dateEl = document.getElementById('ddt_date');
-    if (dateEl) {
-        dateEl.addEventListener('change', function(e) {
-            const val = e.target.value;
-            const year = val ? new Date(val).getFullYear() : new Date().getFullYear();
-            if (typeof renderPredictedForYear === 'function') renderPredictedForYear(year);
-        });
-    }
 })();

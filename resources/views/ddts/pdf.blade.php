@@ -53,6 +53,9 @@
     </style>
 </head>
 <body>
+    @if(!$ddt->ddt_number)
+        <div style="text-align: center; font-size: 20px; font-weight: bold;">BOZZA - NON CONFERMATO</div>
+    @endif
     @php
         $company = $companyData ?? [];
         $logoSrc = null;
@@ -114,7 +117,7 @@
                 </td>
                 <td style="width: 32%;" class="doc-meta">
                     <div class="title">DDT</div>
-                    <div class="row"><strong>Numero:</strong> {{ $ddt->ddt_number ?? $ddt->id }}</div>
+                    <div class="row"><strong>Numero:</strong> {{ $ddt->ddt_number ?: 'Non assegnato' }}</div>
                     <div class="row"><strong>Data:</strong> {{ $ddt->ddt_date ? $ddt->ddt_date->format('d/m/Y') : '' }}</div>
                 </td>
             </tr>

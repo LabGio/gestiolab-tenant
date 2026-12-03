@@ -7,13 +7,23 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Carbon;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Invoice;
 
 class CreditNote extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToTenant;
+    use HasFactory, SoftDeletes, HasDocumentNumber;
+    use BelongsToTenant { save as private saveForTenant; }
+
+    private const DOCUMENT_TYPE = 'credit_note';
+    private const DOCUMENT_NUMBER = 'credit_note_number';
+    private const DOCUMENT_DATE = 'credit_note_date';
+
+    public function save(array $options = []): bool
+    {
+        return $this->saveNumberedDocument($options);
+    }
 
     protected $fillable = [
         'tenant_id',
@@ -74,35 +84,4 @@ class CreditNote extends Model
         return $this->hasMany(CreditNoteItem::class);
     }
 
-    protected static function booted()
-    {
-        static::creating(function (CreditNote $creditNote) {
-            if (empty($creditNote->credit_note_number)) {
-                $year = $creditNote->credit_note_date
-                    ? Carbon::parse($creditNote->credit_note_date)->year
-                    : Carbon::now()->year;
-
-                $seqs = self::whereYear('credit_note_date', $year)
-                    ->pluck('credit_note_number')
-                    ->filter()
-                    ->map(function ($num) {
-                        $pos = strrpos((string) $num, '-');
-                        return $pos !== false ? (int) substr((string) $num, $pos + 1) : 0;
-                    })->toArray();
-
-                $startYear = config('accounting.document_numbering.start_year');
-                $isConfiguredYear = is_numeric($startYear) && (int) $startYear === (int) $year;
-                $baseSeq = $isConfiguredYear
-                    ? (int) config('accounting.document_numbering.credit_note_start', 1)
-                    : 1;
-
-                $seq = max(1, $baseSeq);
-                while (in_array($seq, $seqs, true)) {
-                    $seq++;
-                }
-
-                $creditNote->credit_note_number = sprintf('NC%d-%06d', $year, $seq);
-            }
-        });
-    }
 }

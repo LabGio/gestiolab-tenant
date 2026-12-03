@@ -2,7 +2,7 @@
 
 @section('content')
 @php
-    $statusLabels = ['draft' => 'Bozza', 'sent' => 'Inviato', 'delivered' => 'Consegnato'];
+    $statusLabels = ['draft' => 'Bozza', 'confirmed' => 'Confermato', 'sent' => 'Inviato', 'delivered' => 'Consegnato'];
 @endphp
 
 <div class="wo-page-intro mb-4">

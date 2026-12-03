@@ -3,8 +3,6 @@
 
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
-    const orderSeqs = DATA.orderSeqs || {};
-    const orderNumbering = DATA.orderNumbering || {};
     const VAT_RATE_OPTIONS = Array.isArray(DATA.vatRates) && DATA.vatRates.length
         ? DATA.vatRates.map((rate) => {
             const numeric = parseFloat(rate);
@@ -210,99 +208,6 @@
             window.ORDER_UI.lastProductSelectEl = selectEl;
             selectEl.dataset.prevValue = (selectEl.value ?? '').toString();
         });
-    }
-
-    function getBaseSequenceForYear(year) {
-        const y = Number(year);
-        const startYear = Number(orderNumbering.start_year);
-        const configuredStart = Number(orderNumbering.order_start);
-        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
-
-        if (Number.isFinite(startYear) && startYear === y) {
-            return hasValidStart ? Math.floor(configuredStart) : 1;
-        }
-
-        return 1;
-    }
-
-    function renderPredictedForYear(year) {
-        const seqs = (orderSeqs[year] || []).map(Number);
-        const baseSeq = getBaseSequenceForYear(year);
-        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
-
-        const missing = [];
-        for (let i = baseSeq; i <= maxSeq; i++) {
-            if (!seqs.includes(i)) missing.push(i);
-        }
-
-        const predictedInput = document.getElementById('predictedOrderInput');
-        const selectContainer = document.getElementById('predictedSelectContainer');
-        const selectEl = document.getElementById('predictedOrderSelect');
-        const currentOrderNumber = (DATA.currentOrderNumber || '').toString();
-
-        if (!selectEl || !predictedInput) return;
-
-        if (missing.length > 0) {
-            // build values array (missing + new) and include currentOrderNumber if applicable
-            const vals = [];
-            missing.forEach(n => vals.push(`ORD${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = Math.max(maxSeq + 1, baseSeq);
-            const newVal = `ORD${year}-${String(newSeq).padStart(6, '0')}`;
-            vals.push(newVal);
-
-            if (currentOrderNumber && currentOrderNumber.startsWith(`ORD${year}-`) && !vals.includes(currentOrderNumber)) {
-                vals.push(currentOrderNumber);
-            }
-
-            // sort by numeric sequence part
-            vals.sort((a, b) => {
-                const sa = parseInt(a.split('-').pop(), 10) || 0;
-                const sb = parseInt(b.split('-').pop(), 10) || 0;
-                return sa - sb;
-            });
-
-            selectEl.innerHTML = '';
-            vals.forEach(val => {
-                const opt = document.createElement('option');
-                opt.value = val;
-                opt.textContent = val;
-                selectEl.appendChild(opt);
-            });
-
-            // choose selected value: prefer currentOrderNumber when editing, else newVal
-            if (currentOrderNumber && currentOrderNumber.startsWith(`ORD${year}-`)) {
-                selectEl.value = currentOrderNumber;
-            } else {
-                selectEl.value = newVal;
-            }
-
-            selectContainer.style.display = '';
-            document.getElementById('predictedDisplay').style.display = 'none';
-            predictedInput.disabled = true;
-            selectEl.disabled = false;
-        } else {
-            const seq = Math.max(maxSeq + 1, baseSeq);
-            const predicted = `ORD${year}-${String(seq).padStart(6, '0')}`;
-            // If editing and the current order number matches this year, show it in the select
-            if (currentOrderNumber && currentOrderNumber.startsWith(`ORD${year}-`)) {
-                selectEl.innerHTML = '';
-                const curOpt = document.createElement('option');
-                curOpt.value = currentOrderNumber;
-                curOpt.textContent = currentOrderNumber;
-                selectEl.appendChild(curOpt);
-                selectEl.value = currentOrderNumber;
-                selectContainer.style.display = '';
-                document.getElementById('predictedDisplay').style.display = 'none';
-                predictedInput.disabled = true;
-                selectEl.disabled = false;
-            } else {
-                predictedInput.value = predicted;
-                predictedInput.disabled = false;
-                selectEl.disabled = true;
-                selectContainer.style.display = 'none';
-                document.getElementById('predictedDisplay').style.display = '';
-            }
-        }
     }
 
     function addItemRow(productId = '', description = '', sku = '', barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
@@ -681,11 +586,6 @@
             });
         }
 
-        const dateEl = document.getElementById('order_date');
-        const dateVal = dateEl ? dateEl.value : null;
-        const year = dateVal ? new Date(dateVal).getFullYear() : new Date().getFullYear();
-        renderPredictedForYear(year);
-
         const addBtn = document.getElementById('addItemBtn');
         if (addBtn) addBtn.addEventListener('click', () => addItemRow());
 
@@ -807,13 +707,5 @@
         updateTotal();
     });
 
-    const dateEl = document.getElementById('order_date');
-    if (dateEl) {
-        dateEl.addEventListener('change', function(e) {
-            const val = e.target.value;
-            const year = val ? new Date(val).getFullYear() : new Date().getFullYear();
-            renderPredictedForYear(year);
-        });
-    }
 
 })();

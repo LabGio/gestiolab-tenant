@@ -10,6 +10,7 @@
     </div>
     @php
         $status_it = [
+            'draft' => 'Bozza',
             'pending' => 'In attesa',
             'processing' => 'In lavorazione',
             'shipped' => 'Spedito',
@@ -19,6 +20,7 @@
         ];
 
         $status_color = [
+            'draft' => 'text-warning',
             'pending' => 'text-warning',
             'processing' => 'text-primary',
             'shipped' => 'text-info',

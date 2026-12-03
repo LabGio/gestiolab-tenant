@@ -5,14 +5,24 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Concerns\BelongsToTenant;
-use Illuminate\Support\Carbon;
+use App\Models\Concerns\HasDocumentNumber;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Quote extends Model
 {
-    use HasFactory, BelongsToTenant;
+    use HasFactory, HasDocumentNumber;
+    use BelongsToTenant { save as private saveForTenant; }
+
+    private const DOCUMENT_TYPE = 'quote';
+    private const DOCUMENT_NUMBER = 'quote_number';
+    private const DOCUMENT_DATE = 'quote_date';
+
+    public function save(array $options = []): bool
+    {
+        return $this->saveNumberedDocument($options);
+    }
 
     protected $fillable = [
         'tenant_id',
@@ -55,38 +65,6 @@ class Quote extends Model
     public function items(): HasMany
     {
         return $this->hasMany(QuoteItem::class);
-    }
-
-    protected static function booted()
-    {
-        static::creating(function (Quote $quote) {
-            if (empty($quote->quote_number)) {
-                $year = $quote->quote_date
-                    ? Carbon::parse($quote->quote_date)->year
-                    : Carbon::now()->year;
-
-                $seqs = self::whereYear('quote_date', $year)
-                    ->pluck('quote_number')
-                    ->filter()
-                    ->map(function ($num) {
-                        $pos = strrpos($num, '-');
-                        return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-                    })->toArray();
-
-                $startYear = config('accounting.document_numbering.start_year');
-                $isConfiguredYear = is_numeric($startYear) && (int) $startYear === (int) $year;
-                $baseSeq = $isConfiguredYear
-                    ? (int) config('accounting.document_numbering.quote_start', 1)
-                    : 1;
-
-                $seq = max(1, $baseSeq);
-                while (in_array($seq, $seqs, true)) {
-                    $seq++;
-                }
-
-                $quote->quote_number = sprintf('QUO%d-%06d', $year, $seq);
-            }
-        });
     }
 
     public function order(): HasOne

@@ -89,6 +89,19 @@
                     </fieldset>
                     <button class="btn btn-outline-primary btn-sm mt-2" type="submit">Salva moduli</button>
                 </form>
+                @if ($tenant->assistanceSettings)
+                    <form method="POST" action="{{ route('platform.tenants.assistance.update', $tenant) }}" class="mt-3">
+                        @csrf
+                        @method('PUT')
+                        <fieldset>
+                            <legend class="fs-6">Impostazioni assistenza</legend>
+                            @include('company._assistance_fields', ['labels' => $assistanceLabels, 'settings' => $tenant->assistanceSettings, 'fieldPrefix' => 'assistance-'.$tenant->id, 'useOldInput' => false])
+                        </fieldset>
+                        <button class="btn btn-outline-primary btn-sm mt-2" type="submit">Salva assistenza</button>
+                    </form>
+                @else
+                    <span class="text-danger">Impostazioni assistenza non configurate</span>
+                @endif
             </li>
         @empty
             <li class="list-group-item">Nessuna azienda presente.</li>

@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Concerns\BelongsToTenant;
-use Illuminate\Support\Carbon;
+use App\Models\Concerns\HasDocumentNumber;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -17,7 +17,17 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  */
 class Order extends Model
 {
-    use HasFactory, BelongsToTenant;
+    use HasFactory, HasDocumentNumber;
+    use BelongsToTenant { save as private saveForTenant; }
+
+    private const DOCUMENT_TYPE = 'order';
+    private const DOCUMENT_NUMBER = 'order_number';
+    private const DOCUMENT_DATE = 'order_date';
+
+    public function save(array $options = []): bool
+    {
+        return $this->saveNumberedDocument($options);
+    }
 
     protected $fillable = [
         'tenant_id',
@@ -60,41 +70,6 @@ class Order extends Model
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);
-    }
-
-    // generate order_number per year on creating
-    protected static function booted()
-    {
-        static::creating(function (Order $order) {
-            if (empty($order->order_number)) {
-                $year = $order->order_date
-                    ? Carbon::parse($order->order_date)->year
-                    : Carbon::now()->year;
-
-                // get existing sequence numbers for the same year
-                $seqs = self::whereYear('order_date', $year)
-                    ->pluck('order_number')
-                    ->filter()
-                    ->map(function ($num) {
-                        $pos = strrpos($num, '-');
-                        return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-                    })->toArray();
-
-                // find first missing positive integer (reclaim deleted numbers)
-                $startYear = config('accounting.document_numbering.start_year');
-                $isConfiguredYear = is_numeric($startYear) && (int) $startYear === (int) $year;
-                $baseSeq = $isConfiguredYear
-                    ? (int) config('accounting.document_numbering.order_start', 1)
-                    : 1;
-
-                $seq = max(1, $baseSeq);
-                while (in_array($seq, $seqs, true)) {
-                    $seq++;
-                }
-
-                $order->order_number = sprintf('ORD%d-%06d', $year, $seq);
-            }
-        });
     }
 
     public function quote()

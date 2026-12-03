@@ -38,6 +38,12 @@ if ($providedToken === '' || !hash_equals($configuredToken, $providedToken)) {
     $jsonResponse(['error' => 'Token non valido.'], 403);
 }
 
+try {
+    app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+} catch (RuntimeException $exception) {
+    $jsonResponse(['error' => $exception->getMessage()], 503);
+}
+
 $source = strtolower(trim((string) $request->query('source', 'anagrafiche')));
 $apiKey = trim((string) ($request->headers->get('X-Fatturapa-Api-Key') ?? $request->query('api_key', '')));
 

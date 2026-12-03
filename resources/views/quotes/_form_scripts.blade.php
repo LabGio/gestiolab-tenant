@@ -16,13 +16,13 @@
         productVatRates: @json($products->pluck('vat_rate', 'name')),
         productCatalog: @json($productCatalog ?? []),
         vatRates: @json($formVatRates),
-        quoteSeqs: @json($quoteSeqs ?? []),
+
         productCreateUrl: "{{ route('products.create') }}",
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         defaultDate: "{{ old('quote_date', isset($quote) ? $quote->quote_date : now()->toDateString()) }}",
-        currentQuoteNumber: "{{ old('quote_number', $quote->quote_number ?? '') }}",
-        quoteNumbering: @json($quoteNumberingConfig ?? null)
+
+
     };
 </script>
 

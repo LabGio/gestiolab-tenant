@@ -114,32 +114,6 @@ class DdtController extends Controller
 
         $productCatalog = $this->buildProductCatalog($products);
 
-        $year = now()->year;
-
-        $seqs = Ddt::whereYear('ddt_date', $year)
-            ->pluck('ddt_number')
-            ->filter()
-            ->map(function ($num) {
-                $pos = strrpos($num, '-');
-
-                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-            })->toArray();
-
-        $nextDdtNumber = $this->nextDdtNumberForYear($year, $seqs);
-        $ddtNumberingConfig = [
-            'start_year' => config('accounting.document_numbering.start_year'),
-            'ddt_start' => (int) config('accounting.document_numbering.ddt_start', 1),
-        ];
-
-        $ddts = Ddt::whereNotNull('ddt_number')->get(['ddt_number', 'ddt_date']);
-        $ddtSeqs = [];
-        foreach ($ddts as $d) {
-            $y = $d->ddt_date ? \Carbon\Carbon::parse($d->ddt_date)->year : now()->year;
-            $pos = strrpos($d->ddt_number, '-');
-            $s = $pos !== false ? (int) substr($d->ddt_number, $pos + 1) : 0;
-            $ddtSeqs[$y][] = $s;
-        }
-
         $principalCustomers = Customer::query()
             ->when((bool) app(\App\Services\TenantFeatures::class)->enabled('third_party'), function ($query) {
                 $query->where('is_third_party_principal', true);
@@ -202,7 +176,7 @@ class DdtController extends Controller
             ->where('is_default', true)
             ->value('name');
 
-        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions', 'defaultGoodsAppearance', 'defaultTransportationMethod', 'defaultFreightType', 'defaultReason'));
+        return view('ddts.create', compact('customers', 'products', 'productCatalog', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions', 'defaultGoodsAppearance', 'defaultTransportationMethod', 'defaultFreightType', 'defaultReason'));
     }
 
     public function customerShippingAddresses(Request $request)
@@ -255,7 +229,7 @@ class DdtController extends Controller
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
-            'status' => 'required|string|max:255',
+            'status' => 'required|in:draft,confirmed,sent,delivered',
             'packages_count' => 'nullable|integer|min:0',
             'goods_appearance' => 'nullable|string|max:255|exists:ddt_goods_appearances,name',
             'transportation_method' => 'nullable|string|max:255|exists:ddt_transportation_methods,name',
@@ -353,11 +327,6 @@ class DdtController extends Controller
                 false
             );
 
-            if ($request->filled('ddt_number')) {
-                $ddt->ddt_number = $request->ddt_number;
-                $ddt->saveQuietly();
-            }
-
             $this->applySignatureImages($ddt, $request, false);
 
             return redirect()->route('ddts.index')->with('success', 'DDT scarico conto terzi creato con successo.');
@@ -384,11 +353,6 @@ class DdtController extends Controller
                 'principal_customer_id' => $request->filled('principal_customer_id') ? (int) $request->principal_customer_id : null,
                 'notes' => $request->notes ?? null,
             ]);
-
-            if ($request->filled('ddt_number')) {
-                $ddt->ddt_number = $request->ddt_number;
-                $ddt->saveQuietly();
-            }
 
             $this->applySignatureImages($ddt, $request, false);
 
@@ -516,37 +480,7 @@ class DdtController extends Controller
 
         $productCatalog = $this->buildProductCatalog($products);
 
-        $ddtYear = $ddt->ddt_date ? \Carbon\Carbon::parse($ddt->ddt_date)->year : now()->year;
-
-        $seqs = Ddt::whereYear('ddt_date', $ddtYear)
-            ->where('id', '!=', $ddt->id)
-            ->pluck('ddt_number')
-            ->filter()
-            ->map(function ($num) {
-                $pos = strrpos($num, '-');
-
-                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-            })->toArray();
-
-        $year = $ddtYear;
-        $nextDdtNumber = $this->nextDdtNumberForYear($year, $seqs);
-        $ddtNumberingConfig = [
-            'start_year' => config('accounting.document_numbering.start_year'),
-            'ddt_start' => (int) config('accounting.document_numbering.ddt_start', 1),
-        ];
-
-        $ddts = Ddt::whereNotNull('ddt_number')->get(['ddt_number', 'ddt_date']);
-        $ddtSeqs = [];
-        foreach ($ddts as $d) {
-            $y = $d->ddt_date ? \Carbon\Carbon::parse($d->ddt_date)->year : now()->year;
-            $pos = strrpos($d->ddt_number, '-');
-            $s = $pos !== false ? (int) substr($d->ddt_number, $pos + 1) : 0;
-            if ($d->id != $ddt->id) {
-                $ddtSeqs[$y][] = $s;
-            }
-        }
-
-        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'nextDdtNumber', 'ddtSeqs', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'ddtNumberingConfig', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions'));
+        return view('ddts.edit', compact('ddt', 'customers', 'products', 'productCatalog', 'principalCustomers', 'openInboundDdts', 'processingTypes', 'goodsAppearanceOptions', 'transportationMethodOptions', 'freightTypeOptions', 'reasonOptions'));
     }
 
     public function editSignatures(string $id)
@@ -623,7 +557,7 @@ class DdtController extends Controller
             'shipping_address_id' => 'nullable|integer|exists:addresses,address_id',
             'ddt_date' => 'required|date',
             'total' => 'required|numeric|min:0',
-            'status' => 'required|string|max:255',
+            'status' => 'required|in:draft,confirmed,sent,delivered',
             'packages_count' => 'nullable|integer|min:0',
             'goods_appearance' => 'nullable|string|max:255|exists:ddt_goods_appearances,name',
             'transportation_method' => 'nullable|string|max:255|exists:ddt_transportation_methods,name',
@@ -719,11 +653,6 @@ class DdtController extends Controller
                 'notes' => $request->notes ?? null,
             ]);
 
-            if ($request->filled('ddt_number')) {
-                $ddt->ddt_number = $request->ddt_number;
-                $ddt->saveQuietly();
-            }
-
             $this->applySignatureImages($ddt, $request, true);
 
             $ddt->items()->delete();
@@ -818,6 +747,7 @@ class DdtController extends Controller
     {
         $ddt = Ddt::with('customer', 'shippingAddress', 'items.product', 'items.serials', 'workOrder.signature', 'workOrder.timeEntries')->findOrFail($id);
         $ddt->assertWritable();
+        $ddt->assertDocumentIssued();
 
         $email = trim((string) ($ddt->customer?->email ?? ''));
         if ($email === '') {
@@ -851,29 +781,6 @@ class DdtController extends Controller
         }
 
         return redirect()->back()->with('success', 'DDT inviato via email a '.$email.'.');
-    }
-
-    private function ddtBaseSequenceForYear(int $year): int
-    {
-        $startYear = config('accounting.document_numbering.start_year');
-        $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
-
-        if (! $isConfiguredYear) {
-            return 1;
-        }
-
-        return max(1, (int) config('accounting.document_numbering.ddt_start', 1));
-    }
-
-    private function nextDdtNumberForYear(int $year, array $seqs): string
-    {
-        $seq = $this->ddtBaseSequenceForYear($year);
-
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        return sprintf('DDT%d-%06d', $year, $seq);
     }
 
     private function buildProductCatalog($products): array

@@ -10,6 +10,7 @@ class CreditNoteFatturaPaXmlGenerator
 {
     public function __construct(private CreditNote $creditNote)
     {
+        app(TenantContext::class)->assertTenant((int) $creditNote->tenant_id);
         $this->creditNote = $creditNote->loadMissing('customer', 'items.product', 'invoice.items.serials');
     }
 
@@ -19,6 +20,8 @@ class CreditNoteFatturaPaXmlGenerator
     public function generate(): array
     {
         $creditNote = $this->creditNote;
+        $creditNote->assertDocumentIssued();
+        $creditNote->invoice?->assertDocumentIssued();
 
         // helper: sanitize VAT (remove IT prefix and non-digits)
         $sanitizeVat = function ($vat) {
@@ -162,12 +165,12 @@ class CreditNoteFatturaPaXmlGenerator
         $datiDoc->addChild('TipoDocumento', 'TD04');
         $datiDoc->addChild('Divisa', 'EUR');
         $datiDoc->addChild('Data', $creditNote->credit_note_date ? $creditNote->credit_note_date->format('Y-m-d') : now()->format('Y-m-d'));
-        $datiDoc->addChild('Numero', $creditNote->credit_note_number ?: (string) $creditNote->id);
+        $datiDoc->addChild('Numero', $creditNote->credit_note_number);
 
         // Riferimento fattura collegata (se presente)
         if ($creditNote->invoice) {
             $col = $datiGenerali->addChild('DatiFattureCollegate');
-            $col->addChild('IdDocumento', (string) ($creditNote->invoice->invoice_number ?: $creditNote->invoice->id));
+            $col->addChild('IdDocumento', (string) $creditNote->invoice->invoice_number);
             if ($creditNote->invoice->invoice_date) {
                 $col->addChild('Data', $creditNote->invoice->invoice_date->format('Y-m-d'));
             }

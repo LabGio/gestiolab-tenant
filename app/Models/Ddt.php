@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Concerns\BelongsToTenant;
-use Illuminate\Support\Carbon;
+use App\Models\Concerns\HasDocumentNumber;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -13,17 +13,21 @@ use App\Services\TenantFeatures;
 
 class Ddt extends Model
 {
-    use HasFactory;
+    use HasFactory, HasDocumentNumber;
     use BelongsToTenant {
         save as private saveForTenant;
         delete as private deleteForTenant;
     }
 
+    private const DOCUMENT_TYPE = 'ddt';
+    private const DOCUMENT_NUMBER = 'ddt_number';
+    private const DOCUMENT_DATE = 'ddt_date';
+
     public function save(array $options = []): bool
     {
         $this->assertWritable();
 
-        return $this->saveForTenant($options);
+        return $this->saveNumberedDocument($options);
     }
 
     public function delete()
@@ -134,35 +138,4 @@ class Ddt extends Model
         }
     }
 
-    protected static function booted()
-    {
-        static::creating(function (Ddt $ddt) {
-            if (empty($ddt->ddt_number)) {
-                $year = $ddt->ddt_date
-                    ? Carbon::parse($ddt->ddt_date)->year
-                    : Carbon::now()->year;
-
-                $seqs = self::whereYear('ddt_date', $year)
-                    ->pluck('ddt_number')
-                    ->filter()
-                    ->map(function ($num) {
-                        $pos = strrpos($num, '-');
-                        return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-                    })->toArray();
-
-                $startYear = config('accounting.document_numbering.start_year');
-                $isConfiguredYear = is_numeric($startYear) && (int) $startYear === (int) $year;
-                $baseSeq = $isConfiguredYear
-                    ? (int) config('accounting.document_numbering.ddt_start', 1)
-                    : 1;
-
-                $seq = max(1, $baseSeq);
-                while (in_array($seq, $seqs, true)) {
-                    $seq++;
-                }
-
-                $ddt->ddt_number = sprintf('DDT%d-%06d', $year, $seq);
-            }
-        });
-    }
 }

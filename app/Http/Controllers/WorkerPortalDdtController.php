@@ -180,7 +180,7 @@ class WorkerPortalDdtController extends Controller
     {
         return $request->validate([
             'ddt_date' => ['required', 'date'],
-            'status' => ['required', 'in:draft,sent,delivered'],
+            'status' => ['required', 'in:draft,confirmed,sent,delivered'],
             'shipping_address_id' => ['nullable', 'integer', 'exists:addresses,address_id'],
             'packages_count' => ['nullable', 'integer', 'min:0'],
             'goods_appearance' => ['nullable', 'string', 'max:255'],

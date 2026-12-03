@@ -17,13 +17,8 @@
             </div>
 
             <div class="col-md-2" id="ddtNumberGroup">
-                <label for="predictedDdtInput">Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedDdtInput" name="ddt_number" value="{{ $nextDdtNumber ?? '' }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedDdtSelect" name="ddt_number" class="form-control"></select>
-                </div>
+                <label>Numero</label>
+                <div class="form-control">Alla conferma</div>
             </div>
 
             <div class="col-md-2">
@@ -35,6 +30,7 @@
                 <label for="status">Stato</label>
                 <select class="form-control" id="status" name="status" required>
                     <option value="draft" {{ old('status', 'draft') == 'draft' ? 'selected' : '' }}>Bozza</option>
+                    <option value="confirmed" {{ old('status') == 'confirmed' ? 'selected' : '' }}>Confermato</option>
                     <option value="sent" {{ old('status', 'draft') == 'sent' ? 'selected' : '' }}>Inviato</option>
                     <option value="delivered" {{ old('status', 'draft') == 'delivered' ? 'selected' : '' }}>Consegnato</option>
                 </select>

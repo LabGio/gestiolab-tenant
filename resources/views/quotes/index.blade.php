@@ -11,6 +11,7 @@
     @php
         $status_it = [
             'draft' => 'Bozza',
+            'confirmed' => 'Confermato',
             'sent' => 'Inviato',
             'accepted' => 'Accettato',
             'rejected' => 'Rifiutato',
@@ -19,6 +20,7 @@
 
         $status_color = [
             'draft' => 'text-warning',
+            'confirmed' => 'text-primary',
             'sent' => 'text-primary',
             'accepted' => 'text-success',
             'rejected' => 'text-danger',

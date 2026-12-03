@@ -59,7 +59,7 @@ class AccountingServiceTest extends TestCase
             'payment_method_id' => $paymentMethod->id,
             'invoice_date' => now()->toDateString(),
             'total' => 122,
-            'status' => 'draft',
+            'status' => 'issued',
         ]);
 
         $invoice->items()->create([
@@ -249,7 +249,7 @@ class AccountingServiceTest extends TestCase
             'payment_method_id' => $paymentMethod->id,
             'invoice_date' => now()->toDateString(),
             'total' => 122,
-            'status' => 'draft',
+            'status' => 'issued',
         ]);
 
         $invoice->items()->create([

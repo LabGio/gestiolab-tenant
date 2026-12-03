@@ -31,10 +31,8 @@
         initialCustomerName: "{{ old('customer_name', isset($invoice) ? optional($invoice->customer)->company_name : '') }}",
         selectedShippingAddressId: "{{ old('shipping_address_id', isset($invoice) ? ($invoice->shipping_address_id ?? '') : '') }}",
         selectedPaymentMethodId: "{{ old('payment_method_id', isset($invoice) ? ($invoice->payment_method_id ?? '') : '') }}",
-        invoiceSeqs: @json($invoiceSeqs ?? []),
-        currentInvoiceNumber: "{{ old('invoice_number', isset($invoice) ? $invoice->invoice_number : '') }}",
-        nextInvoiceNumber: "{{ $nextInvoiceNumber ?? '' }}",
-        invoiceNumbering: @json($invoiceNumberingConfig ?? null),
+
+
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         productModalId: "invoiceProductModal",

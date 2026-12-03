@@ -77,29 +77,20 @@ php artisan tinker
 - **[FATTURAPA_GUIDE.md](FATTURAPA_GUIDE.md)** - Guida unica (setup + comandi + troubleshooting)
 - **[COMPANY_SETTINGS_README.md](COMPANY_SETTINGS_README.md)** - Configurazione dati aziendali
 
-## 🔢 Numerazione documenti da .env
+## 🔢 Numerazione documenti
 
-Puoi configurare il numero iniziale dei documenti per un anno specifico:
+La piattaforma imposta i numeri iniziali per ogni azienda alla creazione;
+valgono per l'anno di creazione e negli altri anni si parte da 1. Le bozze
+non hanno un numero definitivo: il progressivo è assegnato alla conferma
+e non viene riutilizzato dopo la cancellazione.
 
-```dotenv
-DOCNUM_START_YEAR=2026
-DOCNUM_INVOICE_START=50
-DOCNUM_CREDIT_NOTE_START=1
-DOCNUM_DDT_START=1
-DOCNUM_QUOTE_START=1
-DOCNUM_ORDER_START=1
-```
+## Impostazioni assistenza
 
-Regole applicate:
-- `DOCNUM_*_START` vale solo per l'anno indicato in `DOCNUM_START_YEAR`
-- negli anni diversi da `DOCNUM_START_YEAR` la numerazione parte da `1`
-- il sistema usa sempre il primo numero libero disponibile a partire dal valore base
-
-Dopo ogni modifica del `.env`, se la config è in cache, eseguire:
-
-```bash
-php artisan config:clear
-```
+Ogni azienda ha tariffe e soglie proprie, modificabili dalla piattaforma e
+dall'amministratore aziendale. Alla creazione i valori sono: diritto di
+chiamata 40 €, 30 minuti inclusi, tariffa oraria 40 €, avviso di scadenza
+14 giorni prima e soglia minuti residui 60. Non si configurano più tramite
+variabili `ASSISTANCE_*`.
 
 ## 🏗️ Architettura Tecnica
 

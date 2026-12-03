@@ -112,8 +112,6 @@ class CreateInvoiceFromDdts
 
             $invoice->update(['total' => $total]);
 
-            (new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
-
             return $invoice;
         });
     }

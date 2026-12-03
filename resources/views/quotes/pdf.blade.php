@@ -53,6 +53,9 @@
     </style>
 </head>
 <body>
+    @if(!$quote->quote_number)
+        <div style="text-align: center; font-size: 20px; font-weight: bold;">BOZZA - NON CONFERMATO</div>
+    @endif
     @php
         $company = $companyData ?? [];
         $logoSrc = null;
@@ -119,7 +122,7 @@
                 </td>
                 <td style="width: 32%;" class="doc-meta">
                     <div class="title">Preventivo</div>
-                    <div class="row"><strong>Numero:</strong> {{ $quote->quote_number ? $quote->quote_number : $quote->id }}</div>
+                    <div class="row"><strong>Numero:</strong> {{ $quote->quote_number ?: 'Non assegnato' }}</div>
                     <div class="row"><strong>Data:</strong> {{ $quote->quote_date ? $quote->quote_date->format('d/m/Y') : '' }}</div>
                     <div class="row"><strong>Cliente:</strong> {{ optional($quote->customer)->company_name ?: '-' }}</div>
                 </td>

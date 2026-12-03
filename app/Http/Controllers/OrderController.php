@@ -12,6 +12,7 @@ use App\Services\CompanyService;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
 {
@@ -103,34 +104,7 @@ class OrderController extends Controller
                 'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
             ];
         })->values()->all();
-        // Compute next order number by inspecting existing order_number values
-        $year = now()->year;
-
-        $seqs = Order::whereYear('order_date', $year)
-            ->pluck('order_number')
-            ->filter()
-            ->map(function ($num) {
-                $pos = strrpos($num, '-');
-                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-            })->toArray();
-
-        $nextOrderNumber = $this->nextOrderNumberForYear($year, $seqs);
-        $orderNumberingConfig = [
-            'start_year' => config('accounting.document_numbering.start_year'),
-            'order_start' => (int) config('accounting.document_numbering.order_start', 1),
-        ];
-
-        // prepare order sequences per year for client-side preview
-        $orders = Order::whereNotNull('order_number')->get(['order_number', 'order_date']);
-        $orderSeqs = [];
-        foreach ($orders as $o) {
-            $y = $o->order_date ? \Carbon\Carbon::parse($o->order_date)->year : now()->year;
-            $pos = strrpos($o->order_number, '-');
-            $s = $pos !== false ? (int) substr($o->order_number, $pos + 1) : 0;
-            $orderSeqs[$y][] = $s;
-        }
-
-        return view('orders.create', compact('customers', 'products', 'productCatalog', 'nextOrderNumber', 'orderSeqs', 'orderNumberingConfig'));
+        return view('orders.create', compact('customers', 'products', 'productCatalog'));
     }
 
     /**
@@ -142,7 +116,7 @@ class OrderController extends Controller
             'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'order_date' => 'required|date',
             'total' => 'required|numeric|min:0',
-            'status' => 'required|string|max:255',
+            'status' => 'required|in:draft,pending,processing,shipped,delivered',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
@@ -156,35 +130,32 @@ class OrderController extends Controller
 
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
-        $order = Order::create([
-            'customer_id' => $customer->id,
-            'order_date' => $request->order_date,
-            'total' => $request->total,
-            'status' => $request->status,
-        ]);
+        DB::transaction(function () use ($request, $customer) {
+            $order = Order::create([
+                'customer_id' => $customer->id,
+                'order_date' => $request->order_date,
+                'total' => $request->total,
+                'status' => $request->status,
+            ]);
 
-        // If user selected a specific missing order_number, assign it (directly, bypassing mass-assignment)
-        if ($request->filled('order_number')) {
-            $order->order_number = $request->order_number;
-            $order->saveQuietly();
-        }
+            // Create items
+            if ($request->has('items')) {
+                foreach ($request->items as $itemData) {
+                    $product = Product::findOrFail((int) $itemData['product_id']);
+                    $resolvedName = (string) ($product->name ?? '');
+                    $itemData['nameproduct'] = function_exists('mb_substr')
+                        ? mb_substr($resolvedName, 0, 100)
+                        : substr($resolvedName, 0, 100);
+                    $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+                    $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
+                    $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
+                    $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
 
-        // Create items
-        if ($request->has('items')) {
-            foreach ($request->items as $itemData) {
-                $product = Product::findOrFail((int) $itemData['product_id']);
-                $resolvedName = (string) ($product->name ?? '');
-                $itemData['nameproduct'] = function_exists('mb_substr')
-                    ? mb_substr($resolvedName, 0, 100)
-                    : substr($resolvedName, 0, 100);
-                $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
-                $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
-                $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
-                $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
-
-                $order->items()->create($itemData);
+                    $order->items()->create($itemData);
+                }
             }
-        }
+
+        });
 
         return redirect()->route('orders.index')->with('success', 'Ordine creato con successo.');
     }
@@ -279,38 +250,7 @@ class OrderController extends Controller
                 'serials' => $p->serials ? $p->serials->pluck('serial_number')->filter()->values()->all() : [],
             ];
         })->values()->all();
-        // Compute next order number for the order's year, excluding this order
-        $orderYear = $order->order_date ? \Carbon\Carbon::parse($order->order_date)->year : now()->year;
-
-        $seqs = Order::whereYear('order_date', $orderYear)
-            ->where('id', '!=', $order->id)
-            ->pluck('order_number')
-            ->filter()
-            ->map(function ($num) {
-                $pos = strrpos($num, '-');
-                return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-            })->toArray();
-
-        $year = $orderYear;
-        $nextOrderNumber = $this->nextOrderNumberForYear($year, $seqs);
-        $orderNumberingConfig = [
-            'start_year' => config('accounting.document_numbering.start_year'),
-            'order_start' => (int) config('accounting.document_numbering.order_start', 1),
-        ];
-
-        // prepare order sequences per year for client-side preview (excluding this order handled above)
-        $orders = Order::whereNotNull('order_number')->get(['order_number', 'order_date']);
-        $orderSeqs = [];
-        foreach ($orders as $o) {
-            $y = $o->order_date ? \Carbon\Carbon::parse($o->order_date)->year : now()->year;
-            $pos = strrpos($o->order_number, '-');
-            $s = $pos !== false ? (int) substr($o->order_number, $pos + 1) : 0;
-            if ($o->id != $order->id) {
-                $orderSeqs[$y][] = $s;
-            }
-        }
-
-        return view('orders.edit', compact('order', 'customers', 'products', 'productCatalog', 'nextOrderNumber', 'orderSeqs', 'orderNumberingConfig'));
+        return view('orders.edit', compact('order', 'customers', 'products', 'productCatalog'));
     }
 
     /**
@@ -322,7 +262,7 @@ class OrderController extends Controller
             'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'order_date' => 'required|date',
             'total' => 'required|numeric|min:0',
-            'status' => 'required|string|max:255',
+            'status' => 'required|in:draft,pending,processing,shipped,delivered',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.description' => 'nullable|string|max:1000',
@@ -337,38 +277,35 @@ class OrderController extends Controller
         $customer = Customer::where('company_name', $request->customer_name)->firstOrFail();
 
         $order = Order::findOrFail($id);
-        $order->update([
-            'customer_id' => $customer->id,
-            'order_date' => $request->order_date,
-            'total' => $request->total,
-            'status' => $request->status,
-        ]);
+        DB::transaction(function () use ($request, $customer, $order) {
+            $order->update([
+                'customer_id' => $customer->id,
+                'order_date' => $request->order_date,
+                'total' => $request->total,
+                'status' => $request->status,
+            ]);
 
-        // allow setting order_number manually when selecting from gaps
-        if ($request->filled('order_number')) {
-            $order->order_number = $request->order_number;
-            $order->saveQuietly();
-        }
+            // Delete existing items
+            $order->items()->delete();
 
-        // Delete existing items
-        $order->items()->delete();
+            // Create new items
+            if ($request->has('items')) {
+                foreach ($request->items as $itemData) {
+                    $product = Product::findOrFail((int) $itemData['product_id']);
+                    $resolvedName = (string) ($product->name ?? '');
+                    $itemData['nameproduct'] = function_exists('mb_substr')
+                        ? mb_substr($resolvedName, 0, 100)
+                        : substr($resolvedName, 0, 100);
+                    $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+                    $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
+                    $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
+                    $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
 
-        // Create new items
-        if ($request->has('items')) {
-            foreach ($request->items as $itemData) {
-                $product = Product::findOrFail((int) $itemData['product_id']);
-                $resolvedName = (string) ($product->name ?? '');
-                $itemData['nameproduct'] = function_exists('mb_substr')
-                    ? mb_substr($resolvedName, 0, 100)
-                    : substr($resolvedName, 0, 100);
-                $itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
-                $itemData['description'] = $itemData['description'] ?? $product->description ?? null;
-                $itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
-                $itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
-
-                $order->items()->create($itemData);
+                    $order->items()->create($itemData);
+                }
             }
-        }
+
+        });
 
         return redirect()->route('orders.index')->with('success', 'Ordine aggiornato con successo.');
     }
@@ -401,26 +338,4 @@ class OrderController extends Controller
         return $pdf->stream($filename);
     }
 
-    private function orderBaseSequenceForYear(int $year): int
-    {
-        $startYear = config('accounting.document_numbering.start_year');
-        $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
-
-        if (!$isConfiguredYear) {
-            return 1;
-        }
-
-        return max(1, (int) config('accounting.document_numbering.order_start', 1));
-    }
-
-    private function nextOrderNumberForYear(int $year, array $seqs): string
-    {
-        $seq = $this->orderBaseSequenceForYear($year);
-
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        return sprintf('ORD%d-%06d', $year, $seq);
-    }
 }

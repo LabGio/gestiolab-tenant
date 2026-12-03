@@ -134,9 +134,10 @@
           <div class="tab-pane fade" id="subscriptions" role="tabpanel" aria-labelledby="subscriptions-tab">
                 @php
                         $today = \Carbon\Carbon::today();
-                        $expiringDays = (int) config('assistance.expiring_days_threshold', 14);
+                        $assistanceSettings = \App\Models\TenantAssistanceSettings::current();
+                        $expiringDays = (int) $assistanceSettings->expiring_days_threshold;
                         $expiringUntil = $today->copy()->addDays($expiringDays);
-                        $lowThreshold = (int) config('assistance.remaining_minutes_low_threshold', 60);
+                        $lowThreshold = (int) $assistanceSettings->remaining_minutes_low_threshold;
                 @endphp
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5>Abbonamenti</h5>

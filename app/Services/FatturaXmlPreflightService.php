@@ -10,6 +10,7 @@ class FatturaXmlPreflightService
 {
     public function validateInvoice(Invoice $invoice, ?CompanySetting $company = null): array
     {
+        app(TenantContext::class)->assertTenant((int) $invoice->tenant_id);
         $invoice->loadMissing([
             'customer',
             'customer.addresses',
@@ -27,8 +28,13 @@ class FatturaXmlPreflightService
         $errors = [];
         $this->validateCompany($company, $errors);
 
-        if (empty($invoice->invoice_number) && empty($invoice->id)) {
+        if (empty($invoice->invoice_number)) {
             $errors[] = 'Numero fattura mancante.';
+        }
+        foreach ($invoice->advanceInvoices as $advanceInvoice) {
+            if (empty($advanceInvoice->invoice_number)) {
+                $errors[] = 'Una fattura di acconto collegata è ancora in bozza.';
+            }
         }
         if (empty($invoice->invoice_date)) {
             $errors[] = 'Data fattura mancante.';
@@ -102,6 +108,7 @@ class FatturaXmlPreflightService
 
     public function validateCreditNote(CreditNote $creditNote, ?CompanySetting $company = null): array
     {
+        app(TenantContext::class)->assertTenant((int) $creditNote->tenant_id);
         $creditNote->loadMissing([
             'customer',
             'customer.addresses',
@@ -117,8 +124,11 @@ class FatturaXmlPreflightService
         $errors = [];
         $this->validateCompany($company, $errors);
 
-        if (empty($creditNote->credit_note_number) && empty($creditNote->id)) {
+        if (empty($creditNote->credit_note_number)) {
             $errors[] = 'Numero nota di credito mancante.';
+        }
+        if ($creditNote->invoice && empty($creditNote->invoice->invoice_number)) {
+            $errors[] = 'La fattura collegata alla nota di credito è ancora in bozza.';
         }
         if (empty($creditNote->credit_note_date)) {
             $errors[] = 'Data nota di credito mancante.';

@@ -13,6 +13,7 @@ class FatturaXmlGenerator
 
     public function __construct(Invoice $invoice)
     {
+        app(TenantContext::class)->assertTenant((int) $invoice->tenant_id);
         $this->invoice = $invoice->loadMissing([
             'customer',
             'customer.addresses',
@@ -29,6 +30,10 @@ class FatturaXmlGenerator
 
     public function generate(): string
     {
+        $this->invoice->assertDocumentIssued();
+        foreach ($this->invoice->advanceInvoices as $advanceInvoice) {
+            $advanceInvoice->assertDocumentIssued();
+        }
         $xmlVersione = (string) config('fatturapa.xml.versione', 'FPR12');
         $sistema = (string) config('fatturapa.xml.sistema_emittente', '');
 
@@ -178,13 +183,13 @@ class FatturaXmlGenerator
         $datiDoc->addChild('TipoDocumento', $this->invoice->isAdvance() ? 'TD02' : 'TD01');
         $datiDoc->addChild('Divisa', 'EUR');
         $datiDoc->addChild('Data', $this->invoice->invoice_date ? $this->invoice->invoice_date->format('Y-m-d') : now()->format('Y-m-d'));
-        $datiDoc->addChild('Numero', $this->invoice->invoice_number ?: (string) $this->invoice->id);
+        $datiDoc->addChild('Numero', $this->invoice->invoice_number);
 
         if (!$this->invoice->isAdvance() && $this->invoice->advanceInvoices->isNotEmpty()) {
             foreach ($this->invoice->advanceInvoices as $advanceInvoice) {
                 $correlato = $datiGenerali->addChild('DatiDocumentiCorrelati');
                 $correlato->addChild('RiferimentoNumeroLinea', '1');
-                $correlato->addChild('IdDocumento', $advanceInvoice->invoice_number ?: (string) $advanceInvoice->id);
+                $correlato->addChild('IdDocumento', $advanceInvoice->invoice_number);
                 if (!empty($advanceInvoice->invoice_date)) {
                     $correlato->addChild('Data', $advanceInvoice->invoice_date->format('Y-m-d'));
                 }

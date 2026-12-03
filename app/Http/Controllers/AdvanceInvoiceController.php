@@ -26,6 +26,7 @@ class AdvanceInvoiceController extends Controller
                 'payment_amount' => 'I pagamenti parziali sono consentiti solo su fatture d\'acconto.',
             ]);
         }
+        $invoice->assertDocumentIssued();
 
         $company = CompanySetting::active();
         $piano = PianoDeiConti::defaultFor($company);

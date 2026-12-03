@@ -54,6 +54,9 @@
     </style>
 </head>
 <body>
+    @if(!$creditNote->credit_note_number)
+        <div style="text-align: center; font-size: 20px; font-weight: bold;">BOZZA - NON EMESSA</div>
+    @endif
     @php
         $company = $companyData ?? [];
         $logoSrc = null;
@@ -127,7 +130,7 @@
         ]));
 
         $inv = $creditNote->invoice ?? null;
-        $invLabel = $inv ? ($inv->invoice_number ?: ('#' . $inv->id)) : null;
+        $invLabel = $inv ? ($inv->invoice_number ?: ('bozza (ID ' . $inv->id . ')')) : null;
         $paymentMethodName = $inv?->paymentMethod?->name
             ?? $inv?->customer?->paymentMethod?->name
             ?? $cust?->paymentMethod?->name;
@@ -192,7 +195,7 @@
                 </td>
                 <td style="width: 32%;" class="doc-meta">
                     <div class="title">Nota di credito (TD04)</div>
-                    <div class="row"><strong>Numero:</strong> {{ $creditNote->credit_note_number ?? $creditNote->id }}</div>
+                    <div class="row"><strong>Numero:</strong> {{ $creditNote->credit_note_number ?: 'Non assegnato' }}</div>
                     <div class="row"><strong>Data:</strong> {{ $creditNote->credit_note_date ? $creditNote->credit_note_date->format('d/m/Y') : '' }}</div>
                     <div class="row"><strong>Stato:</strong> {{ $statusLabel }}</div>
                     @if(!empty($invLabel))

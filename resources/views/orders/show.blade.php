@@ -5,6 +5,7 @@
     <h1>Dettagli Ordine</h1>
     @php
         $status_it = [
+            'draft' => 'Bozza',
             'pending' => 'In attesa',
             'processing' => 'In lavorazione',
             'shipped' => 'Spedito',
@@ -13,7 +14,7 @@
     @endphp
     <div class="card">
         <div class="card-body">
-            <h5 class="card-title">Ordine {{ $order->order_number ? '#'.$order->order_number : '#'.$order->id }}</h5>
+            <h5 class="card-title">Ordine {{ $order->order_number ?: ('bozza (ID ' . $order->id . ')') }}</h5>
             <p class="card-text"><strong>Numero Ordine:</strong> {{ $order->order_number }}</p>
             <p class="card-text"><strong>Cliente:</strong> {{ $order->customer->company_name }}</p>
             <p class="card-text"><strong>Data Ordine:</strong> {{ $order->order_date ? $order->order_date->format('d/m/Y') : '' }}</p>

@@ -153,32 +153,7 @@ class InvoiceController extends Controller
 			];
 		})->values()->all();
 
-		$year = now()->year;
-
-		$seqs = Invoice::whereYear('invoice_date', $year)
-			->pluck('invoice_number')
-			->filter()
-			->map(function ($num) {
-				$pos = strrpos($num, '-');
-				return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-			})->toArray();
-
-		$nextInvoiceNumber = $this->nextInvoiceNumberForYear($year, $seqs);
-		$invoiceNumberingConfig = [
-			'start_year' => config('accounting.document_numbering.start_year'),
-			'invoice_start' => (int) config('accounting.document_numbering.invoice_start', 1),
-		];
-
-		$invoices = Invoice::whereNotNull('invoice_number')->get(['invoice_number', 'invoice_date']);
-		$invoiceSeqs = [];
-		foreach ($invoices as $d) {
-			$y = $d->invoice_date ? \Carbon\Carbon::parse($d->invoice_date)->year : now()->year;
-			$pos = strrpos($d->invoice_number, '-');
-			$s = $pos !== false ? (int) substr($d->invoice_number, $pos + 1) : 0;
-			$invoiceSeqs[$y][] = $s;
-		}
-
-		return view('invoices.create', compact('customers', 'paymentMethods', 'products', 'natures', 'codiciIva', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.create', compact('customers', 'paymentMethods', 'products', 'natures', 'codiciIva', 'productCatalog', 'availableAdvanceInvoices'));
 	}
 
 	public function create2()
@@ -207,32 +182,7 @@ class InvoiceController extends Controller
 			];
 		})->values()->all();
 
-		$year = now()->year;
-
-		$seqs = Invoice::whereYear('invoice_date', $year)
-			->pluck('invoice_number')
-			->filter()
-			->map(function ($num) {
-				$pos = strrpos($num, '-');
-				return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-			})->toArray();
-
-		$nextInvoiceNumber = $this->nextInvoiceNumberForYear($year, $seqs);
-		$invoiceNumberingConfig = [
-			'start_year' => config('accounting.document_numbering.start_year'),
-			'invoice_start' => (int) config('accounting.document_numbering.invoice_start', 1),
-		];
-
-		$invoices = Invoice::whereNotNull('invoice_number')->get(['invoice_number', 'invoice_date']);
-		$invoiceSeqs = [];
-		foreach ($invoices as $d) {
-			$y = $d->invoice_date ? \Carbon\Carbon::parse($d->invoice_date)->year : now()->year;
-			$pos = strrpos($d->invoice_number, '-');
-			$s = $pos !== false ? (int) substr($d->invoice_number, $pos + 1) : 0;
-			$invoiceSeqs[$y][] = $s;
-		}
-
-		return view('invoices.create2', compact('customers', 'paymentMethods', 'natures', 'codiciIva', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'invoiceNumberingConfig'));
+		return view('invoices.create2', compact('customers', 'paymentMethods', 'natures', 'codiciIva', 'productCatalog'));
 	}
 
 	public function customerShippingAddresses(Request $request)
@@ -330,11 +280,6 @@ class InvoiceController extends Controller
 				'notes' => $request->input('notes'),
 			]);
 
-			if ($request->filled('invoice_number')) {
-				$invoice->invoice_number = $request->input('invoice_number');
-				$invoice->saveQuietly();
-			}
-
 			if ($isAdvance) {
 				$placeholderProduct = $this->resolveAdvancePlaceholderProduct();
 				$invoice->items()->create([
@@ -406,10 +351,11 @@ class InvoiceController extends Controller
 				}
 			}
 
-			(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
-
-			if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
-				(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
+			if ($invoice->status !== 'draft') {
+				(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
+				if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
+					(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
+				}
 			}
 		});
 
@@ -629,36 +575,7 @@ class InvoiceController extends Controller
 			];
 		})->values()->all();
 
-		$invoiceYear = $invoice->invoice_date ? \Carbon\Carbon::parse($invoice->invoice_date)->year : now()->year;
-
-		$seqs = Invoice::whereYear('invoice_date', $invoiceYear)
-			->where('id', '!=', $invoice->id)
-			->pluck('invoice_number')
-			->filter()
-			->map(function ($num) {
-				$pos = strrpos($num, '-');
-				return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-			})->toArray();
-
-		$year = $invoiceYear;
-		$nextInvoiceNumber = $this->nextInvoiceNumberForYear($year, $seqs);
-		$invoiceNumberingConfig = [
-			'start_year' => config('accounting.document_numbering.start_year'),
-			'invoice_start' => (int) config('accounting.document_numbering.invoice_start', 1),
-		];
-
-		$invoices = Invoice::whereNotNull('invoice_number')->get(['invoice_number', 'invoice_date']);
-		$invoiceSeqs = [];
-		foreach ($invoices as $d) {
-			$y = $d->invoice_date ? \Carbon\Carbon::parse($d->invoice_date)->year : now()->year;
-			$pos = strrpos($d->invoice_number, '-');
-			$s = $pos !== false ? (int) substr($d->invoice_number, $pos + 1) : 0;
-			if ($d->id != $invoice->id) {
-				$invoiceSeqs[$y][] = $s;
-			}
-		}
-
-		return view('invoices.edit', compact('invoice', 'customers', 'paymentMethods', 'products', 'natures', 'codiciIva', 'productCatalog', 'nextInvoiceNumber', 'invoiceSeqs', 'availableAdvanceInvoices', 'invoiceNumberingConfig'));
+		return view('invoices.edit', compact('invoice', 'customers', 'paymentMethods', 'products', 'natures', 'codiciIva', 'productCatalog', 'availableAdvanceInvoices'));
 	}
 
 	public function update(InvoiceRequest $request, string $id)
@@ -692,72 +609,69 @@ class InvoiceController extends Controller
 			}
 		}
 
-		$invoice->update([
-			'customer_id' => $customer->id,
-			'shipping_address_id' => $shippingAddressId,
-			'payment_method_id' => $request->filled('payment_method_id') ? (int) $request->input('payment_method_id') : $customer->payment_method_id,
-			'invoice_date' => $data['invoice_date'],
-			'total' => $isAdvance ? (float) $request->input('advance_amount', 0) : (float) $request->input('total', 0),
-			'status' => $data['status'],
-			'is_advance' => $isAdvance,
-			'advance_amount' => $isAdvance ? (float) $request->input('advance_amount', 0) : null,
-			'notes' => $request->input('notes'),
-		]);
-
-		if ($request->filled('invoice_number')) {
-			$invoice->invoice_number = $request->invoice_number;
-			$invoice->saveQuietly();
-		}
-
-		$invoice->items()->delete();
 		$warnings = [];
-
-		if ($isAdvance) {
-			$placeholderProduct = $this->resolveAdvancePlaceholderProduct();
-			$invoice->items()->create([
-				'product_id' => $placeholderProduct->id,
-				'nameproduct' => 'Acconto',
-				'description' => 'Fattura d\'acconto',
-				'sku' => $placeholderProduct->sku,
-				'barcode' => $placeholderProduct->barcode,
-				'quantity' => 1,
-				'price' => (float) ($invoice->advance_amount ?? $invoice->total),
-				'vat_rate' => $placeholderProduct->vat_rate ?? 22,
-				'nature_id' => $this->resolveNatureIdForItem(['vat_rate' => $placeholderProduct->vat_rate ?? 22], $placeholderProduct),
-				'subtotal' => (float) ($invoice->advance_amount ?? $invoice->total),
+		DB::transaction(function () use ($invoice, $customer, $shippingAddressId, $request, $data, $isAdvance, &$warnings) {
+			$invoice->update([
+				'customer_id' => $customer->id,
+				'shipping_address_id' => $shippingAddressId,
+				'payment_method_id' => $request->filled('payment_method_id') ? (int) $request->input('payment_method_id') : $customer->payment_method_id,
+				'invoice_date' => $data['invoice_date'],
+				'total' => $isAdvance ? (float) $request->input('advance_amount', 0) : (float) $request->input('total', 0),
+				'status' => $data['status'],
+				'is_advance' => $isAdvance,
+				'advance_amount' => $isAdvance ? (float) $request->input('advance_amount', 0) : null,
+				'notes' => $request->input('notes'),
 			]);
-		} elseif ($request->has('items')) {
-			foreach ((array) $request->items as $itemData) {
-				if (empty($itemData['product_id'])) {
-					continue;
+
+			$invoice->items()->delete();
+			if ($isAdvance) {
+				$placeholderProduct = $this->resolveAdvancePlaceholderProduct();
+				$invoice->items()->create([
+					'product_id' => $placeholderProduct->id,
+					'nameproduct' => 'Acconto',
+					'description' => 'Fattura d\'acconto',
+					'sku' => $placeholderProduct->sku,
+					'barcode' => $placeholderProduct->barcode,
+					'quantity' => 1,
+					'price' => (float) ($invoice->advance_amount ?? $invoice->total),
+					'vat_rate' => $placeholderProduct->vat_rate ?? 22,
+					'nature_id' => $this->resolveNatureIdForItem(['vat_rate' => $placeholderProduct->vat_rate ?? 22], $placeholderProduct),
+					'subtotal' => (float) ($invoice->advance_amount ?? $invoice->total),
+				]);
+			} elseif ($request->has('items')) {
+				foreach ((array) $request->items as $itemData) {
+					if (empty($itemData['product_id'])) {
+						continue;
+					}
+					$product = Product::findOrFail((int) $itemData['product_id']);
+					$resolvedName = (string) ($product->name ?? '');
+					$itemData['nameproduct'] = function_exists('mb_substr')
+						? mb_substr($resolvedName, 0, 100)
+						: substr($resolvedName, 0, 100);
+					$itemData = $this->applyVatCodeToItemData($itemData, $product);
+					$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
+					$itemData['nature_id'] = $this->resolveNatureIdForItem($itemData, $product);
+					$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
+					$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
+					$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
+					unset($itemData['product_name']);
+					$invoice->items()->create($itemData);
 				}
-				$product = Product::findOrFail((int) $itemData['product_id']);
-				$resolvedName = (string) ($product->name ?? '');
-				$itemData['nameproduct'] = function_exists('mb_substr')
-					? mb_substr($resolvedName, 0, 100)
-					: substr($resolvedName, 0, 100);
-				$itemData = $this->applyVatCodeToItemData($itemData, $product);
-				$itemData['vat_rate'] = $itemData['vat_rate'] ?? $product->vat_rate ?? 0;
-				$itemData['nature_id'] = $this->resolveNatureIdForItem($itemData, $product);
-				$itemData['description'] = $itemData['description'] ?? $product->description ?? null;
-				$itemData['sku'] = $itemData['sku'] ?? $product->sku ?? null;
-				$itemData['barcode'] = $itemData['barcode'] ?? $product->barcode ?? null;
-				unset($itemData['product_name']);
-				$invoice->items()->create($itemData);
+
+				if ($invoice->ddts()->exists()) {
+					$this->relinkDdtItemsToInvoiceItems($invoice);
+				}
+
+				$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
 			}
 
-			if ($invoice->ddts()->exists()) {
-				$this->relinkDdtItemsToInvoiceItems($invoice);
+			if ($invoice->status !== 'draft') {
+				(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
+				if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
+					(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
+				}
 			}
-
-			$warnings = (new ProductSerialInvoiceLinker())->syncForInvoice($invoice);
-		}
-
-		(new InvoiceScadenzaService())->syncForInvoice($invoice->fresh(['paymentMethod', 'payments', 'advanceRelations']));
-
-		if (app(\App\Services\TenantFeatures::class)->enabled('accounting')) {
-			(new AccountingService())->registerPrimaNotaFromInvoice($invoice->fresh(['customer', 'items.nature']));
-		}
+		});
 
 		$redirect = redirect()->route('invoices.index')
 			->with('success', 'Fattura aggiornata con successo.');
@@ -856,6 +770,7 @@ class InvoiceController extends Controller
 	public function sendPdfEmail(string $id)
 	{
 		$invoice = Invoice::with('customer.paymentMethod', 'customer.addresses', 'paymentMethod', 'shippingAddress', 'items.nature', 'items.product.nature', 'items.serials', 'advanceInvoices', 'scadenze')->findOrFail($id);
+		$invoice->assertDocumentIssued();
 
 		$email = trim((string) ($invoice->customer?->email ?? ''));
 		if ($email === '') {
@@ -902,6 +817,7 @@ class InvoiceController extends Controller
 	public function generateXml(string $id)
 	{
 		$invoice = Invoice::with('customer', 'items.product.nature', 'items.nature', 'advanceInvoices')->findOrFail($id);
+		$invoice->assertDocumentIssued();
 
 		// helper: sanitize VAT (remove IT prefix and non-digits)
 		$sanitizeVat = function ($vat) {
@@ -1079,29 +995,6 @@ class InvoiceController extends Controller
 		return '<div class="fw-bold mb-1">' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</div>'
 			. '<div class="mb-2">Controlla questi campi prima di riprovare:</div>'
 			. '<ul class="mb-0">' . $items . '</ul>';
-	}
-
-	private function invoiceBaseSequenceForYear(int $year): int
-	{
-		$startYear = config('accounting.document_numbering.start_year');
-		$isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
-
-		if (!$isConfiguredYear) {
-			return 1;
-		}
-
-		return max(1, (int) config('accounting.document_numbering.invoice_start', 1));
-	}
-
-	private function nextInvoiceNumberForYear(int $year, array $seqs): string
-	{
-		$seq = $this->invoiceBaseSequenceForYear($year);
-
-		while (in_array($seq, $seqs, true)) {
-			$seq++;
-		}
-
-		return sprintf('FAT%d-%06d', $year, $seq);
 	}
 
 	private function resolveAdvancePlaceholderProduct(): Product

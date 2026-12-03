@@ -6,13 +6,14 @@
     @php
         $status_it = [
             'draft' => 'Bozza',
+            'confirmed' => 'Confermato',
             'sent' => 'Inviato',
             'delivered' => 'Consegnato',
         ];
     @endphp
     <div class="card">
         <div class="card-body">
-            <h5 class="card-title">DDT {{ $ddt->ddt_number ? $ddt->ddt_number : $ddt->id }}</h5>
+            <h5 class="card-title">DDT {{ $ddt->ddt_number ?: ('bozza (ID ' . $ddt->id . ')') }}</h5>
             <p class="card-text"><strong>Numero DDT:</strong> {{ $ddt->ddt_number }}</p>
             <p class="card-text"><strong>Cliente:</strong> {{ optional($ddt->customer)->company_name }}</p>
             @php

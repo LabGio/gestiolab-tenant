@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Concerns\BelongsToTenant;
-use Illuminate\Support\Carbon;
+use App\Models\Concerns\HasDocumentNumber;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,7 +13,17 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Invoice extends Model
 {
-    use HasFactory, BelongsToTenant;
+    use HasFactory, HasDocumentNumber;
+    use BelongsToTenant { save as private saveForTenant; }
+
+    private const DOCUMENT_TYPE = 'invoice';
+    private const DOCUMENT_NUMBER = 'invoice_number';
+    private const DOCUMENT_DATE = 'invoice_date';
+
+    public function save(array $options = []): bool
+    {
+        return $this->saveNumberedDocument($options);
+    }
 
     protected $fillable = [
         'tenant_id',
@@ -270,35 +280,4 @@ class Invoice extends Model
         };
     }
 
-    protected static function booted()
-    {
-        static::creating(function (Invoice $invoice) {
-            if (empty($invoice->invoice_number)) {
-                $year = $invoice->invoice_date
-                    ? Carbon::parse($invoice->invoice_date)->year
-                    : Carbon::now()->year;
-
-                $seqs = self::whereYear('invoice_date', $year)
-                    ->pluck('invoice_number')
-                    ->filter()
-                    ->map(function ($num) {
-                        $pos = strrpos($num, '-');
-                        return $pos !== false ? (int) substr($num, $pos + 1) : 0;
-                    })->toArray();
-
-                $startYear = config('accounting.document_numbering.start_year');
-                $isConfiguredYear = is_numeric($startYear) && (int) $startYear === (int) $year;
-                $baseSeq = $isConfiguredYear
-                    ? (int) config('accounting.document_numbering.invoice_start', 1)
-                    : 1;
-
-                $seq = max(1, $baseSeq);
-                while (in_array($seq, $seqs, true)) {
-                    $seq++;
-                }
-
-                $invoice->invoice_number = sprintf('FAT%d-%06d', $year, $seq);
-            }
-        });
-    }
 }

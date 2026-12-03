@@ -112,6 +112,7 @@ class FatturapaController extends Controller
                 ->route('invoices.show', $invoice)
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
         }
+        $invoice->assertDocumentIssued();
 
         if (!$invoice->canSendToFatturapa()) {
             return redirect()

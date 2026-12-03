@@ -18,12 +18,7 @@
 
             <div class="col-md-2" id="orderNumberGroup">
                 <label>Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedOrderInput" name="order_number" value="{{ $nextOrderNumber ?? '' }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedOrderSelect" name="order_number" class="form-control"></select>
-                </div>
+                <div class="form-control">Alla conferma</div>
             </div>
 
             <div class="col-md-2">
@@ -34,7 +29,8 @@
             <div class="col-md-2">
                 <label for="status">Stato</label>
                 <select class="form-control" id="status" name="status" required>
-                    <option value="pending" {{ old('status') == 'pending' ? 'selected' : '' }}>In Attesa</option>
+                    <option value="draft" {{ old('status', 'draft') == 'draft' ? 'selected' : '' }}>Bozza</option>
+                    <option value="pending" {{ old('status') == 'pending' ? 'selected' : '' }}>Confermato - in attesa</option>
                     <option value="processing" {{ old('status') == 'processing' ? 'selected' : '' }}>In Elaborazione</option>
                     <option value="shipped" {{ old('status') == 'shipped' ? 'selected' : '' }}>Spedito</option>
                     <option value="delivered" {{ old('status') == 'delivered' ? 'selected' : '' }}>Consegnato</option>

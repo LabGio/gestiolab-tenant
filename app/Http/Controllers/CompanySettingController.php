@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CompanySetting;
 use App\Models\CompanyAddress;
+use App\Models\TenantAssistanceSettings;
 use App\Services\CompanyService;
 use App\Support\ItalianTaxId;
 use Illuminate\Http\Request;
@@ -27,6 +28,22 @@ class CompanySettingController extends Controller
         $addresses = $this->companyService->getAllAddresses();
 
         return view('company.index', compact('company', 'addresses'));
+    }
+
+    public function editAssistance()
+    {
+        return view('company.assistance', [
+            'settings' => TenantAssistanceSettings::current(),
+            'labels' => TenantAssistanceSettings::LABELS,
+        ]);
+    }
+
+    public function updateAssistance(Request $request)
+    {
+        $validated = $request->validate(TenantAssistanceSettings::rules());
+        TenantAssistanceSettings::current()->update($validated);
+
+        return redirect()->route('company.assistance.edit')->with('success', 'Impostazioni assistenza aggiornate.');
     }
 
     /**

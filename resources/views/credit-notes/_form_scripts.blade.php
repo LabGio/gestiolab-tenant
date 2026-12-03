@@ -11,20 +11,20 @@
     @php($formVatRates = ($vatRates ?? collect([0, 4, 5, 10, 22]))->values())
     window.QUOTE_DATA = {
         // Reuse quotes form JS for credit notes.
-        numberPrefix: 'NC',
+
         initialItemIndex: {{ $initialItemIndex ?? (isset($creditNote) ? $creditNote->items->count() : 0) }},
         productPrices: @json($products->pluck('selling_price', 'id')),
         productNames: @json($products->pluck('selling_price', 'name')),
         productVatRates: @json($products->pluck('vat_rate', 'name')),
         productCatalog: @json($productCatalog ?? []),
         vatRates: @json($formVatRates),
-        quoteSeqs: @json($creditNoteSeqs ?? []),
+
         productCreateUrl: "{{ route('products.create') }}",
         productStoreUrl: "{{ route('products.store') }}",
         csrfToken: "{{ csrf_token() }}",
         defaultDate: "{{ old('quote_date', $defaultDate ?? (isset($creditNote) ? $creditNote->credit_note_date : now()->toDateString())) }}",
-        currentQuoteNumber: "{{ old('quote_number', $currentQuoteNumber ?? ($creditNote->credit_note_number ?? '')) }}",
-        quoteNumbering: @json($creditNoteNumberingConfig ?? null)
+
+
     };
 </script>
 

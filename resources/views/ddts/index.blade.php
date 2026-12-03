@@ -11,12 +11,14 @@
     @php
         $status_it = [
             'draft' => 'Bozza',
+            'confirmed' => 'Confermato',
             'sent' => 'Inviato',
             'delivered' => 'Consegnato',
         ];
 
         $status_color = [
             'draft' => 'text-warning',
+            'confirmed' => 'text-primary',
             'sent' => 'text-primary',
             'delivered' => 'text-success',
         ];

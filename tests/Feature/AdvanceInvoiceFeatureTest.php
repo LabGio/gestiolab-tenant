@@ -144,7 +144,7 @@ class AdvanceInvoiceFeatureTest extends TestCase
             'is_advance' => true,
             'advance_amount' => 150,
             'total' => 150,
-            'invoice_number' => 'FAT2026-000010',
+            'status' => 'issued',
         ]);
         $advance->items()->create([
             'product_id' => $product->id,
@@ -158,7 +158,7 @@ class AdvanceInvoiceFeatureTest extends TestCase
             'customer_id' => $customer->id,
             'is_advance' => false,
             'total' => 500,
-            'invoice_number' => 'FAT2026-000011',
+            'status' => 'issued',
         ]);
         $final->items()->create([
             'product_id' => $product->id,
@@ -178,7 +178,7 @@ class AdvanceInvoiceFeatureTest extends TestCase
         $this->assertStringContainsString('<TipoDocumento>TD02</TipoDocumento>', $advanceXml);
         $this->assertStringContainsString('<TipoDocumento>TD01</TipoDocumento>', $finalXml);
         $this->assertStringContainsString('<DatiDocumentiCorrelati>', $finalXml);
-        $this->assertStringContainsString('FAT2026-000010', $finalXml);
+        $this->assertStringContainsString($advance->invoice_number, $finalXml);
         $this->assertStringContainsString('Compensazione fatture di acconto', $finalXml);
         $this->assertStringContainsString('<ImportoTotaleDocumento>460.00</ImportoTotaleDocumento>', $finalXml);
     }
@@ -195,7 +195,7 @@ class AdvanceInvoiceFeatureTest extends TestCase
             'customer_id' => $customer->id,
             'is_advance' => false,
             'total' => 500,
-            'invoice_number' => 'FAT2026-000099',
+            'status' => 'issued',
         ]);
 
         $invoiceItem = $invoice->items()->create([
@@ -243,7 +243,7 @@ class AdvanceInvoiceFeatureTest extends TestCase
             'customer_id' => $customer->id,
             'is_advance' => false,
             'total' => 500,
-            'invoice_number' => 'FAT2026-000120',
+            'status' => 'issued',
         ]);
 
         $invoiceItem = $invoice->items()->create([
@@ -276,7 +276,7 @@ class AdvanceInvoiceFeatureTest extends TestCase
             'customer_id' => $customer->id,
             'credit_note_date' => now()->toDateString(),
             'total' => -500,
-            'status' => 'draft',
+            'status' => 'issued',
         ]);
 
         $creditNote->items()->create([

@@ -10,7 +10,6 @@ use App\Models\SalesCase;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -30,7 +29,7 @@ class QuoteWorkflowService
             'customer_name' => 'required|string|max:255|exists:subjects,company_name',
             'quote_date' => 'required|date',
             'total' => 'required|numeric|min:0',
-            'status' => 'required|string|max:255',
+            'status' => 'required|in:draft,confirmed,sent,accepted,rejected,converted',
             'quote_number' => 'nullable|string|max:255',
             'items' => 'array',
             'items.*.product_id' => 'required|integer|exists:products,id',
@@ -65,37 +64,7 @@ class QuoteWorkflowService
             ];
         })->values()->all();
 
-        $year = $quote?->quote_date ? Carbon::parse($quote->quote_date)->year : now()->year;
-
-        $seqs = Quote::whereYear('quote_date', $year)
-            ->when($quote, fn ($query) => $query->where('id', '!=', $quote->id))
-            ->pluck('quote_number')
-            ->filter()
-            ->map(function ($number) {
-                $pos = strrpos($number, '-');
-
-                return $pos !== false ? (int) substr($number, $pos + 1) : 0;
-            })->toArray();
-
-        $nextQuoteNumber = $this->nextQuoteNumberForYear($year, $seqs);
-
-        $quoteNumberingConfig = [
-            'start_year' => config('accounting.document_numbering.start_year'),
-            'quote_start' => (int) config('accounting.document_numbering.quote_start', 1),
-        ];
-
-        $quotes = Quote::whereNotNull('quote_number')->get(['id', 'quote_number', 'quote_date']);
-        $quoteSeqs = [];
-        foreach ($quotes as $existingQuote) {
-            $quoteYear = $existingQuote->quote_date ? Carbon::parse($existingQuote->quote_date)->year : now()->year;
-            $pos = strrpos($existingQuote->quote_number, '-');
-            $seq = $pos !== false ? (int) substr($existingQuote->quote_number, $pos + 1) : 0;
-            if (!$quote || $existingQuote->id !== $quote->id) {
-                $quoteSeqs[$quoteYear][] = $seq;
-            }
-        }
-
-        return compact('customers', 'products', 'productCatalog', 'nextQuoteNumber', 'quoteSeqs', 'quoteNumberingConfig');
+        return compact('customers', 'products', 'productCatalog');
     }
 
     /**
@@ -121,18 +90,17 @@ class QuoteWorkflowService
             'status' => $data['status'],
         ], $extraAttributes);
 
-        if ($quote) {
-            $quote->update($attributes);
-        } else {
-            $quote = Quote::create($attributes);
-        }
+        $quote = DB::transaction(function () use ($quote, $attributes, $data) {
+            if ($quote) {
+                $quote->update($attributes);
+            } else {
+                $quote = Quote::create($attributes);
+            }
 
-        if (!empty($data['quote_number'])) {
-            $quote->quote_number = $data['quote_number'];
-            $quote->saveQuietly();
-        }
+            $this->syncQuoteItems($quote, $data['items'] ?? [], true);
 
-        $this->syncQuoteItems($quote, $data['items'] ?? [], true);
+            return $quote;
+        });
 
         $order = null;
         $message = $isUpdate ? 'Preventivo aggiornato con successo.' : 'Preventivo creato con successo.';
@@ -197,11 +165,6 @@ class QuoteWorkflowService
 
             $newQuote = Quote::create($attributes);
 
-            if (!$isUpdate && !empty($data['quote_number'])) {
-                $newQuote->quote_number = $data['quote_number'];
-                $newQuote->saveQuietly();
-            }
-
             $this->syncQuoteItems($newQuote, $data['items'] ?? []);
 
             $order = null;
@@ -261,6 +224,7 @@ class QuoteWorkflowService
     public function sendPdfEmail(Quote $quote, ?Model $actor = null): string
     {
         $quote = Quote::query()->with('customer', 'items.product')->findOrFail($quote->getKey());
+        $quote->assertDocumentIssued();
 
         $email = trim((string) ($quote->customer?->email ?? ''));
         if ($email === '') {
@@ -363,7 +327,7 @@ class QuoteWorkflowService
                 'last_outcome_at' => now(),
                 'accepted_at' => $salesCase->accepted_at ?: now(),
             ];
-        } elseif (in_array($quote->status, ['draft', 'sent', 'accepted'], true) && !$salesCase->isClosed()) {
+        } elseif (in_array($quote->status, ['draft', 'confirmed', 'sent', 'accepted'], true) && !$salesCase->isClosed()) {
             $updates = [
                 'current_quote_id' => $quote->id,
                 'status' => SalesCase::STATUS_IN_PROGRESS,
@@ -375,29 +339,6 @@ class QuoteWorkflowService
         if ($updates !== []) {
             $salesCase->update($updates);
         }
-    }
-
-    private function quoteBaseSequenceForYear(int $year): int
-    {
-        $startYear = config('accounting.document_numbering.start_year');
-        $isConfiguredYear = is_numeric($startYear) && (int) $startYear === $year;
-
-        if (!$isConfiguredYear) {
-            return 1;
-        }
-
-        return max(1, (int) config('accounting.document_numbering.quote_start', 1));
-    }
-
-    private function nextQuoteNumberForYear(int $year, array $seqs): string
-    {
-        $seq = $this->quoteBaseSequenceForYear($year);
-
-        while (in_array($seq, $seqs, true)) {
-            $seq++;
-        }
-
-        return sprintf('QUO%d-%06d', $year, $seq);
     }
 
     /**

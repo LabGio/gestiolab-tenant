@@ -73,6 +73,7 @@ class AccountingService
 
     public function registerPrimaNotaFromInvoice(Invoice $invoice, ?CompanySetting $company = null): PrimaNota
     {
+        $invoice->assertDocumentIssued();
         $company = $company ?: CompanySetting::active();
 
         return DB::transaction(function () use ($invoice, $company) {
@@ -579,6 +580,7 @@ class AccountingService
         ?CompanySetting $company = null,
         ?Scadenza $selectedScadenza = null
     ): Pagamento {
+        $invoice->assertDocumentIssued();
         $company = $company ?: CompanySetting::active();
 
         return DB::transaction(function () use ($invoice, $amount, $paymentData, $company, $selectedScadenza) {

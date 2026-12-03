@@ -3,7 +3,6 @@
 
     let itemIndex = DATA.initialItemIndex || 0;
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
-    const invoiceNumbering = DATA.invoiceNumbering || {};
     const NATURE_OPTIONS = Array.isArray(DATA.natures) ? DATA.natures : [];
     const VAT_CODE_OPTIONS = Array.isArray(DATA.vatCodes) ? DATA.vatCodes : [];
     const VAT_RATE_OPTIONS = Array.isArray(DATA.vatRates) && DATA.vatRates.length
@@ -138,19 +137,6 @@
 
         alertEl.textContent = message;
         alertEl.classList.remove('d-none');
-    }
-
-    function getBaseSequenceForYear(year) {
-        const y = Number(year);
-        const startYear = Number(invoiceNumbering.start_year);
-        const configuredStart = Number(invoiceNumbering.invoice_start);
-        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
-
-        if (Number.isFinite(startYear) && startYear === y) {
-            return hasValidStart ? Math.floor(configuredStart) : 1;
-        }
-
-        return 1;
     }
 
     function cssEscape(value) {
@@ -1074,84 +1060,6 @@
         updateInvoiceTotal();
     };
 
-    // handle predicted invoice number
-    function renderPredictedForYear(year) {
-        const seqs = (DATA.invoiceSeqs && DATA.invoiceSeqs[year]) ? (DATA.invoiceSeqs[year].map(Number)) : [];
-        const baseSeq = getBaseSequenceForYear(year);
-        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
-
-        const missing = [];
-        for (let i = baseSeq; i <= maxSeq; i++) {
-            if (!seqs.includes(i)) missing.push(i);
-        }
-
-        const predictedInput = document.getElementById('predictedInvoiceInput');
-        const selectContainer = document.getElementById('predictedSelectContainer');
-        const selectEl = document.getElementById('predictedInvoiceSelect');
-        const currentInvoiceNumber = (DATA.currentInvoiceNumber || '').toString();
-
-        if (!selectEl || !predictedInput) return;
-
-        if (missing.length > 0) {
-            const vals = [];
-            missing.forEach(n => vals.push(`FAT${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = Math.max(maxSeq + 1, baseSeq);
-            const newVal = `FAT${year}-${String(newSeq).padStart(6, '0')}`;
-            vals.push(newVal);
-
-            if (currentInvoiceNumber && currentInvoiceNumber.startsWith(`FAT${year}-`) && !vals.includes(currentInvoiceNumber)) {
-                vals.push(currentInvoiceNumber);
-            }
-
-            vals.sort((a, b) => {
-                const sa = parseInt(a.split('-').pop(), 10) || 0;
-                const sb = parseInt(b.split('-').pop(), 10) || 0;
-                return sa - sb;
-            });
-
-            selectEl.innerHTML = '';
-            vals.forEach(val => {
-                const opt = document.createElement('option');
-                opt.value = val;
-                opt.textContent = val;
-                selectEl.appendChild(opt);
-            });
-
-            if (currentInvoiceNumber && currentInvoiceNumber.startsWith(`FAT${year}-`)) {
-                selectEl.value = currentInvoiceNumber;
-            } else {
-                selectEl.value = newVal;
-            }
-
-            selectContainer.style.display = '';
-            document.getElementById('predictedDisplay').style.display = 'none';
-            predictedInput.disabled = true;
-            selectEl.disabled = false;
-        } else {
-            const seq = Math.max(maxSeq + 1, baseSeq);
-            const predicted = `FAT${year}-${String(seq).padStart(6, '0')}`;
-
-            if (currentInvoiceNumber && currentInvoiceNumber.startsWith(`FAT${year}-`)) {
-                selectEl.innerHTML = '';
-                const curOpt = document.createElement('option');
-                curOpt.value = currentInvoiceNumber;
-                curOpt.textContent = currentInvoiceNumber;
-                selectEl.appendChild(curOpt);
-                selectEl.value = currentInvoiceNumber;
-                selectContainer.style.display = '';
-                document.getElementById('predictedDisplay').style.display = 'none';
-                predictedInput.disabled = true;
-                selectEl.disabled = false;
-            } else {
-                predictedInput.value = DATA.nextInvoiceNumber || predicted;
-                predictedInput.disabled = false;
-                selectEl.disabled = true;
-                selectContainer.style.display = 'none';
-                document.getElementById('predictedDisplay').style.display = '';
-            }
-        }
-    }
-
     document.addEventListener('DOMContentLoaded', function() {
         if (customerSelectEl && shippingSelectEl) {
             const initialName = (customerSelectEl.value || DATA.initialCustomerName || '').trim();
@@ -1318,12 +1226,6 @@
             modalSaveBtn.addEventListener('click', createProductFromModal);
         }
 
-        // initialize predicted invoice number based on date
-        const dateEl = document.getElementById('invoice_date');
-        const dateVal = dateEl ? dateEl.value : null;
-        const year = dateVal ? new Date(dateVal).getFullYear() : new Date().getFullYear();
-        renderPredictedForYear(year);
-
         // initialize totals and recalculate existing rows
         document.querySelectorAll('#itemsBody tr.invoice-item-row-bottom').forEach(row => {
             updateNatureFieldVisibility(row);
@@ -1346,12 +1248,4 @@
         }
     });
 
-    const dateEl = document.getElementById('invoice_date');
-    if (dateEl) {
-        dateEl.addEventListener('change', function(e) {
-            const val = e.target.value;
-            const year = val ? new Date(val).getFullYear() : new Date().getFullYear();
-            if (typeof renderPredictedForYear === 'function') renderPredictedForYear(year);
-        });
-    }
 })();

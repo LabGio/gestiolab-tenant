@@ -58,6 +58,9 @@
     </style>
 </head>
 <body>
+    @if(!$invoice->invoice_number)
+        <div style="text-align: center; font-size: 20px; font-weight: bold;">BOZZA - NON EMESSA</div>
+    @endif
     @php
         $company = $companyData ?? [];
         $logoSrc = null;
@@ -85,6 +88,7 @@
         $totalWithVat = max(0, $totalWithVat - $advanceCompensation);
         $statusLabels = [
             'draft' => 'Bozza',
+            'issued' => 'Emessa',
             'sent' => 'Inviata',
             'partially_paid' => 'Parzialmente pagata',
             'paid' => 'Pagata',
@@ -170,7 +174,7 @@
                 </td>
                 <td style="width: 32%;" class="doc-meta">
                     <div class="title">{{ $documentTypeLabel }}</div>
-                    <div class="row"><strong>Numero:</strong> {{ $invoice->invoice_number ?? $invoice->id }}</div>
+                    <div class="row"><strong>Numero:</strong> {{ $invoice->invoice_number ?: 'Non assegnato' }}</div>
                     <div class="row"><strong>Data:</strong> {{ $invoice->invoice_date ? $invoice->invoice_date->format('d/m/Y') : '' }}</div>
                     <div class="row"><strong>Stato:</strong> {{ $statusLabel }}</div>
                 </td>
@@ -352,7 +356,7 @@
                         <td>
                             <div class="product-name">Acconto compensato</div>
                             <div class="product-meta">
-                                Fattura {{ $advance->invoice_number ?: ('#'.$advance->id) }}
+                                Fattura {{ $advance->invoice_number ?: ('bozza (ID '.$advance->id.')') }}
                                 @if($advanceDate) del {{ $advanceDate }} @endif
                             </div>
                         </td>

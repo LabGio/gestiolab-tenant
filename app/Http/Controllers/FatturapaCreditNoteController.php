@@ -36,6 +36,7 @@ class FatturapaCreditNoteController extends Controller
                 ->route('credit-notes.show', $creditNote)
                 ->with('warning', 'Invio a FatturaPA disabilitato in configurazione.');
         }
+        $creditNote->assertDocumentIssued();
 
         if ($creditNote->isSentToFatturapa()) {
             return redirect()

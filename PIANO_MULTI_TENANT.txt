@@ -6199,6 +6199,8 @@ Decisioni del committente - 3 dicembre 2026
 - Il numero è assegnato al passaggio fuori dalla bozza. Per ora si usa un
   unico sezionale predefinito per tipo. È ammesso il PDF marcato BOZZA;
   gli invii restano bloccati fino alla conferma.
+- Prima nota e scadenze delle fatture attive vengono create solo dopo
+  l'emissione, anche quando la bozza proviene da DDT, ticket o abbonamento.
 - Aggiungere uno stato distinto confermato/emesso prima dell'invio effettivo,
   per non indicare come inviato un documento soltanto numerato.
 - Il DDT di carico è emesso dal committente: registrare solo il suo numero
@@ -6206,20 +6208,45 @@ Decisioni del committente - 3 dicembre 2026
   segue le normali regole di numerazione dei DDT. Un DDT ricevuto è duplicato
   se coincidono committente, numero e anno, nell'ambito dello stesso tenant.
 
-Primo incremento in corso
+Integrazione in corso
 - La piattaforma acquisisce e salva, alla creazione del tenant, i valori
   iniziali per i cinque documenti commerciali, con default 1 e anno di
   creazione. Nessuna configurazione è assegnata
   automaticamente a tenant esistenti.
-- Le nuove impostazioni non sono ancora utilizzate per numerare documenti:
-  generatori, bozze, conferma, PDF e invii devono ancora essere convertiti.
-  La numerazione attuale non soddisfa ancora le decisioni sopra riportate.
+- Le impostazioni alimentano il contatore dei cinque documenti commerciali:
+  l'assegnazione avviene al passaggio fuori dalla bozza. Sono stati aggiunti
+  controlli sul cambio di anno, PDF marcati BOZZA e blocchi di invio/XML.
 - Il carico conto terzi registra numero e data del committente; il vincolo
   database impedisce duplicati per committente e anno, anche in concorrenza.
 - Test mirati su piattaforma, conto terzi e moduli: 24 test, 137 asserzioni.
   Le modifiche temporanee allo schema test sono state ripristinate. Non è
   stata rieseguita la suite completa dopo questo incremento; il lock resta
   attivo.
+- Predisposto un contatore transazionale per tenant, tipo, anno e sezionale
+  predefinito, con salvataggio del documento nella stessa transazione e lock
+  sul tenant; in caso di eccezione il contatore viene annullato. Test mirati
+  sul solo database test: 4 test, 13 asserzioni, inclusa una prova con due
+  processi MySQL. Le tabelle temporanee sono state rimosse dopo le prove.
+- Prove mirate hanno verificato anche la creazione concorrente di due fatture
+  e la conferma simultanea della stessa bozza, oltre al rollback di documento,
+  righe e contatore in alcuni percorsi. Sono state verificate le impostazioni
+  e la cache tra due tenant. Le migrazioni applicate temporaneamente sul
+  database di test sono state ripristinate senza cancellare dati.
+- Rimossi calcoli, configurazione e script delle vecchie anteprime; i form
+  indicano che il numero viene assegnato alla conferma.
+- Verificati con test mirati bozze automatiche, contabilizzazione e scadenze
+  dopo l'emissione, XML/PDF, blocco e invio email, impostazioni, indirizzi,
+  riferimenti ai loghi e piano dei conti tra tenant. Verificati anche rollback
+  di righe e contatori, portale operaio, moduli e accessi tra tenant.
+- Ultimi test mirati: numerazione e percorsi integrati 20 test/190 asserzioni;
+  contabilità e fatture 15/96; conversioni e isolamento 20/99; portale operaio
+  e moduli 26/241; accessi e scritture 24/269. Le migrazioni temporanee sul
+  database di test sono state ripristinate senza cancellare dati.
+- Suite completa eseguita dal committente: 270 test, 1580 asserzioni,
+  tutti superati.
+- Non sono stati verificati invii reali al servizio esterno FatturaPA; le
+  integrazioni esterne restano oggetto dei blocchi successivi. Il blocco di
+  transizione resta attivo.
 
 PROMPT:
 «Associa impostazioni aziendali, indirizzi, logo, dati fiscali, piano dei
@@ -6242,6 +6269,40 @@ stesso ambito e senza alterare documenti storici.
 ======================================================================
 BLOCCO 7 - FATTURAPA, ASSISTENZA E ALTRE OPZIONI
 ======================================================================
+Decisioni confermate:
+- Tariffe e soglie assistenza appartengono all'azienda e sono modificabili
+  dall'amministratore aziendale e dalla piattaforma.
+- Opzioni operative FatturaPA, parametri XML e abbinamento prodotti sono
+  aziendali e gestiti dalla piattaforma. Le notifiche ordinarie usano un
+  indirizzo configurato per azienda; la posta in uscita usa un account
+  condiviso.
+- FatturaPA usa l'account della piattaforma e una API key distinta per
+  azienda, inserita o sostituita soltanto dalla piattaforma. Eventi non
+  attribuibili con certezza sono segnalati soltanto alla piattaforma.
+- La verifica della corrispondenza tra chiave e azienda è manuale e affidata
+  all'amministratore della piattaforma.
+- I valori iniziali sono quelli preesistenti nel codice.
+
+Stato dell'incremento assistenza: tabella e impostazioni aziendali, default
+in creazione, modifica dalla piattaforma e dall'admin aziendale; tariffe,
+notifiche e indicatori degli abbonamenti leggono il tenant corrente.
+Test mirati superati su provisioning senza fixture, autorizzazioni,
+isolamento, tariffe, soglie, viste e configurazione mancante; verificati
+anche i percorsi indiretti ticket. Suite completa non ancora ripetuta.
+Resta da completare la conversione FatturaPA e delle altre opzioni; il
+blocco di transizione rimane attivo.
+
+Il committente conferma che ogni chiave appartiene a una sola azienda e che,
+interrogando Pool e PAAL con quella chiave, si ottengono esclusivamente i
+suoi eventi e documenti. La guida pubblica non precisa questo ambito:
+https://api.fatturapa.com/ws/V10.svc/rest/help
+Verificare comunque la corrispondenza della chiave configurata con l'azienda
+e non attribuire eventi quando tale corrispondenza non è certa.
+L'endpoint pubblico autonomo fatturapa-json.php ora rispetta il blocco di
+transizione anche con token cron valido. Deve essere convertito o rimosso
+prima di sbloccare l'integrazione: l'esempio di risposta del fornitore per
+AnagraficaGetByApiKey include anche un campo API key, da non esporre.
+
 Spiegazione: non ci sono solo moduli accesi o spenti; alcune opzioni e
 credenziali devono appartenere alla singola azienda.
 

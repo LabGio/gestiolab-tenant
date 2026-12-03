@@ -31,7 +31,7 @@ class ConvertQuoteToOrder
                 'quote_id'   => $quote->id,
                 'customer_id'=> $quote->customer_id,
                 'order_date' => now(),
-                'status'     => 'new',
+                'status'     => 'pending',
                 'total'      => 0,
             ]);
 

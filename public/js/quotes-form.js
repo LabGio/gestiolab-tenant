@@ -6,12 +6,7 @@
     const productNames = DATA.productNames || {};
     const productVatRates = DATA.productVatRates || {};
     const productCatalog = Array.isArray(DATA.productCatalog) ? DATA.productCatalog : [];
-    const quoteSeqs = DATA.quoteSeqs || {};
-    const quoteNumbering = DATA.quoteNumbering || {};
 
-    // Allow reusing this form script for other document types.
-    // Defaults to quotes (QUOyyyy-xxxxxx).
-    const NUMBER_PREFIX = (DATA.numberPrefix || 'QUO').toString();
     const VAT_RATE_OPTIONS = Array.isArray(DATA.vatRates) && DATA.vatRates.length
         ? DATA.vatRates.map((rate) => {
             const numeric = parseFloat(rate);
@@ -31,19 +26,6 @@
         return VAT_RATE_OPTIONS
             .map((rate) => `<option value="${rate}"${rate === selected ? ' selected' : ''}>${rate}%</option>`)
             .join('');
-    }
-
-    function getBaseSequenceForYear(year) {
-        const y = Number(year);
-        const startYear = Number(quoteNumbering.start_year);
-        const configuredStart = Number(quoteNumbering.quote_start);
-        const hasValidStart = Number.isFinite(configuredStart) && configuredStart >= 1;
-
-        if (Number.isFinite(startYear) && startYear === y) {
-            return hasValidStart ? Math.floor(configuredStart) : 1;
-        }
-
-        return 1;
     }
 
     // UX: if a product is selected twice, merge by incrementing quantity on the existing row
@@ -220,82 +202,6 @@
             window.QUOTE_UI.lastProductSelectEl = selectEl;
             selectEl.dataset.prevValue = (selectEl.value ?? '').toString();
         });
-    }
-
-    function renderPredictedForYear(year) {
-        const seqs = (quoteSeqs[year] || []).map(Number);
-        const baseSeq = getBaseSequenceForYear(year);
-        const maxSeq = seqs.length ? Math.max(...seqs) : (baseSeq - 1);
-
-        const missing = [];
-        for (let i = baseSeq; i <= maxSeq; i++) {
-            if (!seqs.includes(i)) missing.push(i);
-        }
-
-        const predictedInput = document.getElementById('predictedQuoteInput');
-        const selectContainer = document.getElementById('predictedSelectContainer');
-        const selectEl = document.getElementById('predictedQuoteSelect');
-        const currentQuoteNumber = (DATA.currentQuoteNumber || '').toString();
-
-        if (!selectEl || !predictedInput) return;
-
-        if (missing.length > 0) {
-            const vals = [];
-            missing.forEach(n => vals.push(`${NUMBER_PREFIX}${year}-${String(n).padStart(6, '0')}`));
-            const newSeq = Math.max(maxSeq + 1, baseSeq);
-            const newVal = `${NUMBER_PREFIX}${year}-${String(newSeq).padStart(6, '0')}`;
-            vals.push(newVal);
-
-            if (currentQuoteNumber && currentQuoteNumber.startsWith(`${NUMBER_PREFIX}${year}-`) && !vals.includes(currentQuoteNumber)) {
-                vals.push(currentQuoteNumber);
-            }
-
-            vals.sort((a, b) => {
-                const sa = parseInt(a.split('-').pop(), 10) || 0;
-                const sb = parseInt(b.split('-').pop(), 10) || 0;
-                return sa - sb;
-            });
-
-            selectEl.innerHTML = '';
-            vals.forEach(val => {
-                const opt = document.createElement('option');
-                opt.value = val;
-                opt.textContent = val;
-                selectEl.appendChild(opt);
-            });
-
-            if (currentQuoteNumber && currentQuoteNumber.startsWith(`${NUMBER_PREFIX}${year}-`)) {
-                selectEl.value = currentQuoteNumber;
-            } else {
-                selectEl.value = newVal;
-            }
-
-            selectContainer.style.display = '';
-            document.getElementById('predictedDisplay').style.display = 'none';
-            predictedInput.disabled = true;
-            selectEl.disabled = false;
-        } else {
-            const seq = Math.max(maxSeq + 1, baseSeq);
-            const predicted = `${NUMBER_PREFIX}${year}-${String(seq).padStart(6, '0')}`;
-            if (currentQuoteNumber && currentQuoteNumber.startsWith(`${NUMBER_PREFIX}${year}-`)) {
-                selectEl.innerHTML = '';
-                const curOpt = document.createElement('option');
-                curOpt.value = currentQuoteNumber;
-                curOpt.textContent = currentQuoteNumber;
-                selectEl.appendChild(curOpt);
-                selectEl.value = currentQuoteNumber;
-                selectContainer.style.display = '';
-                document.getElementById('predictedDisplay').style.display = 'none';
-                predictedInput.disabled = true;
-                selectEl.disabled = false;
-            } else {
-                predictedInput.value = predicted;
-                predictedInput.disabled = false;
-                selectEl.disabled = true;
-                selectContainer.style.display = 'none';
-                document.getElementById('predictedDisplay').style.display = '';
-            }
-        }
     }
 
     function addItemRow(productId = '', description = '', sku = '', barcode = '', quantity = '', price = '', vat_rate = '', subtotal = '') {
@@ -708,11 +614,6 @@
             });
         }
 
-        const dateEl = document.getElementById('quote_date');
-        const dateVal = dateEl ? dateEl.value : null;
-        const year = dateVal ? new Date(dateVal).getFullYear() : new Date().getFullYear();
-        renderPredictedForYear(year);
-
         const addBtn = document.getElementById('addItemBtn');
         if (addBtn) addBtn.addEventListener('click', () => addItemRow());
 
@@ -846,13 +747,5 @@
         updateTotal();
     });
 
-    const dateEl = document.getElementById('quote_date');
-    if (dateEl) {
-        dateEl.addEventListener('change', function(e) {
-            const val = e.target.value;
-            const year = val ? new Date(val).getFullYear() : new Date().getFullYear();
-            renderPredictedForYear(year);
-        });
-    }
 
 })();

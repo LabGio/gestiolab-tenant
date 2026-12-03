@@ -10,6 +10,7 @@ class InvoiceScadenzaService
 {
     public function syncForInvoice(Invoice $invoice): void
     {
+        $invoice->assertDocumentIssued();
         $invoice->loadMissing(['paymentMethod', 'payments', 'advanceRelations']);
 
         $totalAmount = $this->resolveInvoiceAmount($invoice);

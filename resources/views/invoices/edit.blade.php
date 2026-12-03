@@ -19,13 +19,8 @@
                 </select>
             </div>
             <div class="col-md-2" id="invoiceNumberGroup">
-                <label for="predictedInvoiceInput">Numero</label>
-                <div id="predictedDisplay">
-                    <input type="text" class="form-control" id="predictedInvoiceInput" name="invoice_number" value="{{ old('invoice_number', $invoice->invoice_number ?? $nextInvoiceNumber ?? '') }}" readonly>
-                </div>
-                <div id="predictedSelectContainer" style="display:none">
-                    <select id="predictedInvoiceSelect" name="invoice_number" class="form-control"></select>
-                </div>
+                <label>Numero</label>
+                <div class="form-control">{{ $invoice->invoice_number ?: 'Alla conferma' }}</div>
             </div>
 
 
@@ -41,7 +36,9 @@
                 @php
                     $invoiceStatuses = [
                         'draft' => 'Bozza',
+                        'issued' => 'Emessa',
                         'sent' => 'Inviata',
+                        'partially_paid' => 'Parzialmente pagata',
                         'paid' => 'Pagata',
                     ];
                     $currentInvoiceStatus = old('status', $invoice->status ?? 'draft');
