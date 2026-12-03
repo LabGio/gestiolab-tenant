@@ -56,6 +56,11 @@ class TenantContext
         return $this->tenant ?? throw new LogicException('Contesto aziendale non disponibile.');
     }
 
+    public function isResolved(): bool
+    {
+        return $this->tenant !== null;
+    }
+
     public function assertTenant(int $tenantId): void
     {
         if ($this->current()->getKey() !== $tenantId) {

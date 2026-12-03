@@ -65,6 +65,8 @@ php artisan migrate
 
 La conversione multi-tenant è in corso: invii, job e comandi aziendali
 rimangono bloccati fino alle verifiche integrate dei blocchi successivi.
+Il cron HTTP richiede HTTPS e il token nell'header `X-Cron-Token`; dietro
+un proxy HTTPS devono essere configurati esplicitamente i proxy attendibili.
 
 **Per dettagli completi:** Leggi [FATTURAPA_GUIDE.md](FATTURAPA_GUIDE.md)
 

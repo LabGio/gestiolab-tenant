@@ -14,7 +14,10 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Exception;
+use RuntimeException;
+use Throwable;
 
 /**
  * Job per il polling del Pool di FatturaPA
@@ -38,16 +41,14 @@ class PollFatturapaNotifications implements ShouldQueue
 
             // Verifica la connessione
             if (!$fatturapaService->verify()) {
-                Log::warning('Impossibile verificare la connessione a FatturaPA');
-                return;
+                throw new RuntimeException('Impossibile verificare la connessione a FatturaPA.');
             }
 
             // Recupera il pool di notifiche
             $poolData = $fatturapaService->getPool();
 
-            if (!$poolData) {
-                Log::warning('Nessun dato ricevuto dal Pool di FatturaPA');
-                return;
+            if ($poolData === null) {
+                throw new RuntimeException('Impossibile recuperare il Pool FatturaPA.');
             }
 
             // Elabora le notifiche
@@ -64,12 +65,13 @@ class PollFatturapaNotifications implements ShouldQueue
 
             Log::info('Polling completato con successo');
 
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             Log::error('Errore durante il polling delle notifiche', [
                 'exception' => class_basename($e),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
             ]);
+            throw $e;
         }
     }
 
@@ -106,7 +108,7 @@ class PollFatturapaNotifications implements ShouldQueue
 
         foreach ($events as $event) {
             try {
-                $created = $this->processEvent($event);
+                $created = DB::transaction(fn () => $this->processEvent($event));
                 if ($created) {
                     $processed++;
                     if (($created['direction'] ?? null) === 'A') {
@@ -115,10 +117,11 @@ class PollFatturapaNotifications implements ShouldQueue
                         $newActive++;
                     }
                 }
-            } catch (Exception $e) {
+            } catch (Throwable $e) {
                 Log::error('Errore nell\'elaborazione di un evento', [
                     'exception' => class_basename($e),
                 ]);
+                throw $e;
             }
         }
 
@@ -154,8 +157,7 @@ class PollFatturapaNotifications implements ShouldQueue
         $status = $event['Status'] ?? $event['Stato'] ?? 'unknown';
 
         if (!$notificationId) {
-            Log::warning('Notifica senza ID ricevuta dal Pool');
-            return null;
+            throw new RuntimeException('Notifica FatturaPA senza identificativo.');
         }
 
         // Verifica se la notifica è già stata processata

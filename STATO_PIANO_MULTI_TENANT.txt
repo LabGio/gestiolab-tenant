@@ -1,0 +1,595 @@
+STATO DEL PIANO MULTI-TENANT
+Fotografia del 3 dicembre 2026
+======================================================================
+
+1. SCOPO E COME LEGGERE QUESTO DOCUMENTO
+
+Questo documento riassume il lavoro svolto, le decisioni approvate, le
+verifiche effettuate e le attività ancora necessarie per completare il piano
+multi-tenant. Il documento di riferimento dettagliato rimane
+PIANO_MULTI_TENANT.txt; i suoi appunti intermedi sono storici e alcuni
+descrivono situazioni poi superate.
+
+Lo stato è quello del codice e del worktree al momento della redazione.
+Le modifiche più recenti del blocco 8 non sono ancora committate: anche i
+nuovi file e le migrazioni non tracciate fanno parte di questo incremento.
+Non confondere il titolo di un commit con l'approvazione o la chiusura di
+un blocco.
+
+Indicazioni vincolanti del committente:
+- In caso di ambiguità funzionali o di sicurezza, fermarsi e chiedere.
+- I test lunghi e la suite completa sono eseguiti dal committente.
+- Non esistono dati reali da migrare o salvaguardare. Questo NON autorizza
+  automaticamente a cancellare dati, schemi o backup presenti negli ambienti.
+- Durante la conversione il blocco delle operazioni aziendali resta attivo.
+  Non rimuoverlo e non mettere in produzione le automazioni prima dei
+  controlli e dell'approvazione finale.
+- Non inserire credenziali, chiavi o altri dati riservati in documenti,
+  ticket, output di test o log.
+
+Legenda:
+- Chiuso nell'ambito indicato: non significa pronto per la produzione.
+- Implementato/incrementale: esiste codice, ma mancano verifiche o parti.
+- Da fare: non è dimostrato o non è stato realizzato.
+
+2. SINTESI PER BLOCCO
+
+0  Decisioni di progetto: approvate con condizioni; verifiche operative
+   e alcune scelte di dettaglio ancora aperte.
+1  Inventario e baseline: approvati con condizioni; da aggiornare durante
+   le verifiche di file, automazioni, hosting e rilascio.
+2  Fondazioni e contesto tenant: implementati e verificati nei percorsi
+   convertiti; i processi automatici e le verifiche di rilascio restano aperti.
+3  Dati e relazioni: chiuso per i percorsi convertiti e verificati; non
+   certifica file, integrazioni o job ancora da convertire.
+4  Accessi e permessi: implementati e verificati, inclusa la concorrenza
+   dell'ultimo amministratore; restano verifiche operative e supporto.
+5  Moduli per tenant: implementati e verificati nei percorsi esaminati.
+   Il piano non lo dichiara formalmente completo: restano automazioni,
+   dipendenze e verifiche integrate dei percorsi ancora non convertiti.
+6  Impostazioni aziendali e numerazione: dichiarato completo dal
+   committente dopo la suite da 270 test. L'invio reale a FatturaPA non
+   faceva parte di quella chiusura.
+7  Assistenza e configurazione FatturaPA: incremento implementato e suite
+   superata; conversione complessiva non ancora conclusa.
+8  Job, scheduler e cron: in corso e NON completo. Assistenza/agenda hanno
+   un primo dispatcher; job e cron FatturaPA e recupero dei guasti restano
+   da completare e collaudare.
+9  File, cache, sessioni e log: da completare; alcune protezioni esistono
+   già, ma non costituiscono un censimento o una verifica complessiva.
+10 Gestione tenant e moduli nell'interfaccia: parzialmente predisposta;
+   sospensione, supporto e flussi completi restano da realizzare/verificare.
+11 Dati esistenti: il piano originario prevede una migrazione, ma il
+   committente ha escluso la necessità di migrare dati reali. Adeguare
+   formalmente questo blocco a inizializzazione, deploy e rollback sicuri.
+12 Collaudo e rilascio: da eseguire dopo i blocchi e i prerequisiti aperti.
+
+3. DECISIONI ARCHITETTURALI E OPERATIVE
+
+- Database condiviso con tenant_id e protezioni applicative e database.
+  La scelta è condizionata alla verifica di isolamento e ripristino.
+- Un solo indirizzo di accesso; il tenant si ricava dall'account autenticato,
+  non da un identificativo scelto arbitrariamente dal browser.
+- Ogni account aziendale appartiene a una sola azienda. Una persona che
+  opera per più aziende usa account distinti con indirizzi email distinti.
+- L'email è globalmente univoca tra piattaforma, utenti, operai e agenti.
+  Ogni account ha un solo ruolo: non deve esserci ambiguità email/ruolo.
+- Gli utenti del gestionale hanno ruoli admin o user; operai e agenti hanno
+  accessi dedicati. Il cambio ruolo consentito riguarda admin e user, non
+  la trasformazione fra gestionale, operaio e agente.
+- Un solo amministratore piattaforma, distinto dagli account aziendali;
+  la piattaforma crea l'azienda e il primo amministratore aziendale.
+- Solo la piattaforma abilita e disabilita i moduli per azienda. I dati dei
+  moduli disabilitati sono conservati. I DDT conto terzi rimangono
+  consultabili in sola lettura quando il relativo modulo è disattivato.
+- Posta in uscita condivisa; distinguere il recapito dell'azienda e le
+  comunicazioni della piattaforma. Definire e verificare il funzionamento
+  dell'indirizzo senza risposta e la consegna effettiva dei messaggi.
+- Accesso piattaforma ai dati aziendali per assistenza: consenso aziendale
+  esplicito, inizialmente disattivo, permanente fino a revoca. Dopo revoca
+  una sessione ordinaria già aperta può continuare al massimo 30 minuti;
+  non se ne possono aprire di nuove. Emergenza senza consenso: motivo
+  obbligatorio e tracciamento, senza avviso automatico all'azienda.
+  Queste funzioni di accesso NON sono ancora abilitate.
+- La sospensione è distinta dalla cancellazione: blocca accessi e attività
+  automatiche. Alla riattivazione recuperare le notifiche; i promemoria
+  scaduti non devono essere inviati automaticamente, ma segnalati.
+- I job già in coda di tenant sospesi o moduli disabilitati devono restare
+  in attesa fino alla riattivazione; quelli per tenant eliminati devono
+  fallire esplicitamente. Questa decisione non elimina la regola specifica
+  sui promemoria scaduti: distinguere la ripresa del job dall'invio.
+- Il cron HTTP usa HTTPS e X-Cron-Token nell'header, non il token nell'URL.
+  Se HTTPS termina su un proxy, configurare solo proxy effettivamente fidati.
+- Coda di produzione: database. Polling FatturaPA in minuti interi,
+  minimo un minuto. L'account FatturaPA è della piattaforma, con una chiave
+  distinta per azienda, inserita e verificata manualmente dalla piattaforma.
+- Gli eventi FatturaPA si consultano nell'applicazione: GestioLab non deve
+  inviare email automatiche aggiuntive per questi eventi. Il report di
+  download delle fatture passive è un comportamento distinto.
+- Se l'esito di un'email è incerto, non reinviare automaticamente:
+  segnalare alla piattaforma. Dopo verifica, questa può indicare che è già
+  stata inviata oppure autorizzare un nuovo tentativo.
+
+4. BLOCCO 0 - DECISIONI E PREREQUISITI
+
+Fatto:
+- Scelta con condizioni del database condiviso e definizione dei confini
+  principali fra piattaforma, aziende, account, moduli e dati.
+- Concordati modelli di accesso, sospensione, assistenza, FatturaPA, posta,
+  esportazione, conservazione e obiettivi di backup/ripristino.
+
+Da completare prima dell'uso reale:
+- Scegliere e verificare il piano di hosting effettivo, indicativamente
+  Aruba con SSH: PHP e relative estensioni, MySQL, cron, code, timeout,
+  memoria, accesso ai file, permessi, HTTPS, proxy e limiti del provider.
+- Verificare MySQL 8.0.16 o superiore per i vincoli adottati e la disponibilità
+  dei lock necessari. Non assumere compatibilità MariaDB non verificata.
+- Definire requisiti della password, protezione dei tentativi di accesso,
+  recupero dell'account piattaforma e valutazione successiva del 2FA.
+- Definire dettagli dell'accesso di assistenza/emergenza, durata dei
+  collegamenti di primo accesso, matrice puntuale dei permessi e tutele
+  per operazioni distruttive o fiscalmente rilevanti.
+- Verificare le condizioni effettive del provider FatturaPA e della sua
+  conservazione documentale, non soltanto l'affermazione commerciale.
+
+5. BLOCCO 1 - INVENTARIO E BASELINE
+
+Fatto:
+- Censiti schema, tabelle condivise e aziendali, migrazioni, relazioni,
+  superfici applicative, integrazioni, configurazioni e rischi.
+- Classificati come riferimenti condivisi, ove appropriato, dati geografici
+  e alcune tabelle tecniche. I codici IVA con impostazioni/conti aziendali
+  sono stati successivamente resi aziendali.
+- Riallineati test e baseline; diversi test rilevanti sono stati resi
+  tracciabili senza includere artefatti di debug o segreti.
+
+Da fare:
+- Aggiornare l'inventario reale di file, log, comandi, cron, query dirette,
+  processi e dipendenze, soprattutto per i blocchi 8 e 9.
+- Verificare la classificazione residua dei dati e delle relazioni non
+  coperte, comprese quelle polimorfiche e le tabelle tecniche condivise.
+- Non considerare una ricognizione storica, un global scope o un menu
+  nascosto come prova sufficiente di isolamento.
+
+6. BLOCCO 2 - FONDAZIONI E CONTESTO
+
+Fatto:
+- Introdotti tenant con identificativo, nome e stato e contesto tenant
+  esplicito, risolto da account verificati.
+- Negati tenant assenti, non attivi o non autorizzati; nessun fallback
+  automatico al primo tenant.
+- Contesto disponibile prima del binding nei percorsi convertiti, con
+  pulizia fra richieste e, tramite middleware, fra job supportati.
+- Predisposti percorsi di piattaforma distinti e blocco globale temporaneo
+  delle operazioni aziendali.
+- Eseguiti test di isolamento, contesto, account, errori e route/config
+  cache nei casi documentati nel piano.
+
+Da fare:
+- Collegare OGNI job e comando aziendale al contesto verificato; i vecchi
+  job FatturaPA non sono ancora tutti convertiti.
+- Ripetere le verifiche di processi riutilizzati, sessioni, route/config
+  cache e pulizia del contesto dopo successi, eccezioni e retry.
+- Riesaminare il comportamento di sessioni e lavori al cambio di stato
+  azienda durante l'attesa e durante operazioni già in corso.
+
+7. BLOCCO 3 - DATI E RELAZIONI
+
+Fatto:
+- Aggiunti tenant_id, scope, controlli delle scritture e vincoli alle
+  principali tabelle aziendali, documenti, righe e associazioni.
+- Inseriti vincoli composti per relazioni fra tabelle tenant, inclusi casi
+  ponte; rafforzate associazioni polimorfiche e controlli sugli account.
+- Riviste unicità di codici, SKU, barcode, seriali, IVA e identificativi
+  documentali nell'ambito corretto.
+- Isolate impostazioni aziendali, indirizzi, piano dei conti, cache e query
+  dirette esaminate. Verificati import transazionali e ID di altri tenant.
+- Predisposti dati di prova per almeno due aziende senza svuotare tabelle.
+- Il piano registra la chiusura del blocco 3 per i percorsi convertiti,
+  dopo suite completa da 180 test e 1077 asserzioni.
+
+Da fare:
+- Ricontrollare vincoli e indici sul database dell'ambiente effettivo e
+  ripetere i test negativi sui nuovi percorsi e sulle query massive.
+- Verificare file, log, API e automazioni nei blocchi successivi; la
+  chiusura del blocco 3 non prova il loro isolamento.
+- Preservare i controlli in assenza di contesto, sugli ID manipolati,
+  sulle associazioni incrociate e sui modelli caricati in precedenza.
+
+8. BLOCCO 4 - ACCOUNT, ACCESSI E PERMESSI
+
+Fatto:
+- Login e creazione account unificati, instradamento al guard corretto,
+  reset password legato a tipo e identificativo dell'account.
+- Registro email globale e vincoli MySQL senza trigger; validazione delle
+  collisioni e prenotazione transazionale delle email.
+- Primo amministratore aziendale creato dalla piattaforma; amministratore
+  piattaforma creato tramite seeder esplicito e configurazione protetta.
+- Verificati sessioni disattivate, accessi fra guard e tenant e cambio
+  ruolo fra sessioni simulate; corretto un ruolo rimasto in memoria.
+- Protezione dell'ultimo admin attivo, provata con due processi MySQL:
+  una modifica riesce e l'altra viene rifiutata. Verificata anche la
+  concorrenza nella prenotazione email.
+- Audit consultabile dalla piattaforma; rimossi percorsi e viste aziendali
+  di audit precedenti. Conservazione e protezione complete restano al 9.
+- Suite successive: 214 test/1210 asserzioni e, dopo le verifiche integrate,
+  231 test/1280 asserzioni, entrambe eseguite dal committente.
+
+Da fare:
+- Eventuali prove con browser/sessioni realmente indipendenti e compatibilità
+  dell'hosting. Verificare sessioni già aperte dopo sospensione o revoca.
+- Implementare e collaudare il supporto piattaforma con consenso/emergenza
+  soltanto dopo le protezioni di accesso, file e audit necessarie.
+- Rivedere procedure di account, inviti, reset, ultimo admin, audit e
+  recupero piattaforma nel collaudo finale.
+
+9. BLOCCO 5 - MODULI PER AZIENDA
+
+Fatto:
+- Catalogo e impostazioni persistenti per otto moduli:
+  DDT da fattura, work order, assistenza, contabilità, invio FatturaPA,
+  conto terzi, agenti e agenda.
+- Scelta e aggiornamento esclusivamente dalla piattaforma; nessun fallback
+  a valori globali se la configurazione aziendale è mancante.
+- Rotte registrate indipendentemente dal tenant e controlli per richiesta;
+  verificati anche route cache, accessi diretti, portali e riattivazione.
+- Dati conservati quando il modulo è spento; DDT conto terzi in sola lettura
+  con protezioni per dettaglio, PDF e percorsi di scrittura esaminati.
+- Suite completa del committente: 247 test e 1376 asserzioni.
+
+Da fare:
+- Completare e testare i controlli nei job, cron, notifiche e comandi.
+- Verificare ancora tutte le dipendenze effettive tra moduli e gli accessi
+  indiretti; non introdurre dipendenze ipotetiche senza approvazione.
+- Collaudare conservazione dati, sessioni e job durante disattivazione e
+  riattivazione. Aggiornare lo stato formale del blocco dopo tali prove.
+
+10. BLOCCO 6 - IMPOSTAZIONI E NUMERAZIONE
+
+Fatto e dichiarato completo dal committente:
+- Impostazioni e dati aziendali, indirizzi, riferimenti ai loghi e piano
+  dei conti isolati nei percorsi verificati.
+- La piattaforma sceglie i valori iniziali dei cinque tipi documentali
+  alla creazione; default 1, valido per l'anno di creazione. Negli anni
+  successivi si parte da 1.
+- Contatori per tenant, anno, tipo e sezionale predefinito, con transazione
+  e lock. I numeri assegnati non sono riutilizzati dopo cancellazione.
+- Bozze senza numero definitivo; assegnazione alla conferma/emissione,
+  blocco del cambio anno per documenti numerati e stato distinto da inviato.
+- PDF bozza consentito se marcato; invio e XML vietati prima dell'emissione.
+  Prima nota e scadenze delle fatture attive vengono create dopo emissione.
+- DDT di carico: numero e data del committente, senza progressivo interno;
+  unicità per azienda, committente, numero e anno. DDT di scarico numerato
+  secondo le regole aziendali.
+- Eliminati i vecchi calcoli delle anteprime; verificati concorrenza,
+  rollback, percorsi indiretti, XML/PDF, impostazioni e isolamento.
+- Suite completa del committente: 270 test e 1580 asserzioni.
+
+Da verificare nel collaudo complessivo:
+- Ripetere i flussi documentali con integrazioni, moduli e job definitivi.
+- L'invio reale al provider non è stato effettuato e non è implicito nella
+  chiusura di questo blocco.
+
+11. BLOCCO 7 - ASSISTENZA, FATTURAPA E OPZIONI
+
+Fatto:
+- Tariffe e soglie assistenza per azienda, con default e gestione da
+  piattaforma e amministratore aziendale; i servizi leggono il tenant.
+- Opzioni FatturaPA, parametri XML e matching prodotti per tenant e
+  modificabili dalla piattaforma; parametri infrastrutturali comuni
+  restano nella configurazione dell'installazione.
+- API key distinta per azienda, cifrata, non mostrata nei form, sostituibile
+  o rimovibile dalla piattaforma. Unicità serializzata con lock; nessun
+  fallback a una chiave applicativa globale.
+- Versione della chiave verificata dal servizio; cache PAAL isolata per
+  tenant/versione e cache matching per azienda.
+- XML e servizi leggono il contesto aziendale; nuovi percorsi FatturaPA
+  separati per tenant e controllo traversal. Isolamento dei file non ancora
+  certificato: serve il blocco 9.
+- Report download passive usa il recapito aziendale solo se abilitato;
+  non usa più il destinatario fisso. Non equivale a email per ogni evento.
+- Endpoint pubblico autonomo fatturapa-json.php disabilitato; diagnostica
+  autenticata senza chiavi in input e con protezione di informazioni sensibili.
+- Test simulati di credenziali, cache, matching, XML/PDF, invii e passive.
+  Suite completa del committente: 290 test e 1712 asserzioni, PRIMA degli
+  incrementi successivi del blocco 8.
+
+Da fare:
+- Completare job, polling e automazioni nel blocco 8 e file/accessi nel 9;
+  eseguire una verifica integrata completa prima della chiusura.
+- Gestire e segnalare SOLO alla piattaforma eventi non attribuibili con
+  certezza; non assegnarli automaticamente a un'azienda.
+- L'isolamento Pool/PAAL per chiave è stato confermato dal committente, ma
+  non è stato dimostrato dalla guida pubblica esaminata. Verificarlo nelle
+  condizioni contrattuali e con prove autorizzate prima della produzione.
+- Provare con due processi la concorrenza sull'unicità delle chiavi; provare
+  cambio, revoca, errori del provider, cache e nessuna contaminazione.
+- Non sono stati verificati invii o ricezioni reali. Eseguire prove reali
+  solo previa autorizzazione esplicita e con soggetti/documenti appropriati.
+- Valutare la protezione dei payload notification_data, che possono contenere
+  URL SAS: sono nascosti nella serializzazione, ma non risultano cifrati.
+- Proteggere APP_KEY e il suo backup. La rotazione deve mantenere la vecchia
+  chiave tramite APP_PREVIOUS_KEYS e prevedere la ricifratura prima di
+  rimuoverla; un comando di ricifratura non risulta implementato.
+- Terminare la classificazione delle restanti opzioni applicative, compresi
+  regime contabile, mittente, recapiti e impostazioni non ancora esaminate.
+
+12. BLOCCO 8 - JOB, ATTIVITÀ PIANIFICATE E CRON
+
+Fatto finora:
+- I tre comandi assistenza/agenda richiedono un tenant esplicito, verificano
+  stato e modulo e risolvono i servizi nel contesto corretto. I fallimenti
+  rilevati producono un codice di uscita non riuscito.
+- Aggiunto un primo job RunTenantAutomation e un dispatcher per scadenze e
+  notifiche assistenza e reminder agenda. La pianificazione usa slot e
+  token persistenti per evitare nuove accodature mentre un lavoro è pendente.
+  Orari previsti: scadenze 07:50, notifiche 08:00, agenda ogni cinque minuti.
+- Aggiunto mantenimento durevole su database per i job supportati quando
+  tenant o modulo è disattivo, senza consumare un tentativo di esecuzione;
+  previsto il reinserimento in coda alla riattivazione e il fallimento dei
+  job il cui tenant non esiste più.
+- Retry_after del database previsto superiore al timeout dei job: default
+  360 secondi rispetto a timeout job di 300. Va verificata la configurazione
+  reale e la capacità dell'hosting di interrompere i processi.
+- Aggiunto registro delle email automatiche assistenza/agenda: esito incerto
+  mostrato alla piattaforma, due azioni di risoluzione e blocco MySQL per
+  evitare risoluzioni simultanee a un invio in corso.
+- Cron HTTP: token solo nell'header e verifica HTTPS tramite richiesta;
+  non fidarsi di header proxy non verificati.
+- Polling FatturaPA: i fallimenti di verifica/recupero e gli eventi privi
+  di identificativo non sono più presentati come successo. Questa correzione
+  NON rende automaticamente tenant-aware l'intero polling.
+
+Da fare per chiudere il blocco 8:
+[ ] Collegare TUTTI i job FatturaPA al tenant esplicito e verificato,
+    prima della costruzione dei servizi; pulire il contesto in ogni esito.
+    In particolare: PollFatturapaNotifications, DownloadReceivedInvoices,
+    ProcessReceivedInvoices, ArchiveOldReceivedInvoices e
+    DownloadPoolNotificationFiles, comprese le chiamate indirette.
+[ ] Sostituire la vecchia schedulazione FatturaPA globale ancora presente
+    in routes/console.php con il dispatcher tenant-aware. Applicare gli
+    intervalli in minuti, le opzioni e lo stato effettivo di ciascuna azienda.
+[ ] Completare download, elaborazione e archiviazione delle passive,
+    rispettando i rispettivi interruttori e l'età di archiviazione.
+[ ] Non perdere attività se un evento è salvato ma l'accodamento successivo
+    fallisce; deduplicare elaborazioni e accessi al provider tra retry e
+    invocazioni simultanee. Non trattare errori o risultati parziali come
+    un successo. Rivedere i catch e i report dei servizi esistenti.
+[ ] Applicare i controlli di modulo, tenant sospeso/eliminato e attesa
+    durevole anche ai job FatturaPA. Verificare che job manuali, sync e
+    code database non aggirino il middleware.
+[ ] Rivedere tutti i comandi: fatturapa:poll, fatturapa:test,
+    fatturapa:simulate, fatturapa:pool-download-files,
+    fatturapa:link-purchase-metadata, prodotti/matching, backfill contabile,
+    promozione utenti e altri comandi applicabili. Richiedere tenant certo
+    oppure una modalità piattaforma esplicitamente autorizzata.
+[ ] Convertire e verificare cron/fatturapa.php, cron/schedule.php,
+    cron/queue-worker.php e CronController. Evitare che la vecchia
+    esecuzione globale o la chiamata diretta aggirino i controlli.
+[ ] Gestire job in esecuzione o riservati quando cambiano tenant/modulo;
+    verificare prenotazioni scadute, retry_after, timeout e più worker.
+    Il controllo sulla prenotazione nel codice non sostituisce una prova
+    del comportamento completo del worker Laravel in caso di concorrenza.
+[ ] Gestire arresto improvviso, job falliti, errori di database e token
+    di pianificazione rimasti pendenti; evitare che un'automazione rimanga
+    bloccata per sempre o sia eseguita due volte. Documentare recovery.
+[ ] Attuare la regola specifica sui promemoria scaduti dopo sospensione:
+    non inviarli automaticamente, segnalarli e prevederne la verifica.
+    L'attuale ripresa dei job e la ricerca dei reminder dovuti non dimostrano
+    ancora questa regola: verificare e correggere prima dello sblocco.
+[ ] Verificare che le email incerte non vengano reinviate automaticamente,
+    anche dopo crash, cambi destinatario, invii parziali e concorrenza.
+    La risposta positiva del server di posta non prova la consegna finale.
+[ ] Non aggiungere email automatiche sugli eventi FatturaPA: il committente
+    ha scelto di mantenerli consultabili nell'applicazione.
+[ ] Definire e testare segnalazione alla piattaforma di eventi FatturaPA
+    non attribuibili e di errori operativi senza esporre chiavi o URL SAS.
+[ ] Collaudare due tenant consecutivi nello stesso worker, retry, fallimenti,
+    tenant sospesi/eliminati, moduli disabilitati, intervalli diversi,
+    doppia esecuzione e ripristino dopo interruzioni.
+[ ] Documentare comandi CLI/HTTP, autorizzazioni, requisiti MySQL, proxy,
+    durata dei job, limiti dell'hosting e procedure operative/fallimenti.
+
+13. BLOCCO 9 - FILE, CACHE, SESSIONI E LOG
+
+Parzialmente già fatto:
+- Firme DDT e work order spostate su disco privato dedicato nei percorsi
+  verificati; loghi previsti come pubblici. Test negativi e PDF dedicati.
+- Nuovi percorsi FatturaPA comprendono il tenant. Cache PAAL e matching
+  sono separate nei percorsi convertiti; chiavi email non sono mostrate.
+- Audit di lettura disponibile alla piattaforma, non agli amministratori
+  aziendali. Rimosse alcune esposizioni precedenti.
+
+Da fare:
+[ ] Inventariare ogni logo, PDF, XML, ricevuta, allegato, firma, export,
+    file temporaneo, disco, URL, symlink e percorso diretto.
+[ ] Classificare esplicitamente pubblico/riservato. I documenti e le firme
+    riservate devono stare su storage non direttamente pubblico.
+[ ] Autorizzare ogni download rispetto a utente, tenant e documento;
+    verificare sia le rotte Laravel sia accessi diretti e public/storage.
+[ ] Individuare collisioni di nome e percorsi fra aziende e separare tutte
+    le chiavi cache, i lock e i contenuti generati nell'ambito corretto.
+[ ] Riesaminare sessioni, rigenerazione, revoca e contaminazione fra guard
+    e processi di lunga durata. Verificare le impostazioni del server reale.
+[ ] Inventariare log e audit: accesso solo piattaforma, tenant corretto,
+    niente credenziali, payload riservati, URL con token o dati superflui.
+[ ] Implementare/verificare la conservazione audit di un anno e la relativa
+    cancellazione automatica; definire il trattamento dei log aziendali
+    nella cancellazione del tenant, salvo obblighi applicabili.
+[ ] Eliminare o restringere eventuali operazioni globali di pulizia/truncate;
+    distinguere chiaramente manutenzione piattaforma e operazioni aziendali.
+[ ] Verificare il symlink nello specifico ambiente di deploy: il collegamento
+    locale è ignorato da Git e non dimostra la configurazione di produzione.
+[ ] Non migrare file storici solo perché richiesto dal testo originario:
+    il committente ha escluso dati reali da salvare. Valutare eventuali
+    file di prova e vecchie esposizioni senza cancellazioni non autorizzate.
+[ ] Testare accessi diretti e incrociati, URL manipolati, symlink, collisioni,
+    cache, audit e pulizia su almeno due tenant.
+
+14. BLOCCO 10 - INTERFACCIA PIATTAFORMA E AZIENDA
+
+Già predisposto:
+- Creazione azienda/primo admin e gestione moduli dalla piattaforma.
+- Form per impostazioni assistenza e FatturaPA e recapiti; le chiavi
+  salvate non vengono visualizzate.
+- Vista piattaforma per audit e per la verifica di email con esito incerto.
+
+Da fare:
+[ ] Completare sospensione/riattivazione e gestione dello stato con effetti
+    espliciti su accessi, sessioni, job, integrazioni e dati conservati.
+[ ] Completare l'assistenza con consenso inizialmente disattivo, revoca,
+    limite di 30 minuti alle sessioni già aperte e percorso d'emergenza
+    motivato/tracciato. Definire e registrare i dettagli ancora aperti.
+[ ] Mostrare moduli, dipendenze, configurazione effettiva e conseguenze
+    della disattivazione senza esporre segreti.
+[ ] Registrare attore e modifiche ai moduli e alle impostazioni sensibili;
+    verificare autorizzazioni della piattaforma rispetto agli admin aziendali.
+[ ] Verificare accessibilità, messaggi, validazione, concorrenza delle
+    modifiche e tentativi diretti di utenti non autorizzati.
+[ ] Definire procedure per errori, esiti email incerti e arretrati segnalati.
+
+15. BLOCCO 11 - INIZIALIZZAZIONE E RILASCIO SENZA DATI STORICI
+
+Il prompt storico del piano prevede la migrazione della prima azienda
+esistente. Il committente ha invece specificato che non ci sono dati reali
+da mantenere e che il sistema parte nuovo. Non introdurre una migrazione
+di dati storici o continuità non richiesta.
+
+Resta necessario:
+[ ] Aggiornare formalmente il blocco 11 e i criteri finali del piano che
+    parlano ancora di tenant originario e dati da migrare.
+[ ] Definire la sequenza di installazione, migrazioni, configurazione
+    infrastrutturale, seeder espliciti, account piattaforma e prima azienda.
+[ ] Verificare l'ambiente e l'autorizzazione prima di qualsiasi operazione
+    distruttiva, anche su database di test o demo condivisi.
+[ ] Preparare un runbook di deploy, backup preventivo dove applicabile,
+    finestra di manutenzione, controlli di stop/go e rollback effettivo.
+[ ] Non assumere che rollback DDL MySQL sia transazionale; verificare stato
+    schema dopo errori e gestire eventuali migrazioni applicate a metà.
+[ ] Definire come evitare o riconciliare scritture successive al taglio:
+    ripristinare un backup precedente può perdere nuove modifiche.
+[ ] Eseguire una prova su ambiente isolato e ottenere approvazione prima di
+    intervenire su un ambiente reale.
+
+16. BACKUP, EXPORT, CANCELLAZIONE E OBBLIGHI OPERATIVI
+
+Questi requisiti attraversano più blocchi e non sono dimostrati dal
+superamento delle suite applicative.
+
+- Backup almeno giornaliero; obiettivo di perdita dati circa 24 ore e
+  ripristino servizio o singolo tenant entro 24 ore, da verificare.
+- Conservazione backup tecnici 90 giorni; copia sull'hosting e copia esterna.
+  Entrambe cifrate, con chiavi custodite separatamente. La destinazione
+  esterna e i relativi costi/permessi sono ancora da scegliere.
+- Definire e provare il ripristino di una sola azienda, con file e relazioni,
+  senza alterare dati o documenti di altre aziende.
+- Export richiesto dall'azienda ed eseguito soltanto dalla piattaforma:
+  ZIP con dati in formati aperti e documenti originali. Definire esattamente
+  contenuti, formati, autorizzazioni, consegna sicura e prove di isolamento.
+- Cancellazione azienda solo su richiesta approvata dalla piattaforma dopo
+  controllo degli obblighi di conservazione: obiettivo rimozione di dati,
+  file e credenziali attivi entro 30 giorni. I vecchi backup possono restare
+  fino alla scadenza dei 90 giorni con protezioni contro riattivazione.
+- Separare i backup tecnici dagli obblighi fiscali e documentali. Definire
+  procedure, responsabilità, monitoraggio, test periodici e recupero chiavi.
+
+17. BLOCCO 12 - COLLAUDO COMPLETO E RILASCIO
+
+Prima di aprire il servizio:
+[ ] Due o più aziende con dati simili e moduli differenti; testare lettura,
+    ricerca, stampa, export, modifica, cancellazione e richieste manipolate.
+[ ] Verificare login web/worker/agent, reset, inviti, ruoli, ultimo admin,
+    sospensione, riattivazione e sessioni già aperte.
+[ ] Provare duplicati ammessi fra tenant e vietati nello stesso ambito;
+    testare concorrenza delle numerazioni e dei cambi sensibili.
+[ ] Simulare invio/ricezione FatturaPA, XML/PDF, revoca chiave, errori
+    provider, cache, eventi non attribuibili e file dei due tenant.
+[ ] Testare job consecutivi nello stesso worker, scheduler, cron CLI/HTTP,
+    retry, interruzioni, code fallite, scadenze e idempotenza delle email.
+[ ] Testare storage pubblico/privato, symlink, accessi incrociati, sessioni,
+    audit, log e assenza di segreti.
+[ ] Provare backup e ripristino, incluso il ripristino di una sola azienda;
+    confrontare dati, conti, documenti, numerazioni e file pertinenti.
+[ ] Eseguire test mirati, poi suite completa e controlli di progetto.
+    Registrare comandi, ambiente, risultati, problemi e limitazioni.
+[ ] Verificare hosting, monitoraggio, operatività, assistenza, rollback,
+    sicurezza delle chiavi e responsabilità di gestione.
+[ ] Ottenere approvazione esplicita prima di rimuovere il blocco di
+    transizione o intervenire in produzione.
+
+18. VERIFICHE ESEGUITE E LORO LIMITI
+
+Suite complete comunicate dal committente:
+- Blocco 3: 180 test, 1077 asserzioni, per i percorsi allora convertiti.
+- Blocco 4: 214/1210 e successivamente 231/1280 dopo verifiche integrate.
+- Blocco 5: 247/1376.
+- Blocco 6: 270/1580; il committente ha dichiarato completo il blocco.
+- Incremento blocco 7: 290/1712. Non copre le modifiche successive del 8.
+
+Test mirati successivi:
+- Gestione email affidabile, autorizzazioni e contesto: 62 test, 224
+  asserzioni, prima degli ultimi incrementi della coda.
+- Dispatcher, job, sospensioni, retry, configurazione e cron: 66 test,
+  278 asserzioni; ulteriori verifiche polling: 2 test, 6 asserzioni.
+  I gruppi si sovrappongono: non sommare i conteggi.
+- Test delle integrazioni FatturaPA eseguiti con provider simulato; nessun
+  invio reale autorizzato o dimostrato.
+- Sintassi PHP e git diff --check verificati sui file interessati nei
+  rispettivi incrementi. Non sostituiscono il collaudo completo.
+- Le tabelle temporanee 000012-000014 usate nei test mirati sono state
+  rimosse dal solo database di test dopo controllo che fossero vuote e che
+  le migrazioni non fossero registrate. Questo dato descrive l'ultimo
+  ripristino effettuato, non garantisce lo stato attuale dell'ambiente.
+- Per prove rapide si è usato RefreshDatabaseState::$migrated = true solo
+  dopo aver preparato lo schema di test: non usare tale scorciatoia senza
+  verificare database, migrazioni e schema. Mai eseguire migrate:fresh o
+  operazioni distruttive su un database condiviso senza autorizzazione.
+- La suite completa deve essere ripetuta dall'utente dopo il completamento
+  degli incrementi; non considerare i test mirati come una suite completa.
+
+19. ORDINE RACCOMANDATO PER CONCLUDERE
+
+1. Completare il blocco 8: FatturaPA, cron, tutti i comandi, job sospesi,
+   scadenze, idempotenza e recupero dagli arresti; risolvere la regola dei
+   promemoria scaduti e provare i casi concorrenti.
+2. Verificare integratamente il blocco 7 con le automazioni definitive;
+   mantenere separata la decisione di non inviare email per eventi FatturaPA.
+3. Completare il blocco 9 su file, cache, sessioni, audit e log.
+4. Completare blocco 10, consenso/assistenza, sospensione e interfaccia.
+5. Adeguare il blocco 11 alla partenza senza dati reali; predisporre deploy,
+   export, backup/ripristino, cancellazione e rollback verificabili.
+6. Verificare hosting, provider, posta e obiettivi operativi; completare
+   il blocco 12 e far eseguire al committente la suite completa.
+7. Rivedere tutti i criteri finali con l'utente e chiedere approvazione
+   esplicita prima di sbloccare o pubblicare il sistema.
+
+20. RIFERIMENTI PRINCIPALI NEL REPOSITORY
+
+- PIANO_MULTI_TENANT.txt: decisioni, inventario, cronologia e prompt.
+- app/Services/TenantContext.php; app/Models/Concerns/BelongsToTenant.php.
+- app/Services/TenantFeatures.php; app/Models/TenantFeature.php.
+- app/Models/Concerns/HasDocumentNumber.php;
+  app/Services/DocumentNumbering.php.
+- app/Models/TenantAssistanceSettings.php;
+  app/Models/TenantFatturapaSettings.php.
+- app/Services/FatturapaService.php; app/Services/PassiveInvoiceService.php;
+  app/Services/TenantFatturapaStorage.php.
+- app/Services/ReliableTenantMail.php; app/Models/TenantMailDelivery.php.
+- app/Services/TenantAutomationDispatcher.php; app/Services/HeldTenantJobs.php;
+  app/Jobs/RunTenantAutomation.php; app/Jobs/Middleware/RequireTenantContext.php.
+- app/Http/Controllers/PlatformTenantController.php;
+  app/Http/Controllers/CronController.php; routes/web.php; routes/console.php.
+- app/Support/TenantTransitionLock.php: blocco di transizione ancora attivo.
+- database/migrations/2026_12_03_000012_create_tenant_mail_deliveries.php;
+  database/migrations/2026_12_03_000013_create_tenant_held_jobs.php;
+  database/migrations/2026_12_03_000014_create_tenant_automation_schedules.php.
+  Le ultime due migrazioni sono file nuovi non ancora tracciati al momento
+  di questa fotografia; non presumerle applicate in altri ambienti.
+- tests/Feature/TenantContextTest.php; TenantFatturapaSettingsTest.php;
+  TenantAssistanceSettingsTest.php; TenantReliableMailTest.php;
+  TenantTransitionLockTest.php; DocumentNumberingTest.php.
+- README.md; FATTURAPA_GUIDE.md; CRON_JOBS_GUIDE.md. Alcuni esempi storici
+  descrivono flussi precedenti e non autorizzano l'attivazione durante la
+  transizione.
+
+FINE DOCUMENTO

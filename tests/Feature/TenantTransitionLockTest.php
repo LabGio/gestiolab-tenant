@@ -7,9 +7,12 @@ use App\Jobs\DownloadPoolNotificationFiles;
 use App\Jobs\DownloadReceivedInvoices;
 use App\Jobs\PollFatturapaNotifications;
 use App\Jobs\ProcessReceivedInvoices;
+use App\Http\Controllers\CronController;
 use App\Models\User;
 use App\Support\TenantTransitionLock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +35,35 @@ class TenantTransitionLockTest extends TestCase
         $this->post('/products', [])->assertStatus(503);
         $this->get('/storage/private-document.pdf')->assertStatus(503);
         $this->get('/cron/schedule')->assertStatus(503);
+    }
+
+    public function test_cron_requires_https_and_token_header(): void
+    {
+        config(['cron.token' => 'cron-test-token']);
+        $controller = new CronController();
+        $kernel = \Mockery::mock(Kernel::class);
+        $kernel->shouldReceive('call')->once()->with('schedule:run', ['--no-interaction' => true])->andReturn(0);
+        $kernel->shouldReceive('output')->once()->andReturn('');
+
+        foreach ([
+            Request::create('https://localhost/cron/schedule?token=cron-test-token'),
+            Request::create('http://localhost/cron/schedule', 'GET', [], [], [], [
+                'HTTP_X_CRON_TOKEN' => 'cron-test-token',
+                'HTTP_X_FORWARDED_PROTO' => 'https',
+            ]),
+        ] as $request) {
+            try {
+                $controller->schedule($request, $kernel);
+                $this->fail('La richiesta cron non deve essere autorizzata.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+                $this->assertSame(403, $exception->getStatusCode());
+            }
+        }
+
+        $request = Request::create('https://localhost/cron/schedule', 'GET', [], [], [], [
+            'HTTP_X_CRON_TOKEN' => 'cron-test-token',
+        ]);
+        $this->assertSame(200, $controller->schedule($request, $kernel)->getStatusCode());
     }
 
     public function test_standalone_fatturapa_endpoint_is_blocked_even_with_valid_cron_token(): void

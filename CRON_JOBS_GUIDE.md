@@ -2,13 +2,18 @@
 
 Questa guida elenca i file reali da schedulare in cron per GestioLab e quando usarli.
 
+> **Transizione multi-tenant:** scheduler e worker sono bloccati. Gli esempi
+> seguenti descrivono anche percorsi precedenti e non devono essere attivati
+> finché il blocco 8 non sarà completato e verificato.
+
 ## Configurazione consigliata
 
 Con la configurazione attuale del progetto:
 
 - le schedule Laravel sono definite in `routes/console.php`;
 - la coda di default e `database` (`config/queue.php`);
-- `PollFatturapaNotifications` viene schedulato come job in coda, non inline.
+- assistenza e agenda vengono accodate dal dispatcher aziendale;
+- la conversione delle automazioni FatturaPA è ancora da completare.
 
 Quindi, in produzione, la configurazione standard richiede **due cron job**:
 
@@ -29,12 +34,12 @@ Cron consigliato:
 * * * * * /usr/bin/php /home/giovanni/progetti/gestiolab/cron/schedule.php >> /home/giovanni/progetti/gestiolab/storage/logs/cron-schedule.log 2>&1
 ```
 
-Questo file gestisce oggi queste esecuzioni:
+Il dispatcher aziendale prevede queste esecuzioni:
 
 - `assistance:expire-subscriptions` alle `07:50`;
 - `assistance:notify-subscriptions` alle `08:00`;
 - `agenda:send-reminder-emails` ogni 5 minuti;
-- `PollFatturapaNotifications` ogni 5 minuti.
+- il polling FatturaPA resta da collegare agli intervalli aziendali.
 
 ### 2. `cron/queue-worker.php`.
 
@@ -53,7 +58,12 @@ Il wrapper avvia `queue:work` in modalita controllata:
 - legge la coda configurata;
 - processa i job disponibili;
 - si ferma quando la coda e vuota;
-- esce entro circa 55 secondi, cosi il cron successivo non si accavalla facilmente.
+- verifica il limite di tempo tra un lavoro e il successivo: un singolo job
+  può durare più di 55 secondi.
+
+Per i job aziendali usare `QUEUE_CONNECTION=database` e un
+`DB_QUEUE_RETRY_AFTER` maggiore del timeout massimo del job; il default
+previsto è 360 secondi per job con timeout di 300 secondi.
 
 Variabili opzionali supportate:
 

@@ -31,7 +31,7 @@ class TenantFatturapaSettings extends Model
 
     public const LABELS = [
         'polling_enabled' => 'Polling attivo',
-        'polling_interval' => 'Intervallo polling (secondi)',
+        'polling_interval' => 'Intervallo polling (secondi, multiplo di 60)',
         'polling_timezone' => 'Fuso orario polling',
         'passive_enabled' => 'Fatture passive attive',
         'passive_auto_download' => 'Download automatico passive',
@@ -80,7 +80,7 @@ class TenantFatturapaSettings extends Model
     {
         return [
             'polling_enabled' => 'required|boolean',
-            'polling_interval' => 'required|integer|min:1|max:4294967295',
+            'polling_interval' => 'required|integer|min:60|max:4294967295|multiple_of:60',
             'polling_timezone' => 'required|timezone',
             'passive_enabled' => 'required|boolean',
             'passive_auto_download' => 'required|boolean',

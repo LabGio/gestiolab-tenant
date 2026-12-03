@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\BlockBusinessDuringTransition;
+use App\Jobs\RunTenantAutomation;
 use App\Models\Customer;
 use App\Models\CustomerSubscription;
 use App\Models\PlatformAccount;
@@ -16,11 +17,17 @@ use App\Services\TenantContext;
 use App\Services\AssistanceNotificationService;
 use App\Services\AgendaService;
 use App\Services\ReliableTenantMail;
+use App\Services\TenantAutomationDispatcher;
 use App\Services\TicketInvoicingService;
 use App\Support\TenantTransitionLock;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -100,6 +107,113 @@ class TenantAssistanceSettingsTest extends TestCase
         $tenant->update(['status' => Tenant::STATUS_SUSPENDED]);
         $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
         Artisan::call('assistance:expire-subscriptions', ['--tenant' => (string) $tenant->id]);
+    }
+
+    public function test_queued_automation_resolves_and_clears_the_tenant_context(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['assistance' => true]);
+        Bus::dispatchSync(new RunTenantAutomation($tenant->id, 'assistance-expire'));
+
+        $this->expectException(\LogicException::class);
+        app(TenantContext::class)->current();
+    }
+
+    public function test_dispatcher_respects_daily_schedule_modules_and_pending_work(): void
+    {
+        $queueName = 'tenant-dispatch-test-'.Str::uuid();
+        config([
+            'app.timezone' => 'UTC',
+            'queue.default' => 'database',
+            'queue.connections.database.queue' => $queueName,
+            'queue.connections.database.retry_after' => 360,
+        ]);
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['assistance' => true, 'agenda' => false]);
+        $disabled = Tenant::create(['name' => 'B', 'status' => 'active']);
+        $disabled->featureSettings()->update(['assistance' => false, 'agenda' => false]);
+        $suspended = Tenant::create(['name' => 'C', 'status' => 'suspended']);
+        $suspended->featureSettings()->update(['assistance' => true, 'agenda' => true]);
+        $dispatcher = app(TenantAutomationDispatcher::class);
+
+        $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 07:49:00', 'UTC')));
+        $this->assertSame(1, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 07:50:00', 'UTC')));
+        $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 07:50:00', 'UTC')));
+        $this->assertSame(1, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:00:00', 'UTC')));
+        $this->assertSame(0, $dispatcher->dispatchForTenant($disabled, Carbon::parse('2026-12-03 08:00:00', 'UTC')));
+        $this->assertSame(0, $dispatcher->dispatchForTenant($suspended, Carbon::parse('2026-12-03 08:00:00', 'UTC')));
+        $this->assertSame(2, DB::table('jobs')->where('queue', $queueName)->count());
+
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        Queue::connection('database')->pop($queueName)->fire();
+        $this->assertDatabaseHas('tenant_automation_schedules', [
+            'tenant_id' => $tenant->id, 'automation' => 'assistance-expire', 'pending_token' => null,
+        ]);
+        $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:10:00', 'UTC')));
+        $this->assertSame(1, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-04 07:50:00', 'UTC')));
+    }
+
+    public function test_agenda_dispatch_waits_for_previous_job_before_next_slot(): void
+    {
+        $queueName = 'tenant-dispatch-test-'.Str::uuid();
+        config([
+            'app.timezone' => 'UTC',
+            'queue.default' => 'database',
+            'queue.connections.database.queue' => $queueName,
+            'queue.connections.database.retry_after' => 360,
+        ]);
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['assistance' => false, 'agenda' => true]);
+        $dispatcher = app(TenantAutomationDispatcher::class);
+        $this->assertSame(1, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:00:00', 'UTC')));
+        $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:05:00', 'UTC')));
+
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        $this->mock(AgendaService::class)->shouldReceive('sendDueReminderEmails')->once()
+            ->andReturn(['due' => 0, 'sent' => 0, 'skipped' => 0, 'failed' => 0]);
+        Queue::connection('database')->pop($queueName)->fire();
+        $this->assertSame(1, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:05:00', 'UTC')));
+        $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:05:00', 'UTC')));
+    }
+
+    public function test_failed_automation_keeps_schedule_pending_until_retries_are_exhausted(): void
+    {
+        $queueName = 'tenant-retry-test-'.Str::uuid();
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['assistance' => true]);
+        $token = (string) Str::uuid();
+        DB::table('tenant_automation_schedules')->insert([
+            'tenant_id' => $tenant->id, 'automation' => 'assistance-notify',
+            'last_slot' => '2026-12-03', 'pending_token' => $token,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $queue = Queue::connection('database');
+        $queue->push(new RunTenantAutomation($tenant->id, 'assistance-notify', $token), '', $queueName);
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->times(6);
+        $this->mock(AssistanceNotificationService::class)->shouldReceive('notifySubscriptions')->times(3)
+            ->andReturn(['expired' => 0, 'expiring' => 0, 'low' => 0, 'depleted' => 0, 'failed' => 1]);
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $job = $queue->pop($queueName);
+            try {
+                $job->fire();
+                $this->fail('Il job deve propagare il fallimento.');
+            } catch (\RuntimeException $exception) {
+                $this->assertStringContainsString('non riuscita', $exception->getMessage());
+                if ($attempt < 3) {
+                    $this->assertDatabaseHas('tenant_automation_schedules', [
+                        'tenant_id' => $tenant->id, 'automation' => 'assistance-notify', 'pending_token' => $token,
+                    ]);
+                    $job->release(0);
+                } else {
+                    $job->fail($exception);
+                }
+            }
+        }
+        $this->assertDatabaseHas('tenant_automation_schedules', [
+            'tenant_id' => $tenant->id, 'automation' => 'assistance-notify', 'pending_token' => null,
+        ]);
     }
 
     public function test_only_platform_can_resolve_uncertain_mail(): void

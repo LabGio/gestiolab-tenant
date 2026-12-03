@@ -19,12 +19,19 @@ trait RunsForTenant
             throw new InvalidArgumentException('Specificare un ID azienda valido con --tenant.');
         }
 
-        return app(TenantContext::class)->runForJob((int) $id, function () use ($feature, $callback): int {
+        $context = app(TenantContext::class);
+        $run = function () use ($feature, $callback): int {
             if (!app(TenantFeatures::class)->enabled($feature)) {
                 throw new RuntimeException('Modulo aziendale non abilitato: '.$feature);
             }
 
             return $callback();
-        });
+        };
+        if ($context->isResolved()) {
+            $context->assertTenant((int) $id);
+            return $run();
+        }
+
+        return $context->runForJob((int) $id, $run);
     }
 }

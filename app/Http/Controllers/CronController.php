@@ -91,17 +91,13 @@ class CronController extends Controller
         abort_if($configuredToken === '', 503, 'CRON_HTTP_TOKEN non configurato.');
         abort_unless($this->isHttpsRequest($request), 403, 'HTTPS richiesto.');
 
-        $providedToken = (string) ($request->headers->get('X-Cron-Token') ?? $request->query('token', ''));
+        $providedToken = (string) $request->headers->get('X-Cron-Token', '');
         abort_unless(hash_equals($configuredToken, $providedToken), 403, 'Token cron non valido.');
     }
 
     private function isHttpsRequest(Request $request): bool
     {
-        if ($request->isSecure()) {
-            return true;
-        }
-
-        return strtolower((string) $request->headers->get('X-Forwarded-Proto', '')) === 'https';
+        return $request->isSecure();
     }
 
     private function runSingleCommand(Kernel $kernel, string $command, array $parameters): Response

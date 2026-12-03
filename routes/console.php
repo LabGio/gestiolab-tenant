@@ -9,17 +9,8 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Assistance notifications / maintenance
-Schedule::command('assistance:notify-subscriptions')
-    ->dailyAt('08:00')
-    ->withoutOverlapping();
-
-Schedule::command('assistance:expire-subscriptions')
-    ->dailyAt('07:50')
-    ->withoutOverlapping();
-
-Schedule::command('agenda:send-reminder-emails')
-    ->everyFiveMinutes()
+Schedule::command('tenants:dispatch-automations')
+    ->everyMinute()
     ->withoutOverlapping();
 
 // The tenant-aware dispatcher is implemented in block 8; the scheduler is blocked during transition.

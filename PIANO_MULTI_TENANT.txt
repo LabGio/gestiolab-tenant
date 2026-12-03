@@ -6302,8 +6302,10 @@ attivo. Suite completa eseguita dal committente: 290 test e 1712 asserzioni
 superati.
 
 Non ancora operativi: dispatcher, cron e job tenant, applicazione degli
-intervalli e delle opzioni di automazione, notifiche email degli eventi e
-segnalazione alla piattaforma degli eventi non attribuibili. I controlli
+intervalli e delle opzioni di automazione e segnalazione alla piattaforma
+degli eventi non attribuibili. Le email
+automatiche degli eventi FatturaPA non saranno inviate per decisione del
+committente. I controlli
 completi sui file, backup e accessi restano al blocco 9. L'endpoint autonomo
 di diagnostica resta disabilitato; serve ancora una verifica integrata
 completa prima di considerare conclusa la conversione.
@@ -6364,17 +6366,28 @@ Decisioni confermate:
   la piattaforma può indicare che l'email è già stata inviata oppure
   autorizzare un nuovo invio.
 - La coda di produzione utilizzerà il driver database.
+- Il cron HTTP usa HTTPS e il token nell'header X-Cron-Token, non nell'URL.
+- Il polling FatturaPA usa intervalli in minuti interi, con minimo un
+  minuto, compatibili con il cron dell'hosting condiviso.
+- Gli eventi FatturaPA restano consultabili nell'applicazione; GestioLab
+  non invia email automatiche per tali eventi. Il report di download delle
+  passive rimane distinto.
 
-Primo incremento: i comandi assistenza e reminder agenda richiedono un
+Incrementi: i comandi assistenza e reminder agenda richiedono un
 tenant esplicito, controllano stato e modulo e risolvono i servizi nel
 contesto aziendale. I fallimenti rilevati dalle notifiche producono un
-codice di uscita non riuscito. Il blocco generale resta attivo: dispatcher,
-scheduler, job FatturaPA e sospensione durevole non sono ancora implementati.
+codice di uscita non riuscito. Dispatcher e job assistenza/agenda rispettano
+orari, moduli e tenant; i job di questi moduli vengono conservati su database
+quando l'azienda o il modulo è sospeso e ripristinati all'attivazione.
+Il blocco generale resta attivo: conversione dei job e cron FatturaPA,
+comandi manuali residui, recupero dei casi di arresto anomalo e verifiche
+integrate non sono ancora completati.
 Per le notifiche automatiche assistenza e agenda, un registro per azienda e
 destinatario evita reinvii automatici dopo esiti incerti; la piattaforma può
 confermare l'invio o autorizzare un nuovo tentativo. Il blocco MySQL impedisce
-la risoluzione mentre l'invio è in corso. Le notifiche FatturaPA automatiche
-restano da collegare. Test mirati complessivi: 62 test, 224 asserzioni.
+la risoluzione mentre l'invio è in corso. Test mirati dell'ultimo incremento:
+66 test, 278 asserzioni; ulteriori verifiche sui fallimenti del polling:
+2 test, 6 asserzioni.
 
 Spiegazione: le operazioni automatiche lavorano anche senza un utente
 collegato, quindi devono sapere per quale azienda stanno lavorando.

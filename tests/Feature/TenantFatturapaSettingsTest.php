@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\BlockBusinessDuringTransition;
+use App\Jobs\PollFatturapaNotifications;
 use App\Mail\PassiveInvoicesDownloadAllReportMail;
 use App\Models\CompanyAddress;
 use App\Models\CompanySetting;
@@ -18,6 +19,7 @@ use App\Services\FatturaXmlPreflightService;
 use App\Services\PassiveInvoiceService;
 use App\Services\TenantContext;
 use App\Services\TenantFatturapaStorage;
+use App\Support\TenantTransitionLock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Log\Events\MessageLogged;
@@ -69,6 +71,12 @@ class TenantFatturapaSettingsTest extends TestCase
         $this->assertDatabaseHas('tenant_fatturapa_settings', ['tenant_id' => $b->id, 'xml_progressivo_invio' => '00001']);
         $this->put(route('platform.tenants.fatturapa.update', $a), array_replace($values, ['notification_email' => null]))
             ->assertSessionHasErrors('notification_email');
+        $this->put(route('platform.tenants.fatturapa.update', $a), array_replace($values, ['polling_interval' => 59]))
+            ->assertSessionHasErrors('polling_interval');
+        $this->put(route('platform.tenants.fatturapa.update', $a), array_replace($values, ['polling_interval' => 90]))
+            ->assertSessionHasErrors('polling_interval');
+        $this->put(route('platform.tenants.fatturapa.update', $a), array_replace($values, ['polling_interval' => 120]))
+            ->assertSessionHasNoErrors();
         $this->put(route('platform.tenants.fatturapa.key.update', $a), ['api_key' => 'synthetic-key-one'])
             ->assertSessionHasErrors('verified')->assertSessionMissing('_old_input.api_key');
         $this->put(route('platform.tenants.fatturapa.key.update', $a), [
@@ -98,6 +106,34 @@ class TenantFatturapaSettingsTest extends TestCase
         ])->assertRedirect(route('login'));
         $this->put(route('platform.tenants.fatturapa.update', $a), $values)->assertRedirect(route('login'));
         $this->assertNull($b->fatturapaSettings()->firstOrFail()->api_key);
+    }
+
+    public function test_polling_provider_failure_is_not_reported_as_success(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $this->setKey($tenant, 'synthetic-key-one');
+        Http::fake(fn ($request) => str_contains($request->url(), '/Verify/')
+            ? Http::response('true', 200, ['Content-Type' => 'application/json'])
+            : Http::response([], 503));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Impossibile recuperare il Pool FatturaPA.');
+        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications())->handle());
+    }
+
+    public function test_polling_rejects_an_event_without_identifier(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $this->setKey($tenant, 'synthetic-key-one');
+        Http::fake(fn ($request) => str_contains($request->url(), '/Verify/')
+            ? Http::response('true', 200, ['Content-Type' => 'application/json'])
+            : Http::response(['value' => [['Name' => 'event-without-id']]]));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Notifica FatturaPA senza identificativo.');
+        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications())->handle());
     }
 
     public function test_paal_cache_is_isolated_by_tenant_and_key_rotation_and_never_used_for_rejected_keys(): void

@@ -5,14 +5,20 @@ namespace Tests\Feature;
 use App\Models\Agent;
 use App\Http\Middleware\BlockBusinessDuringTransition;
 use App\Jobs\Middleware\RequireTenantContext;
+use App\Jobs\RunTenantAutomation;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Worker;
 use App\Services\TenantContext;
+use App\Services\HeldTenantJobs;
+use App\Support\TenantTransitionLock;
 use Database\Seeders\TenantTestSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
@@ -279,6 +285,101 @@ class TenantContextTest extends TestCase
             $this->fail('Un job senza azienda valida non deve partire.');
         } catch (AuthorizationException) {
             $this->assertFalse($executed);
+        }
+    }
+
+    public function test_database_job_waits_without_consuming_attempts_until_tenant_and_feature_are_active(): void
+    {
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_SUSPENDED]);
+        $tenant->featureSettings()->update(['assistance' => false]);
+        $queueName = 'tenant-test-'.Str::uuid();
+        $queue = Queue::connection('database');
+        $queue->pushRaw('{"job":"test"}', $queueName);
+        $reserved = $queue->pop($queueName);
+        $job = new class($reserved) {
+            public function __construct(public $job) {}
+        };
+        $executed = false;
+        (new RequireTenantContext($tenant->id, 'assistance'))->handle($job, function () use (&$executed): void {
+            $executed = true;
+        });
+        $this->assertFalse($executed);
+        $this->assertDatabaseHas('tenant_held_jobs', ['tenant_id' => $tenant->id, 'attempts' => 0]);
+        $this->assertDatabaseMissing('jobs', ['queue' => $queueName]);
+        $this->assertSame(0, app(HeldTenantJobs::class)->releaseReady());
+
+        $tenant->update(['status' => Tenant::STATUS_ACTIVE]);
+        $this->assertSame(0, app(HeldTenantJobs::class)->releaseReady());
+        $tenant->featureSettings()->update(['assistance' => true]);
+        $this->assertSame(1, app(HeldTenantJobs::class)->releaseReady());
+        $this->assertDatabaseMissing('tenant_held_jobs', ['tenant_id' => $tenant->id]);
+        $restored = $queue->pop($queueName);
+        $this->assertSame(1, $restored->attempts());
+        $job->job = $restored;
+        $this->assertSame($tenant->id, (new RequireTenantContext($tenant->id, 'assistance'))
+            ->handle($job, fn () => app(TenantContext::class)->current()->id));
+        $restored->delete();
+    }
+
+    public function test_real_queued_automation_resumes_after_reactivation(): void
+    {
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_SUSPENDED]);
+        $tenant->featureSettings()->update(['assistance' => true]);
+        $queueName = 'tenant-test-'.Str::uuid();
+        $queue = Queue::connection('database');
+        $queue->push(new RunTenantAutomation($tenant->id, 'assistance-expire'), '', $queueName);
+        $queue->pop($queueName)->fire();
+        $this->assertDatabaseHas('tenant_held_jobs', ['tenant_id' => $tenant->id, 'attempts' => 0]);
+
+        $tenant->update(['status' => Tenant::STATUS_ACTIVE]);
+        $this->assertSame(1, app(HeldTenantJobs::class)->releaseReady());
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        $queue->pop($queueName)->fire();
+        $this->assertDatabaseMissing('tenant_held_jobs', ['tenant_id' => $tenant->id]);
+        $this->assertDatabaseMissing('jobs', ['queue' => $queueName]);
+    }
+
+    public function test_stale_reservation_cannot_park_a_job_reserved_by_another_worker(): void
+    {
+        $queueName = 'tenant-test-'.Str::uuid();
+        $queue = Queue::connection('database');
+        $queue->pushRaw('{"job":"test"}', $queueName);
+        $reserved = $queue->pop($queueName);
+        DB::table('jobs')->where('id', $reserved->getJobId())->increment('attempts');
+
+        try {
+            app(HeldTenantJobs::class)->park($reserved, 1, 'assistance');
+            $this->fail('Una prenotazione scaduta non deve spostare il lavoro.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('non è più riservato', $exception->getMessage());
+            $this->assertDatabaseHas('jobs', ['id' => $reserved->getJobId(), 'queue' => $queueName]);
+        } finally {
+            $reserved->delete();
+        }
+    }
+
+    public function test_held_job_for_deleted_tenant_is_requeued_to_fail_explicitly(): void
+    {
+        $queueName = 'tenant-test-'.Str::uuid();
+        $queue = Queue::connection('database');
+        $queue->pushRaw('{"job":"test"}', $queueName);
+        $reserved = $queue->pop($queueName);
+        $missingId = (int) DB::table('tenants')->max('id') + 100000;
+        app(HeldTenantJobs::class)->park($reserved, $missingId, 'assistance');
+        $this->assertSame(1, app(HeldTenantJobs::class)->releaseReady());
+        $restored = $queue->pop($queueName);
+        try {
+            (new RequireTenantContext($missingId, 'assistance'))->handle(
+                new class($restored) {
+                    public function __construct(public $job) {}
+                },
+                fn () => $this->fail('Azienda inesistente.'),
+            );
+            $this->fail('Il job deve fallire.');
+        } catch (AuthorizationException $exception) {
+            $this->assertStringContainsString('inesistente', $exception->getMessage());
+        } finally {
+            $restored->delete();
         }
     }
 
