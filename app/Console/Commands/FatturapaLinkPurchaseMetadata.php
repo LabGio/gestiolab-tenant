@@ -2,18 +2,26 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsForTenant;
 use App\Models\FatturapaNotification;
 use Illuminate\Console\Command;
 
 class FatturapaLinkPurchaseMetadata extends Command
 {
-    protected $signature = 'fatturapa:link-purchase-metadata {--dry-run : Do not write changes} {--limit=0 : Max MetaDati rows to process (0 = no limit)}';
+    use RunsForTenant;
+
+    protected $signature = 'fatturapa:link-purchase-metadata {--tenant= : ID azienda} {--dry-run : Do not write changes} {--limit=0 : Max MetaDati rows to process (0 = no limit)}';
 
     protected $description = 'Collega le notifiche Acquisto/MetaDati alla corrispondente Acquisto/Ricezione (come dettaglio).';
 
     public function handle(): int
     {
         app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        return $this->runForTenant(null, fn (): int => $this->linkMetadata());
+    }
+
+    private function linkMetadata(): int
+    {
         $dryRun = (bool) $this->option('dry-run');
         $limit = (int) $this->option('limit');
         $limit = max(0, $limit);

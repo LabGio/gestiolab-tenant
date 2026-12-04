@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // Single-entry cron runner for shared hosting.
-// Runs safe (read-only) FatturaPA workflows: Pool poll + Pool URI file downloads.
+// Dispatches the tenant-aware automations; it does not run provider calls inline.
 
 $writeError = static function (string $message): void {
     if (defined('STDERR')) {
@@ -32,35 +32,10 @@ require $projectRoot . '/vendor/autoload.php';
 $app = require $projectRoot . '/bootstrap/app.php';
 $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
 
-$exitCode = 0;
-
-$run = static function (string $command, array $params = []) use ($kernel, &$exitCode): void {
-    $code = (int) $kernel->call($command, $params);
-    $out = (string) $kernel->output();
-
-    echo "\n==== {$command} ====\n";
-    if ($out !== '') {
-        echo $out;
-        if (substr($out, -1) !== "\n") {
-            echo "\n";
-        }
-    }
-
-    if ($code !== 0) {
-        $exitCode = $code;
-    }
-};
-
-// 1) Poll Pool notifications (no sending).
-$run('fatturapa:poll');
-
-// 2) Download passive notification files via Pool URI (fallback when PAAL is failing).
-$limit = (int) (getenv('FATTURAPA_POOL_URI_DOWNLOAD_LIMIT') ?: 50);
-$run('fatturapa:pool-download-files', [
-    '--limit' => max(1, $limit),
-    '--pending-only' => 1,
-    '--only-passive' => 1,
-    '--sync' => 1,
-]);
+$exitCode = (int) $kernel->call('tenants:dispatch-automations', ['--no-interaction' => true]);
+$output = trim((string) $kernel->output());
+if ($output !== '') {
+    echo $output . "\n";
+}
 
 exit($exitCode);

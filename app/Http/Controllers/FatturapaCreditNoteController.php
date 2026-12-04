@@ -128,33 +128,9 @@ class FatturapaCreditNoteController extends Controller
                     ->with('warning', 'Impossibile recuperare lo stato da FatturaPA');
             }
 
-            // Logica semplificata come per le fatture (placeholder)
-            $docKeyToFind = $creditNote->fatturapa_key;
-            $found = false;
-
-            if (isset($poolData['documenti']) && is_array($poolData['documenti'])) {
-                foreach ($poolData['documenti'] as $doc) {
-                    if (isset($doc['id']) && $doc['id'] === $docKeyToFind) {
-                        $found = true;
-                        $creditNote->update([
-                            'fatturapa_status' => 'accepted',
-                            'fatturapa_accepted_at' => now(),
-                        ]);
-                        break;
-                    }
-                }
-            }
-
-            if (!$found) {
-                Log::warning('Nota di credito non trovata nel pool di FatturaPA', [
-                    'credit_note_id' => $creditNote->id,
-                    'fatturapa_key' => $docKeyToFind,
-                ]);
-            }
-
             return redirect()
                 ->back()
-                ->with('success', 'Stato aggiornato');
+                ->with('warning', 'L’esito richiede una verifica della notifica SdI prima di aggiornare lo stato.');
         } catch (\Exception $e) {
             Log::error('Errore nel check dello stato (nota di credito)', [
                 'credit_note_id' => $creditNote->id,

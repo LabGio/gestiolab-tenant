@@ -54,35 +54,9 @@ class CronController extends Controller
     {
         $this->authorizeRequest($request);
 
-        $output = [];
-        $exitCode = 0;
-        $limit = max(1, (int) env('FATTURAPA_POOL_URI_DOWNLOAD_LIMIT', 50));
-
-        $commands = [
-            ['fatturapa:poll', []],
-            ['fatturapa:pool-download-files', [
-                '--limit' => $limit,
-                '--pending-only' => 1,
-                '--only-passive' => 1,
-                '--sync' => 1,
-            ]],
-        ];
-
-        foreach ($commands as [$command, $parameters]) {
-            $code = (int) $kernel->call($command, $parameters);
-            $commandOutput = trim((string) $kernel->output());
-
-            $output[] = "==== {$command} ====";
-            if ($commandOutput !== '') {
-                $output[] = $commandOutput;
-            }
-
-            if ($code !== 0 && $exitCode === 0) {
-                $exitCode = $code;
-            }
-        }
-
-        return $this->plainTextResponse(implode("\n", array_filter($output)) . "\n", $exitCode === 0 ? 200 : 500);
+        return $this->runSingleCommand($kernel, 'tenants:dispatch-automations', [
+            '--no-interaction' => true,
+        ]);
     }
 
     private function authorizeRequest(Request $request): void

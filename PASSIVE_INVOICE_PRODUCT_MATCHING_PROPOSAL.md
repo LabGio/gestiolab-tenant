@@ -1,5 +1,10 @@
 # Proposta tecnica: miglioramento aggancio prodotto su fatture passive
 
+> **Proposta storica:** descrive la situazione e le fasi ipotizzate prima
+> della conversione multi-tenant; non indica automaticamente ciò che è
+> ancora da realizzare né certifica l'isolamento aziendale. Verificare il
+> codice e il piano attuale prima di usarla per decisioni operative.
+
 ## Obiettivo
 
 Rendere l'aggancio prodotto sulle righe di fattura passiva piu' affidabile, spiegabile e manutenibile, riducendo:

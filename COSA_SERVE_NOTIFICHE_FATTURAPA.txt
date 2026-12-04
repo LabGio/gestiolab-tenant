@@ -1,0 +1,182 @@
+COSA SERVE PER COMPLETARE LE NOTIFICHE FATTURAPA
+4 dicembre 2026
+======================================================================
+
+1. SCOPO E STATO ATTUALE
+
+Questo documento elenca le informazioni e le prove necessarie per completare
+in sicurezza la gestione delle notifiche FatturaPA nel piano multi-tenant.
+Non contiene credenziali, notifiche reali o dati di aziende.
+
+Il file notifiche_pool.sql, esaminato localmente senza importarlo né inviare
+dati al provider, contiene informazioni sui tipi di evento del Pool, fra cui
+NotificaScarto e RicevutaConsegna. Da solo non dimostra il contenuto delle
+notifiche XML originali né il caso di rifiuto PA con esito EC02.
+
+La documentazione pubblica del provider descrive Pool/{apiKey} e il campo
+Complete, ma nella pagina esaminata non specifica tutti i campi dei singoli
+eventi. Non è stato autorizzato alcun accesso al Pool di staging e nessuna
+chiamata al provider è stata effettuata per questa analisi.
+
+Il lavoro è in corso: il blocco 8 non è completato e il blocco generale
+di transizione resta attivo. Gli eventi attivi non verificati restano in
+attesa; le fatture collegate sono indicate come da verificare. Il reinvio
+delle fatture già inviate è temporaneamente disabilitato fino alla
+realizzazione e verifica del flusso sicuro.
+
+2. ESEMPI NECESSARI
+
+Servono preferibilmente esempi sintetici o anonimizzati, corredati della
+documentazione che ne confermi il formato. Per ciascun caso servono:
+
+- l'evento del Pool, con struttura JSON e nomi dei campi originali;
+- il corrispondente XML della notifica SdI, quando disponibile;
+- il significato dei codici e il modo in cui l'evento si collega alla
+  fattura e alla specifica trasmissione.
+
+Casistiche principali:
+
+A. Scarto SdI
+   Evento Pool e notifica XML NS di una fattura in uscita, con lista e codici
+   di errore. Occorre capire quali campi del Pool identificano l'evento,
+   come si recupera l'XML e come si collega la notifica all'invio originario.
+
+B. Consegna SdI
+   Evento Pool e ricevuta XML RC di una fattura in uscita. Serve a verificare
+   il collegamento al documento e la sequenza degli eventi, senza dedurre
+   la consegna da una descrizione o dal solo nome del file.
+
+C. Rifiuto PA
+   Evento Pool e notifica XML NE con esito EC02, associati a una fattura PA
+   precedentemente consegnata. Serve anche il collegamento alla relativa
+   ricevuta RC e al documento originario. Il committente indica che lo SdI
+   blocca i rifiuti PA oltre i 15 giorni: il sistema deve comunque
+   riconoscere con certezza la notifica effettivamente accettata dallo SdI.
+
+D. Esito non riconoscibile o contestazione
+   Un esempio sintetico di evento incompleto, discordante o non riferibile a
+   un documento, e, se disponibile, un esempio di contestazione diversa da
+   uno scarto SdI o da una NE/EC02 valida. Questi casi non devono abilitare
+   automaticamente la riemissione.
+
+E. Ricezione passiva
+   Evento Pool di una fattura in entrata non ancora presente nel gestionale,
+   con i riferimenti necessari al collegamento successivo. La chiave
+   aziendale identifica l'azienda anche se il documento non è ancora stato
+   importato.
+
+Sono utili anche esempi di NE/EC01, decorrenza termini DT e mancata
+consegna MC, per evitare di confonderli con uno scarto o un rifiuto.
+
+Gli esempi SdI ufficiali possono aiutare a costruire test sintetici, ma non
+dimostrano da soli come il provider esponga e colleghi gli eventi del Pool:
+servono quindi anche esempi o specifiche del provider per le correlazioni.
+
+3. INFORMAZIONI DA CONSERVARE NEGLI ESEMPI
+
+- Nomi dei campi, tipo dei valori e struttura completa degli oggetti.
+- Tipo evento e codici strutturati, per esempio NS, RC, NE, EC01 o EC02,
+  solo dove effettivamente presenti nella risposta.
+- Direzione entrata/uscita e rapporto fra evento, documento e trasmissione.
+- Identificativo SdI e riferimenti originali, sostituiti con valori fittizi
+  coerenti tra tutti gli esempi collegati.
+- Nomi dei file sostituiti con nomi fittizi coerenti, mantenendo estensione
+  e struttura necessarie a comprendere il formato.
+- Date fittizie coerenti con l'ordine degli eventi.
+- Struttura XML, namespace, tipo notifica e campi/codici necessari per
+  distinguere scarto, consegna ed esito committente.
+- Se il contenuto originale è XML firmato o P7M, indicare il formato e come
+  il provider lo rende disponibile. Un file anonimizzato modificato non
+  dimostra la validità della firma: questa va verificata separatamente.
+- Eventuali documenti ufficiali del provider che descrivano codici, campi,
+  formato dei file, errori, correlazione e modalità di download.
+- Significato di Complete, modalità di conferma o rimozione degli eventi
+  dal Pool, ripetizioni, eventuale ordinamento e disponibilità dei file.
+
+Non inventare campi o codici mancanti: indicarli come non disponibili.
+Servono esempi che coprano anche dati mancanti, non validi o discordanti.
+
+4. COSA NON INVIARE
+
+Non inserire in chat o nel repository:
+- API key, password, token, URL firmati o parametri SAS;
+- nominativi, indirizzi, email, codici fiscali, partite IVA o altri dati
+  personali o aziendali reali;
+- fatture o notifiche originali contenenti dati riservati;
+- copie integrali del database o log contenenti queste informazioni.
+
+Se si parte da un esempio reale, anonimizzarlo prima di condividerlo,
+sostituendo anche gli identificativi presenti nei nomi file e negli XML.
+Non eseguire né importare automaticamente un dump SQL per analizzarlo.
+Conservare e trattare eventuali originali secondo le procedure autorizzate.
+
+I payload possono contenere URL con credenziali temporanee. Non devono
+essere scritti in chiaro nei log applicativi: occorre progettare una
+conservazione protetta del contenuto necessario alla verifica, accessibile
+alla sola piattaforma per i casi riservati, con durata e cancellazione
+definite. La protezione completa non è ancora stata realizzata.
+
+5. REGOLE FUNZIONALI CONFERMATE
+
+- La chiave FatturaPA identifica l'azienda; una notifica può appartenere
+  all'azienda anche se il documento non è ancora presente nel gestionale.
+- Errori non riferibili a documenti e anomalie da verificare sono destinati
+  alla piattaforma. Non attribuire eventi a caso.
+- Non inviare email automatiche per gli eventi FatturaPA: rimangono
+  consultabili nell'applicazione. Il report download passive è distinto.
+- Scarto SdI verificato: l'azienda corregge la fattura e la reinvia
+  manualmente con lo stesso numero fattura e un nuovo nome file.
+- Rifiuto PA NE/EC02 verificato nei termini: predisporre una nuova bozza
+  collegata alla fattura rifiutata, senza nota di credito; il nuovo numero
+  viene assegnato alla conferma.
+- Contestazione B2B/B2C, o PA oltre i termini: niente reinvio della stessa
+  fattura; serve nota di credito e nuova fattura.
+- Rifiuto generico, descrizione libera o dati discordanti non sono prova
+  sufficiente per stabilire quale dei casi precedenti si applichi.
+- Correzione e nuovo invio non sono automatici; valgono i permessi
+  applicativi esistenti. La correzione deve essere salvata prima del reinvio.
+- Tutti questi percorsi, inclusi nuovo nome file e nuova bozza collegata,
+  restano da implementare e verificare: non sono disponibili ora.
+
+6. COSA DOVRÀ ESSERE IMPLEMENTATO E VERIFICATO
+
+[ ] Definire una classificazione basata su dati strutturati e XML SdI
+    verificabile, non su ricerche di parole nella descrizione.
+[ ] Verificare che ogni notifica riguardi la corretta azienda, il documento
+    e la trasmissione pertinenti, anche dopo più invii della stessa fattura.
+[ ] Gestire esplicitamente eventi ambigui, duplicati, fuori ordine, privi
+    di identificativo, incompleti, incompatibili o con file non disponibile.
+[ ] Mantenere in stato da verificare i casi non dimostrati, senza dichiarare
+    consegna o scarto né autorizzare il reinvio sulla base di supposizioni.
+[ ] Fornire alla piattaforma una segnalazione riservata e una procedura di
+    verifica per gli errori non riferibili a documenti.
+[ ] Proteggere payload e file della notifica; non registrare segreti nei log.
+[ ] Per lo scarto verificato, richiedere la correzione prima del reinvio,
+    mantenere il numero e produrre un nome file nuovo e conforme.
+[ ] Per il rifiuto PA verificato, creare una nuova bozza collegata e
+    assegnare il numero solo alla conferma; non creare nota di credito
+    automaticamente.
+[ ] Gestire le contestazioni con nota di credito e nuova fattura, evitando
+    riemissioni o azioni fiscali automatiche.
+[ ] Conservare storia di invii, notifiche e relativi documenti senza
+    sovrascrivere l'XML o perdere i riferimenti di una trasmissione.
+[ ] Verificare concorrenza, retry, arresti, esiti di invio incerti e
+    duplicati: un nuovo tentativo non deve creare invii fiscali duplicati.
+[ ] Collaudare con almeno due aziende e credenziali separate, isolando
+    eventi, file, notifiche, code e visibilità.
+[ ] Eseguire i test mirati e far eseguire al committente la suite completa;
+    provare eventuali chiamate reali soltanto dopo autorizzazione esplicita.
+
+7. RIFERIMENTI
+
+- PIANO_MULTI_TENANT.txt e STATO_PIANO_MULTI_TENANT.txt: stato e attività.
+- FATTURAPA_GUIDE.md: guida dell'integrazione e limitazioni di transizione.
+- app/Jobs/PollFatturapaNotifications.php: acquisizione degli eventi.
+- app/Models/FatturapaNotification.php: notifiche e payload memorizzato.
+- app/Http/Controllers/NotificationsController.php: interfaccia notifiche.
+- app/Http/Controllers/FatturapaController.php: invio fatture.
+- app/Services/FatturaXmlGenerator.php: generazione XML e nome del file.
+- tests/Feature/TenantFatturapaSettingsTest.php: test FatturaPA mirati.
+- Documentazione tecnica ufficiale SdI e specifiche del provider per Pool.
+
+FINE DOCUMENTO

@@ -2,13 +2,17 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsForTenant;
 use App\Jobs\DownloadPoolNotificationFiles;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Bus;
 
 class FatturapaPoolDownloadFiles extends Command
 {
+    use RunsForTenant;
+
     protected $signature = 'fatturapa:pool-download-files
+        {--tenant= : ID azienda}
         {--limit=50 : Numero massimo di file da scaricare}
         {--pending-only=1 : Scarica solo notifiche in stato pending (1/0)}
         {--only-passive=1 : Scarica solo notifiche passive (1/0)}
@@ -19,25 +23,28 @@ class FatturapaPoolDownloadFiles extends Command
     public function handle(): int
     {
         app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
-        $limit = (int) $this->option('limit');
-        $pendingOnly = (bool) ((int) $this->option('pending-only'));
-        $onlyPassive = (bool) ((int) $this->option('only-passive'));
-        $sync = (bool) ((int) $this->option('sync'));
+        return $this->runForTenant(null, function (): int {
+            $limit = (int) $this->option('limit');
+            $pendingOnly = (bool) ((int) $this->option('pending-only'));
+            $onlyPassive = (bool) ((int) $this->option('only-passive'));
+            $sync = (bool) ((int) $this->option('sync'));
 
-        $job = new DownloadPoolNotificationFiles(
-            limit: max(1, $limit),
-            pendingOnly: $pendingOnly,
-            onlyPassive: $onlyPassive,
-        );
+            $job = new DownloadPoolNotificationFiles(
+                app(\App\Services\TenantContext::class)->current()->id,
+                limit: max(1, $limit),
+                pendingOnly: $pendingOnly,
+                onlyPassive: $onlyPassive,
+            );
 
-        if ($sync) {
-            Bus::dispatchSync($job);
-            $this->info('Download completato (sync).');
+            if ($sync) {
+                Bus::dispatchSync($job);
+                $this->info('Download completato (sync).');
+                return 0;
+            }
+
+            dispatch($job);
+            $this->info('Job accodato: DownloadPoolNotificationFiles');
             return 0;
-        }
-
-        dispatch($job);
-        $this->info('Job accodato: DownloadPoolNotificationFiles');
-        return 0;
+        });
     }
 }

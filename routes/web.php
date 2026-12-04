@@ -84,7 +84,12 @@ Route::post('platform/logout', [PlatformTenantController::class, 'logout'])
 Route::prefix('platform')->name('platform.')->middleware(['auth:platform', EnsureActivePlatformAccount::class])->group(function () {
     Route::get('/', [PlatformTenantController::class, 'index'])->name('index');
     Route::post('mail/{delivery}/resolve', [PlatformTenantController::class, 'resolveMail'])->name('mail.resolve');
+    Route::post('automation/{schedule}/resolve', [PlatformTenantController::class, 'resolveAutomation'])
+        ->whereNumber('schedule')->name('automation.resolve');
+    Route::post('missed-reminders/{reminder}/acknowledge', [PlatformTenantController::class, 'acknowledgeMissedReminder'])
+        ->whereNumber('reminder')->name('reminders.acknowledge');
     Route::post('tenants', [PlatformTenantController::class, 'store'])->name('tenants.store');
+    Route::put('tenants/{tenant}/status', [PlatformTenantController::class, 'updateStatus'])->name('tenants.status.update');
     Route::put('tenants/{tenant}/features', [PlatformTenantController::class, 'updateFeatures'])->name('tenants.features.update');
     Route::put('tenants/{tenant}/assistance', [PlatformTenantController::class, 'updateAssistance'])->name('tenants.assistance.update');
     Route::put('tenants/{tenant}/fatturapa', [PlatformTenantController::class, 'updateFatturapa'])->name('tenants.fatturapa.update');

@@ -1,5 +1,13 @@
 # Runbook operativo - Punto 1 aggancio prodotti fatture passive
 
+> **Runbook storico, non operativo durante la transizione multi-tenant.**
+> Le istruzioni successive descrivono un rollout precedente e non sono
+> state verificate per aziende separate. Il comando di backfill è bloccato
+> dalla transizione e non va usato neppure in dry-run per aggirarla.
+> Non eseguire migrazioni, backfill, chiamate al provider o test con dati
+> reali seguendo questo documento. Dopo la conversione serviranno una
+> procedura aggiornata, dati sintetici e verifiche su almeno due aziende.
+
 ## Scopo
 
 Questo file descrive come completare il punto 1 del rollout del nuovo aggancio prodotti per fatture passive:

@@ -1,5 +1,12 @@
 # Analisi del progetto e roadmap di miglioramento
 
+> **Documento storico:** analisi del 24 ottobre 2026, precedente alla
+> decisione di convertire il progetto in multi-tenant. Affermazioni su
+> architettura, sicurezza, test e priorità descrivono quella data e non
+> certificano lo stato attuale. Per decisioni e verifiche correnti usare
+> [STATO_PIANO_MULTI_TENANT.txt](STATO_PIANO_MULTI_TENANT.txt) e
+> [PIANO_MULTI_TENANT.txt](PIANO_MULTI_TENANT.txt).
+
 **Data dell’analisi:** 24 ottobre 2026  
 **Destinatari:** prodotto e sviluppo GestioLab  
 **Contesto:** gestionale web destinato principalmente a microimprese e PMI italiane
@@ -81,7 +88,8 @@ Questa analisi non costituisce certificazione fiscale, parere legale o penetrati
 ## Documentazione da aggiornare
 
 - Sostituire le parti ancora da skeleton Laravel nel [README.md](README.md) con una guida installazione e gestione aggiornata; rivedere affermazioni come “production ready” e riepiloghi/metriche che non siano verificati dal codice e dalla CI.
-- Aggiornare [SOFTWARE_FEATURES_SUMMARY.txt](SOFTWARE_FEATURES_SUMMARY.txt): il riepilogo è datato e descrive un sottoinsieme del prodotto.
+- Aggiornare il riepilogo delle funzionalità: il riepilogo originario era
+  datato ed è stato sostituito dalle indicazioni nel README.
 - Unificare i riferimenti a setup, FatturaPA, scheduler e deploy; evitare percorsi assoluti della macchina di sviluppo come istruzioni operative riutilizzabili.
 - Aggiungere procedure per backup/ripristino, gestione credenziali, aggiornamento database, recupero job falliti e contatto di assistenza.
 

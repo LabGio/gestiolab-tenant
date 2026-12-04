@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\RequiresTenant;
 use App\Models\FatturapaNotification;
 use App\Models\Invoice;
 use App\Models\CreditNote;
@@ -26,13 +27,27 @@ use Throwable;
 class PollFatturapaNotifications implements ShouldQueue
 {
     use Queueable;
+    use RequiresTenant;
+
+    public int $timeout = 300;
+    public int $tries = 3;
+
+    public function __construct(int $tenantId)
+    {
+        $this->setTenantId($tenantId);
+    }
 
     /**
      * Execute the job.
      */
     public function handle(): void
     {
-        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        $this->assertTenantContext();
+        $this->withTenantLock(fn () => $this->execute());
+    }
+
+    private function execute(): void
+    {
         try {
             Log::info('Inizio polling notifiche FatturaPA');
 
@@ -52,15 +67,12 @@ class PollFatturapaNotifications implements ShouldQueue
             }
 
             // Elabora le notifiche
-            $result = $this->processNotifications($poolData);
+            $this->processNotifications($poolData);
 
-            // Passive: if we saw new incoming documents and auto-download is enabled,
-            // enqueue the PAAL-based download job (dedupe happens inside the service).
+            // Retry the passive download even when the Pool events already exist.
             $settings = TenantFatturapaSettings::current();
-            if (($result['new_passive'] ?? 0) > 0
-                && $settings->passive_enabled
-                && $settings->passive_auto_download) {
-                dispatch(new DownloadReceivedInvoices());
+            if ($settings->passive_enabled && $settings->passive_auto_download) {
+                (new DownloadReceivedInvoices($this->tenantId))->handle();
             }
 
             Log::info('Polling completato con successo');
@@ -85,14 +97,14 @@ class PollFatturapaNotifications implements ShouldQueue
     {
         // Pool "Complete" payload is an Azure Table Storage OData response:
         // { "value": [ { PartitionKey, RowKey, Timestamp, Name, URI, Descrizione, ... }, ... ] }
-        $events = [];
-
         if (isset($poolData['value']) && is_array($poolData['value'])) {
             $events = $poolData['value'];
         } elseif (isset($poolData['Events']) && is_array($poolData['Events'])) {
             $events = $poolData['Events'];
         } elseif (isset($poolData['eventi']) && is_array($poolData['eventi'])) {
             $events = $poolData['eventi'];
+        } else {
+            throw new RuntimeException('Risposta Pool FatturaPA non riconosciuta.');
         }
 
         if (empty($events)) {
@@ -220,7 +232,9 @@ class PollFatturapaNotifications implements ShouldQueue
             'fatturapa_notification_id' => $notificationId,
             'status' => 'pending',
             'notification_data' => $event,
-            'description' => $this->describeEvent($type, $status),
+            'description' => $direction === 'A'
+                ? $this->describeEvent($type, $status)
+                : 'Notifica FatturaPA da verificare',
             'file_name' => $this->extractFileNameFromRowKey($rowKey),
             'received_at' => $this->extractTimestamp($event) ?? now(),
         ]);
@@ -231,17 +245,20 @@ class PollFatturapaNotifications implements ShouldQueue
         // corresponding Acquisto/Ricezione notification so UI can show them as details.
         $this->linkPurchaseReceiptAndMetadata($notification);
 
-        // Elabora l'evento
-        $this->handleNotification($notification, $invoice, $receivedInvoice, $direction, $kind);
-
-        // Segna come processata.
-        // Per il passivo, se non abbiamo ancora un aggancio alla ReceivedInvoice,
-        // lasciamo pending così resta visibile/gestibile come backlog.
-        if ($direction !== 'A' || $receivedInvoice) {
+        if ($direction !== 'A') {
+            $document = $invoice ?? $creditNote;
+            if ($document) {
+                $document->update(['fatturapa_status' => 'needs_review']);
+            }
+            Log::warning('Notifica FatturaPA da verificare prima di aggiornare lo stato.', [
+                'tenant_id' => $this->tenantId,
+                'notification_id' => $notification->id,
+            ]);
+        } elseif ($receivedInvoice) {
             $notification->markAsProcessed();
         }
 
-        Log::info('Notifica processata', [
+        Log::info('Notifica registrata', [
             'notification_id' => $notificationId,
             'type' => $type,
             'invoice_id' => $invoice?->id,
@@ -411,188 +428,6 @@ class PollFatturapaNotifications implements ShouldQueue
         }
 
         return null;
-    }
-
-    /**
-     * Elabora una notifica specifica
-     */
-    private function handleNotification(
-        FatturapaNotification $notification,
-        ?Invoice $invoice,
-        ?ReceivedInvoice $receivedInvoice,
-        ?string $direction,
-        ?string $kind,
-    ): void
-    {
-        // Passive notifications: for now we only record them (linking is handled in processEvent).
-        if ($direction === 'A') {
-            return;
-        }
-
-        if (!$invoice) {
-            return;
-        }
-
-        // Pool rows don't expose a consistent "Type" field; infer from RowKey/Descrizione.
-        $data = $notification->notification_data ?? [];
-        $rowKey = is_array($data) ? ($data['RowKey'] ?? null) : null;
-        $rawType = is_array($data)
-            ? (string) (($data['Tipo'] ?? $data['Type'] ?? $notification->notification_type ?? ''))
-            : (string) ($notification->notification_type ?? '');
-        $descr = is_array($data) ? (string) ($data['Descrizione'] ?? '') : '';
-
-        $typeLower = mb_strtolower($rawType);
-        $descrLower = mb_strtolower($descr);
-
-        if ($rowKey && str_contains($rowKey, '_RC_')) {
-            $this->handleDelivery($notification, $invoice);
-            return;
-        }
-
-        if ($this->isDiscardNotification($typeLower, $descrLower)) {
-            $this->handleDiscard($notification, $invoice);
-            return;
-        }
-
-        if ($this->isRejectionNotification($typeLower, $descrLower)) {
-            $this->handleRejection($notification, $invoice);
-            return;
-        }
-
-        if ($this->isAcceptanceNotification($typeLower, $descrLower)) {
-            $this->handleReceipt($notification, $invoice);
-            return;
-        }
-
-        // Default fallback: treat as transmission progress for outgoing documents.
-        $this->handleTransmission($notification, $invoice);
-    }
-
-    /**
-     * Gestisce la notifica di trasmissione
-     */
-    private function handleTransmission(FatturapaNotification $notification, Invoice $invoice): void
-    {
-        // Aggiorna lo status della fattura
-        $invoice->update([
-            'fatturapa_status' => 'sent',
-            'fatturapa_sent_at' => $notification->received_at,
-        ]);
-
-        Log::info('Fattura trasmessa a FatturaPA', [
-            'invoice_id' => $invoice->id,
-            'invoice_number' => $invoice->invoice_number,
-        ]);
-    }
-
-    /**
-     * Gestisce la notifica di ricevimento (accettazione)
-     */
-    private function handleReceipt(FatturapaNotification $notification, Invoice $invoice): void
-    {
-        $invoice->update([
-            'fatturapa_status' => 'accepted',
-            'fatturapa_accepted_at' => $notification->received_at,
-        ]);
-
-        Log::info('Fattura accettata da FatturaPA', [
-            'invoice_id' => $invoice->id,
-            'invoice_number' => $invoice->invoice_number,
-        ]);
-    }
-
-    /**
-     * Gestisce la notifica di consegna al cliente
-     */
-    private function handleDelivery(FatturapaNotification $notification, Invoice $invoice): void
-    {
-        $invoice->update([
-            'fatturapa_status' => 'notified',
-            'fatturapa_notified_at' => $notification->received_at,
-        ]);
-
-        Log::info('Fattura notificata al cliente', [
-            'invoice_id' => $invoice->id,
-            'invoice_number' => $invoice->invoice_number,
-        ]);
-    }
-
-    /**
-     * Gestisce la notifica di rifiuto
-     */
-    private function handleRejection(FatturapaNotification $notification, Invoice $invoice): void
-    {
-        $errorDetails = $notification->notification_data['ErrorCode'] ?? 'Unknown';
-        $errorMessage = $notification->notification_data['Descrizione']
-            ?? $notification->notification_data['ErrorMessage']
-            ?? 'La fattura è stata rifiutata';
-
-        $invoice->update([
-            'fatturapa_status' => 'rejected',
-            'fatturapa_error_message' => $errorMessage,
-            'fatturapa_error_details' => json_encode([
-                'error_code' => $errorDetails,
-                'rejected_at' => now(),
-            ]),
-        ]);
-
-        Log::warning('Fattura rifiutata da FatturaPA', [
-            'invoice_id' => $invoice->id,
-            'invoice_number' => $invoice->invoice_number,
-            'error_code' => $errorDetails,
-        ]);
-    }
-
-    /**
-     * Gestisce la notifica di scarto
-     */
-    private function handleDiscard(FatturapaNotification $notification, Invoice $invoice): void
-    {
-        $invoice->update([
-            'fatturapa_status' => 'discarded',
-            'fatturapa_error_message' => $notification->notification_data['Descrizione']
-                ?? $notification->notification_data['ErrorMessage']
-                ?? 'La fattura è stata scartata',
-        ]);
-
-        Log::warning('Fattura scartata da FatturaPA', [
-            'invoice_id' => $invoice->id,
-            'invoice_number' => $invoice->invoice_number,
-        ]);
-    }
-
-    private function isDiscardNotification(string $typeLower, string $descrLower): bool
-    {
-        return str_contains($typeLower, 'scarto')
-            || str_contains($descrLower, 'scarto');
-    }
-
-    private function isRejectionNotification(string $typeLower, string $descrLower): bool
-    {
-        return str_contains($typeLower, 'rifiut')
-            || str_contains($descrLower, 'rifiut');
-    }
-
-    private function isAcceptanceNotification(string $typeLower, string $descrLower): bool
-    {
-        if ($typeLower === '' && $descrLower === '') {
-            return false;
-        }
-
-        if (str_contains($typeLower, 'scarto') || str_contains($typeLower, 'rifiut')) {
-            return false;
-        }
-
-        if (str_contains($descrLower, 'scarto') || str_contains($descrLower, 'rifiut')) {
-            return false;
-        }
-
-        return str_contains($typeLower, 'ricev')
-            || str_contains($typeLower, 'receipt')
-            || str_contains($typeLower, 'accett')
-            || str_contains($descrLower, 'accett')
-            || str_contains($descrLower, 'ricevut')
-            || str_contains($descrLower, 'presa in carico');
     }
 
     /**

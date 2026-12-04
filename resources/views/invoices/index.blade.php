@@ -125,27 +125,12 @@
                         @php
                             $fpaStatus = $invoice->fatturapa_status ?: 'sent';
 
-                            $latestNotif = $invoice->latestFatturapaNotification;
-                            if (in_array($fpaStatus, ['draft', 'sent'], true) && $latestNotif) {
-                                $data = is_array($latestNotif->notification_data) ? $latestNotif->notification_data : [];
-                                $rowKey = (string) (data_get($data, 'RowKey') ?? '');
-                                $descr = (string) (data_get($data, 'Descrizione') ?? ($latestNotif->description ?? ''));
-                                $descrLower = mb_strtolower($descr);
-
-                                if ($rowKey !== '' && str_contains($rowKey, '_RC_')) {
-                                    $fpaStatus = 'notified';
-                                } elseif ($descrLower !== '' && str_contains($descrLower, 'scarto')) {
-                                    $fpaStatus = 'discarded';
-                                } elseif ($descrLower !== '' && str_contains($descrLower, 'rifiut')) {
-                                    $fpaStatus = 'rejected';
-                                }
-                            }
-
                             $fpaIcon = match ($fpaStatus) {
                                 'accepted' => 'bi-cloud-check text-success',
                                 'rejected' => 'bi-cloud-slash text-danger',
                                 'discarded' => 'bi-cloud-slash text-danger',
                                 'error' => 'bi-cloud-exclamation text-danger',
+                                'needs_review' => 'bi-cloud-exclamation text-warning',
                                 default => 'bi-cloud text-primary',
                             };
 
@@ -154,6 +139,7 @@
                                 'notified' => ['bg-success', 'SDI: CONSEGNATA'],
                                 'rejected' => ['bg-danger', 'SDI: SCARTATA'],
                                 'discarded' => ['bg-danger', 'SDI: SCARTATA'],
+                                'needs_review' => ['bg-warning text-dark', 'SDI: DA VERIFICARE'],
                                 default => [null, null],
                             };
                         @endphp

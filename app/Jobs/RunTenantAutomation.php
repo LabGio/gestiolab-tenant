@@ -3,8 +3,10 @@
 namespace App\Jobs;
 
 use App\Jobs\Middleware\RequireTenantContext;
+use App\Models\TenantFatturapaSettings;
 use App\Services\TenantContext;
 use App\Services\TenantFeatures;
+use App\Services\TenantAutomationRecovery;
 use App\Support\TenantTransitionLock;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -26,6 +28,7 @@ class RunTenantAutomation implements ShouldQueue
         'assistance-expire' => ['assistance:expire-subscriptions', 'assistance'],
         'assistance-notify' => ['assistance:notify-subscriptions', 'assistance'],
         'agenda-reminders' => ['agenda:send-reminder-emails', 'agenda'],
+        'fatturapa-poll' => ['fatturapa:poll', null],
     ];
 
     public function __construct(
@@ -48,9 +51,35 @@ class RunTenantAutomation implements ShouldQueue
     {
         app(TenantTransitionLock::class)->checkBusinessOperation();
         app(TenantContext::class)->assertTenant($this->tenantId);
+        app(TenantAutomationRecovery::class)->withLock(
+            $this->tenantId,
+            $this->automation,
+            fn () => $this->runAutomation(),
+        );
+    }
+
+    private function runAutomation(): void
+    {
+        if ($this->scheduleToken !== null
+            && !DB::table('tenant_automation_schedules')
+                ->where('tenant_id', $this->tenantId)
+                ->where('automation', $this->automation)
+                ->where('pending_token', $this->scheduleToken)
+                ->exists()) {
+            Log::warning('Lavoro di automazione non più associato alla pianificazione; esecuzione ignorata.', [
+                'tenant_id' => $this->tenantId,
+                'automation' => $this->automation,
+            ]);
+
+            return;
+        }
         [$command, $feature] = self::COMMANDS[$this->automation];
-        if (!app(TenantFeatures::class)->enabled($feature)) {
+        if ($feature !== null && !app(TenantFeatures::class)->enabled($feature)) {
             throw new RuntimeException('Modulo aziendale non abilitato.');
+        }
+        if ($this->automation === 'fatturapa-poll' && !TenantFatturapaSettings::current()->polling_enabled) {
+            $this->releaseSchedule();
+            return;
         }
         if (Artisan::call($command, ['--tenant' => (string) $this->tenantId]) !== 0) {
             throw new RuntimeException('Automazione aziendale non riuscita.');
@@ -60,12 +89,13 @@ class RunTenantAutomation implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $this->releaseSchedule();
-        Log::error('Automazione aziendale fallita', [
-            'tenant_id' => $this->tenantId,
-            'automation' => $this->automation,
-            'exception' => $exception ? class_basename($exception) : null,
-        ]);
+        app(TenantAutomationRecovery::class)->withLock($this->tenantId, $this->automation, function () use ($exception): void {
+            Log::error('Automazione aziendale fallita', [
+                'tenant_id' => $this->tenantId,
+                'automation' => $this->automation,
+                'exception' => $exception ? class_basename($exception) : null,
+            ]);
+        });
     }
 
     private function releaseSchedule(): void

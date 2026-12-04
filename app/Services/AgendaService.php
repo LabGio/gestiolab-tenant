@@ -91,7 +91,7 @@ class AgendaService
         }
 
         $items = $this->filterDueLoginAlertItems(
-            AgendaItem::query()->with(['customer', 'reminders'])->where('status', AgendaItem::STATUS_OPEN)->where('send_login_alert', true)
+            AgendaItem::query()->with(['customer', 'reminders' => fn ($query) => $query->notMissedDuringSuspension()])->where('status', AgendaItem::STATUS_OPEN)->where('send_login_alert', true)
         );
 
         return $this->formatLoginAlertMessage($items);
@@ -101,7 +101,7 @@ class AgendaService
     {
         $items = $this->filterDueLoginAlertItems(
             AgendaItem::query()
-                ->with(['customer', 'reminders'])
+                ->with(['customer', 'reminders' => fn ($query) => $query->notMissedDuringSuspension()])
                 ->where('status', AgendaItem::STATUS_OPEN)
                 ->where('send_login_alert', true)
                 ->visibleToAgent($agent)
@@ -114,7 +114,7 @@ class AgendaService
     {
         $items = $this->filterDueLoginAlertItems(
             AgendaItem::query()
-                ->with(['customer', 'reminders'])
+                ->with(['customer', 'reminders' => fn ($query) => $query->notMissedDuringSuspension()])
                 ->where('status', AgendaItem::STATUS_OPEN)
                 ->where('send_login_alert', true)
                 ->visibleToWorker($worker)
@@ -196,6 +196,7 @@ class AgendaService
         return AgendaItemReminder::query()
             ->with(['agendaItem.customer', 'agendaItem.assignedAgent', 'agendaItem.assignedWorker'])
             ->whereNull('sent_email_at')
+            ->notMissedDuringSuspension()
             ->whereHas('agendaItem', function (Builder $query) {
                 $query->where('status', AgendaItem::STATUS_OPEN)
                     ->where('send_email', true);

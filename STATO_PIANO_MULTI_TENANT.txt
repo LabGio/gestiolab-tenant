@@ -2,6 +2,67 @@ STATO DEL PIANO MULTI-TENANT
 Fotografia del 3 dicembre 2026
 ======================================================================
 
+AGGIORNAMENTO DEL 4 DICEMBRE 2026
+- I comandi di verifica connessione FatturaPA, collegamento metadati,
+  controllo prodotti non abbinati, backfill di alias e deducibilità e
+  promozione utente richiedono ora un tenant esplicito. Il backfill
+  contabile verifica anche il modulo; la promozione usa il ruolo admin web
+  esistente. Il comando simulate è limitato alla simulazione senza invii.
+- I job con token di pianificazione già concluso o sostituito non eseguono
+  nuovamente il comando. I comandi ricontrollano stato azienda e moduli anche
+  con contesto già risolto; non è una garanzia contro modifiche concorrenti
+  durante l'esecuzione. Verifiche mirate: 16 test/87 asserzioni e
+  16 test/75 asserzioni, gruppi sovrapposti; nessuna chiamata reale al
+  provider.
+- I token pendenti senza lavoro riconoscibile e quelli di job falliti sono
+  segnalati alla piattaforma, che può indicarli completati o autorizzare un
+  nuovo tentativo dopo verifica. La scelta è bloccata se il lavoro è in
+  coda, sospeso o in esecuzione. Test mirati di recupero e regressioni:
+  11 test/83 asserzioni, sovrapposti agli altri gruppi, incluso un test
+  dell'intercalarsi del trasferimento fra coda e lavori sospesi. Restano da
+  verificare crash reali, worker concorrenti, promemoria e notifiche FatturaPA.
+- Anticipato il flusso minimo di sospensione/riattivazione piattaforma: alla
+  riattivazione i promemoria già dovuti di impegni aperti, la cui email non
+  risulta inviata, sono segnalati soltanto alla piattaforma ed esclusi da
+  email e avvisi al login. La piattaforma può prenderli in carico senza
+  inviarli. Quelli non ancora dovuti funzionano normalmente. È necessaria la
+  nuova migrazione; test mirati con job sospeso e ripristinato: 15 test,
+  133 asserzioni, sovrapposti ai precedenti. Restano da verificare richieste
+  concorrenti e altre attività in corso durante la sospensione.
+- Le modifiche precedentemente non committate sono state committate prima
+  dell'incremento corrente. Le indicazioni sottostanti sul worktree
+  descrivono pertanto la fotografia precedente.
+- Decisioni: polling e passive indipendenti dal modulo di invio; al
+  ripristino non inviare i promemoria già scaduti e segnalarli solo alla
+  piattaforma.
+- La chiave identifica l'azienda anche senza un documento già presente; gli
+  errori non riferibili a documenti vanno alla piattaforma. Per uno scarto
+  è richiesta una correzione salvata prima del reinvio manuale con i permessi
+  esistenti, stesso numero e nuovo nome file. Rifiuto PA entro i termini:
+  nuova bozza collegata, nuovo numero alla conferma; il committente indica
+  che SdI blocca i rifiuti oltre 15 giorni. Contestazione B2B/B2C o PA oltre
+  il termine: nota di credito e nuova fattura. Un rifiuto generico non prova
+  quale caso si applichi; le regole restano da realizzare e verificare.
+- In corso la conversione: i cinque job FatturaPA richiedono il tenant,
+  usano il relativo contesto e un lock MySQL per azienda; dispatcher e
+  comandi di polling/download Pool sono stati adeguati. Il vecchio cron
+  FatturaPA avvia ora il dispatcher completo, non un'operazione globale.
+- Polling e download automatico passive sono stati collegati anche ai casi
+  con notifiche già registrate. Test mirati: 12 test/31 asserzioni e,
+  per dispatcher e regressioni agenda/assistenza, 3 test/24 asserzioni.
+- Ulteriori verifiche mirate: gruppo FatturaPA 16 test/43 asserzioni e
+  transizione/cron 6 test/15 asserzioni. I gruppi si sovrappongono e non
+  vanno sommati. La suite completa 290/1712 precede questi cambiamenti.
+- Il dump disponibile contiene tipi di scarto e consegna, ma non prova il
+  contenuto XML né un esito PA EC02. Le notifiche attive non verificate
+  restano in attesa e le fatture associate risultano da verificare. Il
+  reinvio delle fatture già inviate è temporaneamente disabilitato finché
+  non sarà disponibile il flusso sicuro di correzione e nuovo nome file.
+- Il blocco 8 NON è chiuso: restano verifiche integrate, comandi e processi
+  residui, segnalazioni, recupero dei guasti e promemoria scaduti. Gli
+  elenchi successivi conservano lo stato originario per confronto.
+- Il blocco di transizione continua a impedire l'esecuzione operativa.
+
 1. SCOPO E COME LEGGERE QUESTO DOCUMENTO
 
 Questo documento riassume il lavoro svolto, le decisioni approvate, le
@@ -373,10 +434,9 @@ Da fare per chiudere il blocco 8:
 [ ] Gestire arresto improvviso, job falliti, errori di database e token
     di pianificazione rimasti pendenti; evitare che un'automazione rimanga
     bloccata per sempre o sia eseguita due volte. Documentare recovery.
-[ ] Attuare la regola specifica sui promemoria scaduti dopo sospensione:
-    non inviarli automaticamente, segnalarli e prevederne la verifica.
-    L'attuale ripresa dei job e la ricerca dei reminder dovuti non dimostrano
-    ancora questa regola: verificare e correggere prima dello sblocco.
+[ ] Verificare integratamente la regola dei promemoria alla riattivazione,
+    già implementata nel percorso minimo della piattaforma: in particolare
+    richieste concorrenti, attività già in corso e worker reali.
 [ ] Verificare che le email incerte non vengano reinviate automaticamente,
     anche dopo crash, cambi destinatario, invii parziali e concorrenza.
     La risposta positiva del server di posta non prova la consegna finale.

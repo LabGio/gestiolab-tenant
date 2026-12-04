@@ -2,18 +2,26 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsForTenant;
 use App\Models\Conto;
 use Illuminate\Console\Command;
 
 class BackfillContoDeducibilitaPercentuale extends Command
 {
-    protected $signature = 'accounting:backfill-conto-deducibilita {value=100 : Percentuale da applicare ai conti esistenti senza valore esplicito} {--dry-run : Mostra quanti record verrebbero aggiornati senza modificare i dati}';
+    use RunsForTenant;
+
+    protected $signature = 'accounting:backfill-conto-deducibilita {value=100 : Percentuale da applicare ai conti esistenti senza valore esplicito} {--tenant= : ID azienda} {--dry-run : Mostra quanti record verrebbero aggiornati senza modificare i dati}';
 
     protected $description = 'Popola la deducibilita percentuale dei conti esistenti';
 
     public function handle(): int
     {
         app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        return $this->runForTenant('accounting', fn (): int => $this->backfill());
+    }
+
+    private function backfill(): int
+    {
         $value = round((float) $this->argument('value'), 2);
 
         if ($value < 0 || $value > 100) {

@@ -27,6 +27,42 @@
         </div>
     @endif
 
+    @if ($missedReminders->isNotEmpty())
+        <section class="mb-4">
+            <h2 class="h5">Promemoria già scaduti alla riattivazione</h2>
+            <p>Questi promemoria non saranno inviati automaticamente. La presa in carico non ne autorizza l'invio.</p>
+            @foreach ($missedReminders as $reminder)
+                <div class="border rounded p-2 mb-2">
+                    <div>{{ $reminder->tenant_name }} — impegno #{{ $reminder->agenda_item_id }} — promemoria #{{ $reminder->reminder_id }}</div>
+                    <div>Scadenza: {{ $reminder->due_at }}</div>
+                    <form method="POST" action="{{ route('platform.reminders.acknowledge', $reminder->id) }}">
+                        @csrf
+                        <button class="btn btn-outline-primary btn-sm">Preso in carico</button>
+                    </form>
+                </div>
+            @endforeach
+        </section>
+    @endif
+
+    @if ($orphanedAutomations->isNotEmpty())
+        <section class="mb-4">
+            <h2 class="h5">Automazioni da verificare</h2>
+            <p>Il lavoro non è stato trovato in coda. Verifica gli effetti precedenti prima di decidere: il nuovo tentativo può ripeterli.</p>
+            @foreach ($orphanedAutomations as $schedule)
+                <div class="border rounded p-2 mb-2">
+                    <div>{{ $schedule->tenant_name }} — {{ $schedule->automation }}</div>
+                    <div>Turno: {{ $schedule->last_slot }} — aggiornato: {{ $schedule->updated_at }}</div>
+                    <form method="POST" action="{{ route('platform.automation.resolve', $schedule->id) }}">
+                        @csrf
+                        <input type="hidden" name="token" value="{{ $schedule->pending_token }}">
+                        <button class="btn btn-outline-primary btn-sm" name="resolution" value="completed">Già completato</button>
+                        <button class="btn btn-outline-warning btn-sm" name="resolution" value="retry">Autorizza nuovo tentativo</button>
+                    </form>
+                </div>
+            @endforeach
+        </section>
+    @endif
+
     @if ($uncertainMail->isNotEmpty())
         <section class="mb-4">
             <h2 class="h5">Invii email da verificare</h2>
@@ -88,10 +124,17 @@
     </form>
 
     <h2 class="h5">Aziende</h2>
+    <p>La sospensione non interrompe le attività già avviate. Se un invio di promemoria è in corso, riprovare al termine.</p>
     <ul class="list-group">
         @forelse ($tenants as $tenant)
             <li class="list-group-item">
                 <strong>{{ $tenant->name }}</strong> — {{ $tenant->status === 'active' ? 'Attiva' : 'Sospesa' }}
+                <form method="POST" action="{{ route('platform.tenants.status.update', $tenant) }}" class="mt-2">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="status" value="{{ $tenant->status === 'active' ? 'suspended' : 'active' }}">
+                    <button class="btn btn-outline-warning btn-sm" type="submit">{{ $tenant->status === 'active' ? 'Sospendi azienda' : 'Riattiva azienda' }}</button>
+                </form>
                 @if (!$tenant->featureSettings)
                     <span class="text-danger">Moduli non configurati</span>
                 @endif

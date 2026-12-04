@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Builder;
 
 class AgendaItemReminder extends Model
 {
@@ -27,6 +28,14 @@ class AgendaItemReminder extends Model
     public function agendaItem(): BelongsTo
     {
         return $this->belongsTo(AgendaItem::class);
+    }
+
+    public function scopeNotMissedDuringSuspension(Builder $query): void
+    {
+        $query->whereNotExists(function ($query): void {
+            $query->selectRaw('1')->from('tenant_missed_agenda_reminders')
+                ->whereColumn('tenant_missed_agenda_reminders.reminder_id', 'agenda_item_reminders.id');
+        });
     }
 
     public function dueAt(): ?CarbonInterface

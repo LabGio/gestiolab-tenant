@@ -113,7 +113,7 @@ class TenantTransitionLockTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage(TenantTransitionLock::MESSAGE);
-        (new $job())->handle();
+        (new $job(1))->handle();
     }
 
     public static function jobs(): array

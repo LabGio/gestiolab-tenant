@@ -1,4 +1,8 @@
-# Modulo Contabile Finale
+# Modulo contabile
+
+> Aggiornamento 4 dicembre 2026: il progetto è in transizione multi-tenant.
+> I flussi operativi e l'isolamento contabile richiedono le verifiche del
+> piano; non usare questa guida come autorizzazione al rilascio.
 
 Il modulo contabile usa questa separazione logica:
 
@@ -8,13 +12,6 @@ Il modulo contabile usa questa separazione logica:
 - `piani_dei_conti`, `conti`: struttura del piano dei conti gerarchico.
 - `codici_iva`: regole deterministiche IVA con aggancio a conti IVA, ricavi e costi.
 - `scadenze`, `pagamenti`: ciclo incassi/pagamenti indipendente ma collegato alla prima nota.
-
-Mapping del file `db_v1.txt` sul modello applicativo attuale:
-
-- `piano_dei_conti` -> `piani_dei_conti` + `conti`
-- `movimenti_contabili` (testata) -> `prima_note`
-- `movimenti_righe` -> `movimenti_contabili`
-- `codici_iva` -> `codici_iva`
 
 Regole operative:
 
@@ -38,7 +35,8 @@ Questa sezione descrive il flusso operativo lato utente per contabilizzare:
 
 Nota generale:
 
-- se la feature contabilità è attiva, il sistema genera sempre la prima nota;
+- con il modulo contabilità abilitato, verificare la prima nota dei documenti
+  confermati; una bozza non equivale a una fattura emessa;
 - in `ordinaria` l'utente vede anche la partita doppia;
 - in `semplificata` le scritture vengono comunque generate internamente, ma possono restare nascoste in interfaccia.
 
@@ -58,8 +56,8 @@ Passi operativi:
 2. Compila i dati principali della fattura.
 	Commento: verifica cliente, data documento, righe, imponibile, aliquote IVA e totale. La contabilizzazione usa questi dati; se qui c'e un errore, l'errore si riflette direttamente in prima nota.
 
-3. Salva la fattura.
-	Commento: al salvataggio il sistema registra in automatico la prima nota di tipo `emissione_fattura_attiva` e aggiorna i valori contabili del documento.
+3. Salva e conferma la fattura.
+	Commento: con contabilità abilitata il sistema registra la prima nota di tipo `emissione_fattura_attiva` per la fattura non più in bozza.
 
 4. Apri la scheda della fattura appena salvata.
 	Commento: nella scheda e presente il riquadro `Contabilita` con il collegamento alla `Prima nota (emissione)`.

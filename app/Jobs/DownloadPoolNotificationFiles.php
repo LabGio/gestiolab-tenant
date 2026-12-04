@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\RequiresTenant;
 use App\Models\FatturapaNotification;
 use App\Services\FatturapaService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,17 +14,28 @@ use Symfony\Component\Process\Process;
 class DownloadPoolNotificationFiles implements ShouldQueue
 {
     use Queueable;
+    use RequiresTenant;
+
+    public int $timeout = 300;
+    public int $tries = 3;
 
     public function __construct(
+        int $tenantId,
         private readonly int $limit = 50,
         private readonly bool $pendingOnly = true,
         private readonly bool $onlyPassive = true,
     ) {
+        $this->setTenantId($tenantId);
     }
 
     public function handle(): void
     {
-        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        $this->assertTenantContext();
+        $this->withTenantLock(fn () => $this->execute());
+    }
+
+    private function execute(): void
+    {
         $query = FatturapaNotification::query();
 
         if ($this->pendingOnly) {
@@ -181,6 +193,9 @@ class DownloadPoolNotificationFiles implements ShouldQueue
             'converted' => $converted,
             'limit' => $this->limit,
         ]);
+        if ($failed > 0) {
+            throw new \RuntimeException('Download file Pool incompleto.');
+        }
     }
 
     private function tryConvertStoredP7mToXml(string $p7mStoragePath, string $xmlStoragePath): bool

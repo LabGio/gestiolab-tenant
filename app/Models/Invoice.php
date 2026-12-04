@@ -254,7 +254,9 @@ class Invoice extends Model
 
     public function canSendToFatturapa(): bool
     {
-        return !$this->isSentToFatturapa() || $this->isDiscardedByFatturapa();
+        return !$this->isSentToFatturapa()
+            && !$this->isDiscardedByFatturapa()
+            && $this->fatturapa_status !== 'needs_review';
     }
 
     public function isDiscardedByFatturapa(): bool
@@ -276,6 +278,7 @@ class Invoice extends Model
             'sent' => 'INVIATA',
             'accepted', 'notified' => 'CONSEGNATA',
             'rejected', 'discarded', 'error' => 'SCARTATA',
+            'needs_review' => 'DA VERIFICARE',
             default => 'BOZZA',
         };
     }

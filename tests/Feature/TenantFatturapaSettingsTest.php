@@ -4,6 +4,10 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\BlockBusinessDuringTransition;
 use App\Jobs\PollFatturapaNotifications;
+use App\Jobs\ArchiveOldReceivedInvoices;
+use App\Jobs\DownloadPoolNotificationFiles;
+use App\Jobs\DownloadReceivedInvoices;
+use App\Jobs\ProcessReceivedInvoices;
 use App\Mail\PassiveInvoicesDownloadAllReportMail;
 use App\Models\CompanyAddress;
 use App\Models\CompanySetting;
@@ -19,11 +23,14 @@ use App\Services\FatturaXmlPreflightService;
 use App\Services\PassiveInvoiceService;
 use App\Services\TenantContext;
 use App\Services\TenantFatturapaStorage;
+use App\Services\TenantAutomationDispatcher;
 use App\Support\TenantTransitionLock;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -31,12 +38,164 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class TenantFatturapaSettingsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_cli_simulation_never_sends_and_requires_a_confirmed_invoice_in_the_selected_tenant(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->times(5);
+        $this->mock(FatturaXmlPreflightService::class)->shouldReceive('validateInvoice')->twice()->andReturn([]);
+        Http::fake();
+        $disk = \Mockery::mock();
+        $disk->shouldReceive('put')->twice()->andReturn(true);
+        Storage::shouldReceive('disk')->twice()->with('local')->andReturn($disk);
+
+        $a = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $b = Tenant::create(['name' => 'B', 'status' => 'active']);
+        foreach ([$a, $b] as $tenant) {
+            $tenant->featureSettings()->update(['fatturapa_send' => true]);
+        }
+        [$issued, $draft] = app(TenantContext::class)->runForJob($a->id, function () {
+            $company = CompanySetting::factory()->create(['vat_number' => 'IT12345678901']);
+            CompanyAddress::factory()->for($company)->legal()->default()->create();
+            $customer = Customer::factory()->create();
+
+            return [
+                Invoice::create(['customer_id' => $customer->id, 'invoice_date' => now(), 'status' => 'issued', 'total' => 0]),
+                Invoice::create(['customer_id' => $customer->id, 'invoice_date' => now(), 'status' => 'draft', 'total' => 0]),
+            ];
+        });
+
+        $this->assertSame(1, Artisan::call('fatturapa:simulate', [
+            'invoice_id' => (string) $issued->id, '--tenant' => (string) $b->id,
+        ]));
+        try {
+            Artisan::call('fatturapa:simulate', ['invoice_id' => (string) $draft->id, '--tenant' => (string) $a->id]);
+            $this->fail('Una bozza non deve generare XML.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+        $this->assertSame(0, Artisan::call('fatturapa:simulate', [
+            'invoice_id' => (string) $issued->id, '--tenant' => (string) $a->id,
+        ]));
+        $this->assertSame(0, Artisan::call('fatturapa:simulate', [
+            'invoice_id' => (string) $issued->id, '--tenant' => (string) $a->id, '--dry-run' => true,
+        ]));
+        $this->assertSame(0, Artisan::call('fatturapa:simulate', [
+            '--list' => true, '--tenant' => (string) $a->id,
+        ]));
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('invoices', ['id' => $issued->id, 'fatturapa_key' => null]);
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+    }
+
+    public function test_connection_command_uses_the_selected_tenant_and_reports_provider_failure(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->times(3);
+        $a = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $b = Tenant::create(['name' => 'B', 'status' => 'active']);
+        $this->setKey($a, 'synthetic-key-one');
+        $this->setKey($b, 'synthetic-key-two');
+        app(TenantContext::class)->runForJob($a->id, function () {
+            $company = CompanySetting::factory()->create(['is_active' => true]);
+            CompanyAddress::factory()->for($company)->legal()->create([
+                'address' => 'Via di prova', 'postal_code' => '00001',
+                'city' => 'Roma', 'province' => 'RM', 'country' => 'IT',
+            ]);
+        });
+
+        $verified = false;
+        Http::fake(function () use (&$verified) {
+            return Http::response($verified ? 'true' : 'false', 200, ['Content-Type' => 'application/json']);
+        });
+        $this->assertSame(1, Artisan::call('fatturapa:test', ['--tenant' => (string) $b->id]));
+        Http::assertNothingSent();
+        $this->assertSame(1, Artisan::call('fatturapa:test', ['--tenant' => (string) $a->id]));
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+
+        $verified = true;
+        $result = Artisan::call('fatturapa:test', ['--tenant' => (string) $a->id]);
+        $this->assertSame(0, $result, Artisan::output());
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+    }
+
+    #[DataProvider('tenantBoundJobs')]
+    public function test_fatturapa_job_rejects_another_tenant_before_doing_work(string $job): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $a = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $b = Tenant::create(['name' => 'B', 'status' => 'active']);
+
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        app(TenantContext::class)->runForJob($b->id, fn () => (new $job($a->id))->handle());
+    }
+
+    #[DataProvider('tenantBoundJobs')]
+    public function test_fatturapa_job_middleware_clears_context_after_failure(string $job): void
+    {
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['fatturapa_send' => false]);
+        $work = new $job($tenant->id);
+
+        try {
+            $work->middleware()[0]->handle($work, function () use ($tenant): void {
+                $this->assertSame($tenant->id, app(TenantContext::class)->current()->id);
+                throw new \RuntimeException('Errore di prova.');
+            });
+            $this->fail('Il job deve propagare il fallimento.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Errore di prova.', $exception->getMessage());
+        }
+
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+    }
+
+    public static function tenantBoundJobs(): array
+    {
+        return [
+            'polling' => [PollFatturapaNotifications::class],
+            'download passive' => [DownloadReceivedInvoices::class],
+            'elaborazione passive' => [ProcessReceivedInvoices::class],
+            'archiviazione passive' => [ArchiveOldReceivedInvoices::class],
+            'file pool' => [DownloadPoolNotificationFiles::class],
+        ];
+    }
+
+    public function test_polling_dispatch_uses_each_company_interval_without_the_send_module(): void
+    {
+        $queueName = 'fatturapa-dispatch-'.Str::uuid();
+        config([
+            'queue.default' => 'database',
+            'queue.connections.database.queue' => $queueName,
+            'queue.connections.database.retry_after' => 360,
+        ]);
+        $a = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $b = Tenant::create(['name' => 'B', 'status' => 'active']);
+        foreach ([$a, $b] as $tenant) {
+            $tenant->featureSettings()->update(['fatturapa_send' => false, 'agenda' => false, 'assistance' => false]);
+        }
+        $this->setKey($a, 'synthetic-key-one');
+        $this->setKey($b, 'synthetic-key-two');
+        $a->fatturapaSettings()->update(['polling_interval' => 60]);
+        $b->fatturapaSettings()->update(['polling_interval' => 300]);
+        $dispatcher = app(TenantAutomationDispatcher::class);
+        $first = Carbon::parse('2026-12-03 08:00:00', 'UTC');
+
+        $this->assertSame(1, $dispatcher->dispatchForTenant($a, $first));
+        $this->assertSame(1, $dispatcher->dispatchForTenant($b, $first));
+        $this->assertSame(0, $dispatcher->dispatchForTenant($a, $first->copy()->addMinute()));
+        DB::table('tenant_automation_schedules')->whereIn('tenant_id', [$a->id, $b->id])->update(['pending_token' => null]);
+        $this->assertSame(1, $dispatcher->dispatchForTenant($a, $first->copy()->addMinute()));
+        $this->assertSame(0, $dispatcher->dispatchForTenant($b, $first->copy()->addMinute()));
+        $b->fatturapaSettings()->update(['polling_enabled' => false]);
+        $this->assertSame(0, $dispatcher->dispatchForTenant($b, $first->copy()->addMinutes(5)));
+        $this->assertSame(3, DB::table('jobs')->where('queue', $queueName)->count());
+    }
 
     public function test_platform_provisions_defaults_without_fixture(): void
     {
@@ -119,7 +278,7 @@ class TenantFatturapaSettingsTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Impossibile recuperare il Pool FatturaPA.');
-        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications())->handle());
+        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications($tenant->id))->handle());
     }
 
     public function test_polling_rejects_an_event_without_identifier(): void
@@ -133,7 +292,85 @@ class TenantFatturapaSettingsTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Notifica FatturaPA senza identificativo.');
-        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications())->handle());
+        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications($tenant->id))->handle());
+    }
+
+    public function test_polling_rejects_an_unrecognized_pool_response(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $this->setKey($tenant, 'synthetic-key-one');
+        Http::fake(fn ($request) => str_contains($request->url(), '/Verify/')
+            ? Http::response('true', 200, ['Content-Type' => 'application/json'])
+            : Http::response(['unexpected' => 'response']));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Risposta Pool FatturaPA non riconosciuta.');
+        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications($tenant->id))->handle());
+    }
+
+    public function test_unverified_discard_notification_requires_review(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $this->setKey($tenant, 'synthetic-key-one');
+        $tenant->fatturapaSettings()->update(['passive_auto_download' => false]);
+        $invoice = app(TenantContext::class)->runForJob($tenant->id, function () {
+            $customer = Customer::factory()->create();
+            return Invoice::create([
+                'customer_id' => $customer->id, 'invoice_date' => now(), 'status' => 'issued',
+                'total' => 0, 'fatturapa_key' => 'document-a', 'fatturapa_status' => 'sent',
+            ]);
+        });
+        Http::fake(fn ($request) => str_contains($request->url(), '/Verify/')
+            ? Http::response('true', 200, ['Content-Type' => 'application/json'])
+            : Http::response(['value' => [[
+                'RowKey' => 'document-V-_RC_test', 'Direzione' => 'Vendita',
+                'Name' => 'document-a', 'Tipo' => 'Scarto', 'Descrizione' => 'Errore XML',
+            ]]]));
+
+        app(TenantContext::class)->runForJob($tenant->id, fn () => (new PollFatturapaNotifications($tenant->id))->handle());
+        $this->assertDatabaseHas('invoices', [
+            'id' => $invoice->id, 'fatturapa_status' => 'needs_review',
+        ]);
+        $this->assertDatabaseHas('fatturapa_notifications', [
+            'tenant_id' => $tenant->id, 'invoice_id' => $invoice->id, 'status' => 'pending',
+        ]);
+    }
+
+    public function test_unverified_or_discarded_invoice_cannot_be_resent_yet(): void
+    {
+        foreach (['needs_review', 'discarded'] as $status) {
+            $invoice = new Invoice(['fatturapa_key' => 'document-a', 'fatturapa_status' => $status]);
+            $this->assertFalse($invoice->canSendToFatturapa());
+        }
+    }
+
+    public function test_unverified_outgoing_notification_cannot_be_marked_processed(): void
+    {
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $notification = app(TenantContext::class)->runForJob($tenant->id, function () {
+            $customer = Customer::factory()->create();
+            $invoice = Invoice::create([
+                'customer_id' => $customer->id, 'invoice_date' => now(), 'status' => 'issued',
+                'total' => 0, 'fatturapa_key' => 'document-a', 'fatturapa_status' => 'needs_review',
+            ]);
+
+            return FatturapaNotification::create([
+                'invoice_id' => $invoice->id, 'fatturapa_notification_id' => 'test-event',
+                'notification_type' => 'NotificaScarto', 'status' => 'pending',
+                'notification_data' => ['Direzione' => 'Vendita', 'Descrizione' => 'Scarto'],
+                'received_at' => now(),
+            ]);
+        });
+        $user = User::factory()->create(['tenant_id' => $tenant->id]);
+        $user->assignRole(Role::findOrCreate('admin', 'web'));
+
+        $this->actingAs($user)->post(route('notifications.mark-processed', $notification))
+            ->assertRedirect()->assertSessionHas('warning');
+        $this->assertDatabaseHas('fatturapa_notifications', ['id' => $notification->id, 'status' => 'pending']);
+        $this->assertDatabaseHas('invoices', ['id' => $notification->invoice_id, 'fatturapa_status' => 'needs_review']);
     }
 
     public function test_paal_cache_is_isolated_by_tenant_and_key_rotation_and_never_used_for_rejected_keys(): void

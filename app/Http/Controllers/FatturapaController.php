@@ -267,11 +267,9 @@ class FatturapaController extends Controller
             }
 
             // Cerca la fattura nel pool
-            $this->updateInvoiceStatusFromPool($invoice, $poolData);
-
             return redirect()
                 ->back()
-                ->with('success', 'Stato aggiornato');
+                ->with('warning', 'L’esito richiede una verifica della notifica SdI prima di aggiornare lo stato.');
 
         } catch (\Exception $e) {
             Log::error('Errore nel check dello stato', [
@@ -383,44 +381,6 @@ class FatturapaController extends Controller
             return redirect()
                 ->back()
                 ->with('error', 'Errore nel download della ricevuta');
-        }
-    }
-
-    /**
-     * Aggiorna lo stato della fattura basandosi sui dati del Pool
-     */
-    private function updateInvoiceStatusFromPool(Invoice $invoice, array $poolData): void
-    {
-        // Implementazione della logica di parsing del pool
-        // Questo dipenderà dalla struttura esatta dei dati FatturaPA
-
-        // Esempio di logica semplificata
-        $invoiceFound = false;
-        $fatturapakeyToFind = $invoice->fatturapa_key;
-
-        // Cerca la fattura nei dati del pool
-        if (isset($poolData['documenti']) && is_array($poolData['documenti'])) {
-            foreach ($poolData['documenti'] as $doc) {
-                if (isset($doc['id']) && $doc['id'] === $fatturapakeyToFind) {
-                    $invoiceFound = true;
-
-                    // Aggiorna lo stato
-                    $newStatus = 'accepted'; // Logica di mapping dello stato
-                    $invoice->update([
-                        'fatturapa_status' => $newStatus,
-                        'fatturapa_accepted_at' => now(),
-                    ]);
-
-                    break;
-                }
-            }
-        }
-
-        if (!$invoiceFound) {
-            Log::warning('Fattura non trovata nel pool di FatturaPA', [
-                'invoice_id' => $invoice->id,
-                'fatturapa_key' => $fatturapakeyToFind,
-            ]);
         }
     }
 

@@ -2,11 +2,13 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\RequiresTenant;
 use App\Services\PassiveInvoiceService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Exception;
+use Throwable;
 
 /**
  * Job per il processing delle fatture ricevute
@@ -14,12 +16,14 @@ use Exception;
 class ProcessReceivedInvoices implements ShouldQueue
 {
     use Queueable;
+    use RequiresTenant;
 
     public $timeout = 300;
     public $tries = 3;
 
-    public function __construct()
+    public function __construct(int $tenantId)
     {
+        $this->setTenantId($tenantId);
     }
 
     /**
@@ -27,7 +31,12 @@ class ProcessReceivedInvoices implements ShouldQueue
      */
     public function handle(): void
     {
-        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        $this->assertTenantContext();
+        $this->withTenantLock(fn () => $this->execute());
+    }
+
+    private function execute(): void
+    {
         try {
             Log::info('Inizio processing fatture ricevute');
 
@@ -40,7 +49,7 @@ class ProcessReceivedInvoices implements ShouldQueue
 
         } catch (Exception $e) {
             Log::error('Errore durante il processing delle fatture ricevute', [
-                'error' => $e->getMessage(),
+                'exception' => class_basename($e),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
             ]);
@@ -52,10 +61,11 @@ class ProcessReceivedInvoices implements ShouldQueue
     /**
      * Handle a job failure.
      */
-    public function failed(Exception $exception): void
+    public function failed(?Throwable $exception): void
     {
         Log::error('Job ProcessReceivedInvoices fallito', [
-            'error' => $exception->getMessage(),
+            'tenant_id' => $this->tenantId,
+            'exception' => $exception ? class_basename($exception) : null,
         ]);
     }
 }

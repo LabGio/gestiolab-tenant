@@ -1,6 +1,13 @@
 PIANO PER TRASFORMARE GESTIOLAB IN MULTI-TENANT
 Versione di lavoro - 30 novembre 2026
 
+AGGIORNAMENTO 4 DICEMBRE 2026
+Questo piano conserva inventari, proposte e prompt storici: le sezioni
+iniziali descrivono la situazione prima della conversione, non lo stato
+corrente. Per avanzamento, decisioni successive e lavoro residuo consultare
+STATO_PIANO_MULTI_TENANT.txt e gli aggiornamenti in fondo al piano.
+Il blocco 8 e la transizione non sono conclusi.
+
 1. SCOPO E COME USARE QUESTO DOCUMENTO
 
 Un tenant è un'azienda che usa GestioLab. Il risultato desiderato è una sola
@@ -6372,6 +6379,74 @@ Decisioni confermate:
 - Gli eventi FatturaPA restano consultabili nell'applicazione; GestioLab
   non invia email automatiche per tali eventi. Il report di download delle
   passive rimane distinto.
+- Decisioni del 4 dicembre 2026: il polling e le passive sono indipendenti
+  dal modulo di invio FatturaPA. Alla riattivazione non inviare
+  automaticamente i promemoria già scaduti; segnalarli solo alla piattaforma.
+- La chiave identifica l'azienda anche quando il documento non è ancora
+  presente. Gli errori non riferibili a documenti sono segnalati alla
+  piattaforma. Dopo uno scarto l'azienda deve salvare una correzione prima
+  del reinvio manuale, con i permessi esistenti, stesso numero e nuovo nome
+  file. Per il rifiuto PA entro il termine la scelta è una nuova bozza
+  collegata, con nuovo numero alla conferma; secondo il committente SdI
+  blocca i rifiuti oltre 15 giorni. Una contestazione B2B/B2C o PA oltre
+  il termine richiede nota di credito e nuova fattura, non reinvio.
+  Un rifiuto generico non è prova sufficiente: classificazione, nuova bozza,
+  rinumerazione, nome file e verifiche sono ancora da implementare e testare.
+
+Incremento del 4 dicembre 2026, NON ancora completato:
+- I comandi verifica connessione FatturaPA, collegamento metadati,
+  controllo prodotti non abbinati, backfill di alias e deducibilità e
+  promozione utente richiedono tenant esplicito; il backfill contabile
+  richiede il modulo. La verifica connessione segnala i fallimenti e non
+  certifica gli invii. Il comando simulate è stato limitato, per decisione
+  del committente, alla generazione XML di prova senza invio reale.
+- Un lavoro pianificato con token già concluso o sostituito non esegue
+  nuovamente il comando né modifica la nuova pianificazione. I token senza
+  lavoro in coda o in attesa, inclusi quelli di lavori falliti, sono
+  segnalati alla piattaforma per la scelta manuale fra completato e nuovo
+  tentativo. La decisione è bloccata se il lavoro è presente o in corso.
+  La verifica delle due tabelle usa una sola query, anche durante il
+  trasferimento fra coda e lavori sospesi. Restano aperte le verifiche
+  integrate di crash e concorrenza con worker reali.
+  I comandi ricontrollano stato azienda e moduli anche se il contesto era già
+  risolto, senza pretendere di garantire modifiche durante l'esecuzione.
+  Test mirati: 16 test/87 asserzioni e 16 test/75 asserzioni; i gruppi si
+  sovrappongono. Recupero e regressioni: 11 test/83 asserzioni, anch'essi
+  sovrapposti agli altri gruppi. Nessuna chiamata reale al provider.
+- Per decisione del committente è anticipato un flusso minimo di sospensione
+  e riattivazione dalla piattaforma. Alla riattivazione i promemoria già
+  dovuti, con email non registrata come inviata e relativi a impegni aperti,
+  sono registrati per la sola piattaforma, esclusi dagli invii e dagli avvisi
+  al login. La piattaforma può soltanto prenderli in carico; l'esclusione
+  resta anche dopo tale azione o lo spostamento dell'impegno. Quelli non
+  ancora dovuti seguono il comportamento normale. Si includono gli impegni
+  senza invio email abilitato, se il promemoria non risulta inviato.
+  La registrazione è atomica con la riattivazione e persiste anche se
+  l'impegno viene rimosso; richiede una nuova migrazione.
+  Un blocco condiviso impedisce il cambio di stato durante il comando
+  reminder, ma non interrompe le altre attività già in corso. Le interazioni
+  con richieste in corso e gli altri job restano da verificare nel blocco 10.
+  Test mirati dell'incremento e regressioni: 15 test/133 asserzioni,
+  sovrapposti ai precedenti; includono un job sospeso e poi ripristinato.
+- I cinque job FatturaPA ricevono l'ID azienda, applicano il middleware di
+  contesto e richiedono il tenant corretto anche nell'esecuzione diretta.
+  Un lock MySQL per azienda serializza le esecuzioni dei job convertiti.
+- Il dispatcher accoda il polling secondo l'intervallo e le impostazioni
+  dell'azienda; i comandi polling e download Pool richiedono --tenant.
+  I vecchi cron FatturaPA CLI/HTTP richiamano ora il dispatcher completo.
+- Il polling ritenta il download automatico delle passive anche quando le
+  notifiche sono già state registrate; errori del report causano fallimento.
+- Il dump fornito contiene tipi di scarto e consegna, ma non dimostra lo
+  schema del payload XML né il caso di esito PA EC02. Le notifiche attive
+  non verificate restano in attesa; le fatture associate sono indicate
+  come da verificare. Il reinvio delle fatture già inviate è disabilitato
+  temporaneamente, fino alla realizzazione del flusso sicuro. La diagnosi
+  manuale o la sola descrizione non promuovono lo stato del documento.
+- Verifiche mirate iniziali: 12 test, 31 asserzioni; dispatcher e regressioni
+  agenda/assistenza: 3 test, 24 asserzioni. Restano indispensabili
+  test integrati sul dispatcher, recupero, concorrenza, comandi residui,
+  segnalazione degli eventi non attribuibili e concorrenza dei promemoria.
+  Non rimuovere il blocco di transizione.
 
 Incrementi: i comandi assistenza e reminder agenda richiedono un
 tenant esplicito, controllano stato e modulo e risolvono i servizi nel

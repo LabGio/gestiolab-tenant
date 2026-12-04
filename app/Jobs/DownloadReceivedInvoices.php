@@ -2,12 +2,14 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\RequiresTenant;
 use App\Services\PassiveInvoiceService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Exception;
+use Throwable;
 
 /**
  * Job per il download delle fatture ricevute da FatturaPA
@@ -15,12 +17,14 @@ use Exception;
 class DownloadReceivedInvoices implements ShouldQueue
 {
     use Queueable;
+    use RequiresTenant;
 
     public $timeout = 300;
     public $tries = 3;
 
-    public function __construct()
+    public function __construct(int $tenantId)
     {
+        $this->setTenantId($tenantId);
     }
 
     /**
@@ -28,7 +32,12 @@ class DownloadReceivedInvoices implements ShouldQueue
      */
     public function handle(): void
     {
-        app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        $this->assertTenantContext();
+        $this->withTenantLock(fn () => $this->execute());
+    }
+
+    private function execute(): void
+    {
         try {
             $correlationId = (string) Str::uuid();
             Log::withContext([
@@ -39,15 +48,19 @@ class DownloadReceivedInvoices implements ShouldQueue
             Log::info('Inizio download fatture ricevute');
 
             $service = new PassiveInvoiceService();
-            $downloaded = $service->downloadAllReceivedInvoices();
+            $report = $service->downloadAllReceivedInvoicesReport();
+            if ($report['errors_count'] > 0 || $report['skipped_missing_key'] > 0
+                || $report['skipped_unknown'] > 0) {
+                throw new \RuntimeException('Download fatture passive incompleto.');
+            }
 
             Log::info('Download completato', [
-                'count' => count($downloaded),
+                'count' => $report['downloaded_count'],
             ]);
 
         } catch (Exception $e) {
             Log::error('Errore durante il download delle fatture ricevute', [
-                'error' => $e->getMessage(),
+                'exception' => class_basename($e),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
             ]);
@@ -59,10 +72,11 @@ class DownloadReceivedInvoices implements ShouldQueue
     /**
      * Handle a job failure.
      */
-    public function failed(Exception $exception): void
+    public function failed(?Throwable $exception): void
     {
         Log::error('Job DownloadReceivedInvoices fallito', [
-            'error' => $exception->getMessage(),
+            'tenant_id' => $this->tenantId,
+            'exception' => $exception ? class_basename($exception) : null,
         ]);
     }
 }

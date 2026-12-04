@@ -483,7 +483,7 @@ class PassiveInvoiceController extends Controller
             })
             ->count();
 
-        Bus::dispatchSync(new PollFatturapaNotifications());
+        Bus::dispatchSync(new PollFatturapaNotifications(app(\App\Services\TenantContext::class)->current()->id));
 
         $notificationsAfter = FatturapaNotification::count();
         $passivePendingAfter = FatturapaNotification::pending()
@@ -590,7 +590,7 @@ class PassiveInvoiceController extends Controller
             })
             ->count();
 
-        Bus::dispatchSync(new PollFatturapaNotifications());
+        Bus::dispatchSync(new PollFatturapaNotifications(app(\App\Services\TenantContext::class)->current()->id));
 
         $afterTotal = FatturapaNotification::count();
         $afterPendingPassive = FatturapaNotification::pending()
@@ -652,7 +652,10 @@ class PassiveInvoiceController extends Controller
             ->count();
 
         // Keep the action fast for the UI.
-        Bus::dispatchSync(new DownloadPoolNotificationFiles(limit: 10, pendingOnly: true, onlyPassive: true));
+        Bus::dispatchSync(new DownloadPoolNotificationFiles(
+            app(\App\Services\TenantContext::class)->current()->id,
+            limit: 10, pendingOnly: true, onlyPassive: true,
+        ));
 
         $pendingWithUriAfter = FatturapaNotification::query()
             ->where('status', 'pending')

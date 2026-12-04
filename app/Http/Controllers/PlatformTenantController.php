@@ -12,6 +12,9 @@ use App\Support\AccountEmailValidation;
 use App\Services\TenantFeatures;
 use App\Services\ReliableTenantMail;
 use App\Services\MailDeliveryStateException;
+use App\Services\TenantAutomationRecovery;
+use App\Services\TenantAutomationRecoveryException;
+use App\Services\TenantLifecycle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +38,58 @@ class PlatformTenantController extends Controller
             'fatturapaLabels' => TenantFatturapaSettings::LABELS,
             'uncertainMail' => TenantMailDelivery::query()->with('tenant')
                 ->whereIn('status', ['sending', 'uncertain'])->orderBy('id')->get(),
+            'orphanedAutomations' => app(TenantAutomationRecovery::class)->orphaned(),
+            'missedReminders' => DB::table('tenant_missed_agenda_reminders as missed')
+                ->join('tenants', 'tenants.id', '=', 'missed.tenant_id')
+                ->whereNull('missed.acknowledged_at')
+                ->select('missed.*', 'tenants.name as tenant_name')
+                ->orderBy('missed.id')->get(),
         ]);
+    }
+
+    public function updateStatus(Request $request, Tenant $tenant, TenantLifecycle $lifecycle)
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in([Tenant::STATUS_ACTIVE, Tenant::STATUS_SUSPENDED])],
+        ]);
+        try {
+            $lifecycle->changeStatus((int) $tenant->id, $validated['status']);
+        } catch (TenantAutomationRecoveryException $exception) {
+            return redirect()->route('platform.index')->withErrors(['status' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('platform.index')->with('success', 'Stato aziendale aggiornato.');
+    }
+
+    public function acknowledgeMissedReminder(int $reminder)
+    {
+        $updated = DB::table('tenant_missed_agenda_reminders')
+            ->where('id', $reminder)->whereNull('acknowledged_at')
+            ->update(['acknowledged_at' => now(), 'updated_at' => now()]);
+        if ($updated !== 1) {
+            return redirect()->route('platform.index')->withErrors(['reminder' => 'La segnalazione non richiede più una verifica.']);
+        }
+        \Illuminate\Support\Facades\Log::info('Promemoria scaduto verificato dalla piattaforma', [
+            'missed_reminder_id' => $reminder,
+            'platform_account_id' => auth('platform')->id(),
+        ]);
+
+        return redirect()->route('platform.index')->with('success', 'Promemoria preso in carico; non sarà inviato automaticamente.');
+    }
+
+    public function resolveAutomation(Request $request, int $schedule, TenantAutomationRecovery $recovery)
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'uuid'],
+            'resolution' => ['required', Rule::in(['completed', 'retry'])],
+        ]);
+        try {
+            $recovery->resolve($schedule, $validated['token'], $validated['resolution']);
+        } catch (TenantAutomationRecoveryException $exception) {
+            return redirect()->route('platform.index')->withErrors(['automation' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('platform.index')->with('success', 'Pianificazione verificata.');
     }
 
     public function resolveMail(Request $request, TenantMailDelivery $delivery, ReliableTenantMail $mail)

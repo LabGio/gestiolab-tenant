@@ -171,66 +171,22 @@ class NotificationsController extends Controller
     public function markProcessed(FatturapaNotification $notification): RedirectResponse
     {
         $notification->loadMissing(['invoice', 'purchaseMetadata']);
+        $data = is_array($notification->notification_data) ? $notification->notification_data : [];
+        $direction = mb_strtolower(trim((string) ($data['Direzione'] ?? $data['Direction'] ?? '')));
+        $rowKey = (string) ($data['RowKey'] ?? '');
+        if (!in_array($direction, ['acquisto', 'ricezione', 'passivo', 'a'], true)
+            && !preg_match('/^\d{14}-A-/u', $rowKey)) {
+            return redirect()->back()->with('warning', 'La notifica richiede una verifica SdI prima di essere chiusa.');
+        }
         $notification->markAsProcessed();
 
         if ($notification->purchaseMetadata && ($notification->purchaseMetadata->status ?? null) === 'pending') {
             $notification->purchaseMetadata->markAsProcessed();
         }
 
-        $this->applyInvoiceStatusFromNotification($notification);
-
         return redirect()
             ->back()
             ->with('success', 'Notifica marcata come processata');
-    }
-
-    private function applyInvoiceStatusFromNotification(FatturapaNotification $notification): void
-    {
-        $invoice = $notification->invoice;
-        $creditNote = $notification->creditNote;
-        if (!$invoice && !$creditNote) {
-            return;
-        }
-
-        $data = is_array($notification->notification_data) ? $notification->notification_data : [];
-        $rowKey = (string) (data_get($data, 'RowKey') ?? '');
-        $descr = (string) (data_get($data, 'Descrizione') ?? ($notification->description ?? ''));
-        $descrLower = mb_strtolower($descr);
-
-        // We only promote invoice status for the cases the UI cares about (delivery / rejection),
-        // avoiding accidental downgrades.
-        if ($rowKey !== '' && str_contains($rowKey, '_RC_')) {
-            ($invoice ?: $creditNote)->update([
-                'fatturapa_status' => 'notified',
-                'fatturapa_notified_at' => $notification->received_at ?? now(),
-            ]);
-            return;
-        }
-
-        if ($descrLower !== '' && (str_contains($descrLower, 'accett') || str_contains($descrLower, 'ricevut'))) {
-            ($invoice ?: $creditNote)->update([
-                'fatturapa_status' => 'accepted',
-                'fatturapa_accepted_at' => $notification->received_at ?? now(),
-            ]);
-            return;
-        }
-
-        if ($descrLower !== '' && str_contains($descrLower, 'scarto')) {
-            $doc = $invoice ?: $creditNote;
-            $doc->update([
-                'fatturapa_status' => 'discarded',
-                'fatturapa_error_message' => $descr !== '' ? $descr : ($doc->fatturapa_error_message ?? 'Documento scartato'),
-            ]);
-            return;
-        }
-
-        if ($descrLower !== '' && str_contains($descrLower, 'rifiut')) {
-            $doc = $invoice ?: $creditNote;
-            $doc->update([
-                'fatturapa_status' => 'rejected',
-                'fatturapa_error_message' => $descr !== '' ? $descr : ($doc->fatturapa_error_message ?? 'Documento rifiutato'),
-            ]);
-        }
     }
 
     private function enrichNotificationsForDisplay(iterable $notifications): void

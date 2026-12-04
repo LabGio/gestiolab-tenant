@@ -6,6 +6,9 @@ use App\Models\Agent;
 use App\Http\Middleware\BlockBusinessDuringTransition;
 use App\Jobs\Middleware\RequireTenantContext;
 use App\Jobs\RunTenantAutomation;
+use App\Models\Conto;
+use App\Models\FatturapaNotification;
+use App\Models\PianoDeiConti;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Worker;
@@ -17,6 +20,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use LogicException;
@@ -27,6 +31,106 @@ use Tests\TestCase;
 class TenantContextTest extends TestCase
 {
     use RefreshDatabase;
+
+    #[DataProvider('tenantMaintenanceCommands')]
+    public function test_maintenance_commands_require_an_explicit_tenant(string $command): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('--tenant');
+        Artisan::call($command);
+    }
+
+    public static function tenantMaintenanceCommands(): array
+    {
+        return [
+            ['fatturapa:link-purchase-metadata'],
+            ['fatturapa:test'],
+            ['fatturapa:simulate'],
+            ['products:check-unmatched'],
+            ['products:backfill-supplier-code-aliases'],
+            ['accounting:backfill-conto-deducibilita'],
+        ];
+    }
+
+    public function test_accounting_backfill_only_updates_the_selected_tenant(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->once();
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $a->featureSettings()->update(['accounting' => true]);
+        $accounts = [];
+
+        foreach ([$a, $b] as $tenant) {
+            $accounts[] = app(TenantContext::class)->runForJob($tenant->id, function () {
+                $plan = PianoDeiConti::create(['name' => 'Piano']);
+                return Conto::create([
+                    'piano_dei_conti_id' => $plan->id, 'code' => '100',
+                    'name' => 'Conto', 'type' => 'expense', 'deducibilita_percentuale' => 0,
+                ]);
+            });
+        }
+
+        $this->assertSame(0, Artisan::call('accounting:backfill-conto-deducibilita', [
+            '--tenant' => (string) $a->id, 'value' => '50',
+        ]));
+        $this->assertDatabaseHas('conti', ['id' => $accounts[0]->id, 'deducibilita_percentuale' => 50]);
+        $this->assertDatabaseHas('conti', ['id' => $accounts[1]->id, 'deducibilita_percentuale' => 0]);
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+    }
+
+    public function test_admin_promotion_is_restricted_to_the_selected_tenant(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->times(3);
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        Role::findOrCreate('admin', 'web');
+        Role::findOrCreate('user', 'web');
+        $user = User::factory()->create(['tenant_id' => $b->id]);
+        $user->syncRoles(['user']);
+
+        try {
+            Artisan::call('users:make-admin', ['email' => $user->email]);
+            $this->fail('Il tenant deve essere obbligatorio.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('--tenant', $exception->getMessage());
+        }
+
+        $this->assertSame(1, Artisan::call('users:make-admin', [
+            'email' => $user->email, '--tenant' => (string) $a->id,
+        ]));
+        $this->assertTrue($user->fresh()->hasRole('user'));
+        $this->assertSame(0, Artisan::call('users:make-admin', [
+            'email' => $user->email, '--tenant' => (string) $b->id,
+        ]));
+        $this->assertSame(['admin'], $user->fresh()->getRoleNames()->all());
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+    }
+
+    public function test_purchase_metadata_cannot_be_linked_to_another_tenant_receipt(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $metadata = app(TenantContext::class)->runForJob($a->id, fn () => FatturapaNotification::create([
+            'notification_type' => 'Metadati', 'status' => 'pending',
+            'notification_data' => ['Direzione' => 'Acquisto', 'Tipo' => 'MetaDati', 'IdentificativoSdI' => '123'],
+        ]));
+        $makeReceipt = fn (Tenant $tenant) => app(TenantContext::class)->runForJob($tenant->id, fn () => FatturapaNotification::create([
+            'notification_type' => 'Ricezione', 'status' => 'pending',
+            'notification_data' => ['Direzione' => 'Acquisto', 'Tipo' => 'Ricezione', 'IdentificativoSdI' => '123'],
+        ]));
+        $makeReceipt($b);
+
+        $this->assertSame(0, Artisan::call('fatturapa:link-purchase-metadata', ['--tenant' => (string) $a->id]));
+        $this->assertDatabaseHas('fatturapa_notifications', ['id' => $metadata->id, 'parent_notification_id' => null]);
+
+        $receipt = $makeReceipt($a);
+        $this->assertSame(0, Artisan::call('fatturapa:link-purchase-metadata', ['--tenant' => (string) $a->id]));
+        $this->assertDatabaseHas('fatturapa_notifications', ['id' => $metadata->id, 'parent_notification_id' => $receipt->id]);
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+    }
 
     #[DataProvider('guards')]
     public function test_context_is_resolved_from_each_authenticated_account(string $guard, string $model): void

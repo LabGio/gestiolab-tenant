@@ -414,6 +414,7 @@
                 'rejected' => 'bg-danger',
                 'notified' => 'bg-success',
                 'error' => 'bg-danger',
+                'needs_review' => 'bg-warning text-dark',
                 default => 'bg-secondary',
             };
         };
@@ -426,6 +427,7 @@
             'notified' => 'Consegnata',
             'discarded' => 'Scartata',
             'error' => 'Errore',
+            'needs_review' => 'Da verificare',
         ];
 
         $fpaStatus = $invoice->isSentToFatturapa() ? ($invoice->fatturapa_status ?: 'sent') : 'draft';
@@ -439,6 +441,7 @@
             'discarded' => 'SDI ha scartato la fattura. Controlla il dettaglio dell\'errore prima di un nuovo invio.',
             'rejected' => 'Il documento risulta rifiutato. Verifica l\'esito e gli eventuali dettagli presenti nella notifica.',
             'error' => 'La gestione FatturaPA segnala un errore da verificare.',
+            'needs_review' => 'La notifica richiede una verifica prima di aggiornare lo stato della fattura.',
             'sent' => 'Fattura inviata a SDI. In attesa di esito o conferma di consegna.',
             default => null,
         };
@@ -446,6 +449,7 @@
         $statusAlertClass = match ($fpaStatus) {
             'accepted', 'notified' => 'alert-success',
             'discarded', 'rejected', 'error' => 'alert-danger',
+            'needs_review' => 'alert-warning',
             'sent' => 'alert-info',
             default => 'alert-secondary',
         };

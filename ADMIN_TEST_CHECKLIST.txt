@@ -1,6 +1,15 @@
 GESTIOLAB — CHECKLIST TEST APPROFONDITA (UTENTE ADMIN)
 Data: 2026-02-19
 
+AGGIORNAMENTO 4 DICEMBRE 2026
+Checklist manuale di riferimento, non prova di collaudo né autorizzazione
+al rilascio. La conversione multi-tenant e il blocco 8 sono incompleti.
+Durante la transizione non avviare job, cron, invii, chiamate provider o
+altre operazioni bloccate. Eseguire i controlli soltanto in ambiente di test
+isolato e autorizzato, con dati sintetici; le azioni effettive possono
+essere indisponibili fino al completamento del piano. I test lunghi sono
+eseguiti dal committente.
+
 Obiettivo
 - Verificare in modo sistematico i flussi principali del gestionale (anagrafiche, documenti, PDF/email, WorkOrder, FatturaPA, assistenza, contabilità, statistiche, audit log).
 - Eseguire questi test con un account con ruolo "admin".
@@ -10,16 +19,9 @@ Legenda
 
 
 0) PREREQUISITI TECNICI (UNA TANTUM)
-[ ] Ambiente configurato (.env, DB, storage)
-    - DB raggiungibile + migrations eseguite.
-    - Se usi moduli asincroni: queue attiva.
-[ ] Verifica feature flags (da .env) per capire cosa aspettarsi in UI
-    - FEATURE_WORKORDER (default true)
-    - FEATURE_ASSISTANCE (default true)
-    - FEATURE_ACCOUNTING (default true)
-    - FEATURE_FATTURAPA_SEND (default true)
-[ ] Storage pubblico collegato (necessario per firme WorkOrder e asset):
-    - comando: php artisan storage:link
+[ ] Ambiente di test isolato, DB dedicato e migrazioni autorizzate.
+[ ] Verifica i moduli abilitati per ciascuna azienda dalla piattaforma.
+[ ] Verifica che firme e documenti riservati non siano su storage pubblico.
 [ ] Mail configurata (anche solo driver log) per test invii:
     - verificare config/mail e .env
 
@@ -137,7 +139,7 @@ Percorso: /ddts
 [ ] DDT “from orders”: POST ddts/from-orders (creazione da ordini multipli)
 
 
-10) WORKORDER (SE FEATURE_WORKORDER=true)
+10) WORKORDER (SE IL MODULO AZIENDALE È ABILITATO)
 10.1 Setup Admin (backoffice)
 Percorsi: /workers e /work-teams
 [ ] Crea operaio attivo (email+password)
@@ -154,11 +156,10 @@ Percorsi: /workers e /work-teams
 [ ] Verifica persistenza della WorkOrder e del DDT origine
 
 10.3 Portale operaio (/wo)
-[ ] Login operaio: /wo/login
+[ ] Login unificato /login; /wo/login rimanda alla pagina comune.
 [ ] Lista “work-orders” visibile solo se assegnato direttamente o via team
-[ ] Avvio timer: POST /wo/work-orders/{workOrder}/time/start
-[ ] Stop timer: POST /wo/work-orders/{workOrder}/time/stop
-[ ] Vincolo: impedire due timer aperti contemporaneamente per stesso operaio su stessa WO
+[ ] Verifica registrazione e aggiornamento delle ore dal portale.
+[ ] Verifica data e ora di inizio, durata e calcolo delle ore registrate.
 [ ] Firma cliente (mobile):
     - GET /wo/work-orders/{workOrder}/signature
     - POST /wo/work-orders/{workOrder}/signature (salva PNG)
@@ -176,22 +177,24 @@ Percorsi: /workers e /work-teams
 Percorso: /invoices
 [ ] Crea fattura per cliente
 [ ] Aggiungi righe, totali, eventuali riferimenti
-[ ] Genera PDF fattura: GET invoices/{invoice}/pdf
-[ ] Genera XML fattura (non invio): GET invoices/{invoice}/xml
+[ ] Verifica bozza senza numero definitivo e PDF marcato bozza.
+[ ] Verifica che XML e invio siano bloccati per la bozza.
+[ ] Conferma la fattura e verifica l'assegnazione del numero.
 [ ] Crea fattura “from DDTs”: POST invoices/from-ddts
-[ ] Crea DDT da fattura: POST /invoices/{invoice}/ddts (consentito solo se FEATURE_DDT_FROM_INVOICE=true)
+[ ] Crea DDT da fattura solo con il relativo modulo aziendale abilitato.
 
 
 12) NOTE DI CREDITO (CREDIT NOTES) + PDF + XML
 Percorso: /credit-notes
 [ ] Crea nota di credito da fattura: GET invoices/{invoice}/credit-notes/create
-[ ] Genera PDF nota di credito: GET credit-notes/{credit_note}/pdf
-[ ] Genera XML nota di credito (non invio): GET credit-notes/{credit_note}/xml
+[ ] Verifica PDF bozza, blocco XML/invio e numero alla conferma.
+[ ] Verifica PDF e XML della nota confermata, senza invii reali.
 
 
-13) FATTURAPA — INVIO (ATTIVO) (SE FEATURE_FATTURAPA_SEND=true)
+13) FATTURAPA — INVIO (SOLO CON MODULO AZIENDALE ABILITATO)
 Percorsi: /fatturapa/*
-Nota: queste azioni possono inviare documenti reali. In ambiente test usa chiavi e canali di prova.
+Nota: questi controlli sono sospesi durante la transizione. Le chiamate al
+provider e gli invii richiedono autorizzazione esplicita, anche in staging.
 
 [ ] Apri dashboard: /fatturapa
 [ ] Lista “da inviare”: /fatturapa/to-send
@@ -201,11 +204,6 @@ Nota: queste azioni possono inviare documenti reali. In ambiente test usa chiavi
 [ ] Download XML e ricevuta (se presenti):
     - GET /fatturapa/{invoice}/download-xml
     - GET /fatturapa/{invoice}/download-receipt
-
-Test consigliati “safe” da CLI (senza invio reale, se supportato):
-[ ] php artisan fatturapa:test
-[ ] php artisan fatturapa:simulate --list
-[ ] php artisan fatturapa:simulate {INVOICE_ID} --dry-run
 
 Note di credito su FatturaPA:
 [ ] Invia nota di credito: POST /fatturapa/credit-notes/send/{credit_note}
@@ -268,7 +266,7 @@ Indirizzi aziendali
 [ ] Verifica vincolo: un solo default
 
 
-17) ASSISTENZA (SE FEATURE_ASSISTANCE=true)
+17) ASSISTENZA (SE IL MODULO AZIENDALE È ABILITATO)
 Abbonamenti / Ticket (monte ore)
 Percorsi indicativi: /subscriptions, /customer-subscriptions, /tickets
 [ ] Crea subscription
@@ -279,14 +277,11 @@ Percorsi indicativi: /subscriptions, /customer-subscriptions, /tickets
 [ ] Crea fattura da ticket: POST /tickets/{ticket}/invoice
 [ ] Close and invoice: POST /tickets/{ticket}/close-and-invoice
 
-Verifica scheduling comandi assistenza (se usati in ambiente):
-[ ] php artisan schedule:work (dev) o schedule:run (prod)
-[ ] Verifica che girino:
-    - assistance:notify-subscriptions (08:00)
-    - assistance:expire-subscriptions (07:50)
+Verifica scheduling solo dopo completamento e autorizzazione del blocco 8:
+[ ] Controlla dispatcher e comandi assistenza per ciascuna azienda.
 
 
-18) CONTABILITÀ (SE FEATURE_ACCOUNTING=true) (SOLO ROLE:admin)
+18) CONTABILITÀ (SE IL MODULO AZIENDALE È ABILITATO)
 Percorso: /accounting
 [ ] Dashboard contabilità
 [ ] Prima nota (index + show)
@@ -304,29 +299,18 @@ Percorso: /statistiche
 [ ] Verifica coerenza numeri con DB (almeno sanity check su 2-3 metriche)
 
 
-20) AUDIT LOG (SOLO ADMIN)
-Percorso: /audit-logs
-[ ] Visualizza elenco audit logs
-[ ] Visualizza vista detailed: /audit-logs/detailed
-[ ] Verifica che le operazioni CRUD generino nuove entry (es. crea cliente, modifica prodotto)
-[ ] Cancella tutti gli audit logs: DELETE /audit-logs
-    - conferma che l’azione sia protetta e richieda conferma (se presente)
+20) AUDIT LOG (SOLO PIATTAFORMA)
+[ ] Verifica accesso della piattaforma e registrazione delle operazioni
+    quando il percorso sarà completato e disponibile.
+[ ] Verifica che gli utenti aziendali non possano consultare o cancellare
+    log di piattaforma o di altre aziende; non cancellare log reali.
 
 
-21) JOB / QUEUE / SCHEDULER (OPERATIVO)
-Questa sezione verifica che i processi automatici funzionino.
-
-Queue worker (se QUEUE_CONNECTION=database o simile)
-[ ] Avvia worker: php artisan queue:work
-[ ] Esegui un’azione che dispatcha job (es. polling in queue se previsto) e verifica esecuzione
-
-Scheduler
-[ ] In dev: php artisan schedule:work
-[ ] Verifica esecuzione job PollFatturapaNotifications secondo intervallo configurato
-
-Runner unico per shared hosting (FatturaPA)
-[ ] Esecuzione manuale: php cron/fatturapa.php
-    - atteso: config:clear, fatturapa:poll, fatturapa:pool-download-files
+21) JOB / QUEUE / SCHEDULER (DA COLLAUDARE)
+[ ] Dopo completamento e autorizzazione, verificare dispatcher, worker,
+    isolamento aziende, retry e recupero secondo CRON_JOBS_GUIDE.md.
+[ ] Verificare che il cron FatturaPA avvii il dispatcher completo e non
+    operazioni globali; non sostituisce il worker.
 
 
 22) CHECK ERRORI / LOG
@@ -340,7 +324,7 @@ Ripetere rapidamente:
 [ ] Crea cliente + pdf preventivo
 [ ] Crea ordine + pdf ordine
 [ ] Crea DDT + pdf DDT
-[ ] Se attivo: WorkOrder timer + firma
+[ ] Se attivo: registrazione ore WorkOrder e firma.
 [ ] Se attivo: Passive invoices download-notifications + download-notification-files
 
 

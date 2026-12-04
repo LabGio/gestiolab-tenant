@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Jobs\RunTenantAutomation;
 use App\Models\Tenant;
+use App\Models\TenantFatturapaSettings;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -47,6 +49,21 @@ class TenantAutomationDispatcher
             ['assistance-notify', 'assistance', $local->format('H:i') >= '08:00' ? $local->toDateString() : null],
             ['agenda-reminders', 'agenda', (string) intdiv($now->getTimestamp(), 300)],
         ];
+        $settings = TenantFatturapaSettings::query()->find($candidate->id)
+            ?? throw new RuntimeException('Impostazioni FatturaPA aziendali non configurate.');
+        if ($settings->polling_enabled) {
+            $interval = (int) $settings->polling_interval;
+            if ($interval < 60 || $interval % 60 !== 0) {
+                throw new RuntimeException('Intervallo polling FatturaPA aziendale non valido.');
+            }
+            if ($settings->getRawOriginal('api_key')) {
+                $work[] = ['fatturapa-poll', null, $interval.':'.intdiv($now->getTimestamp(), $interval)];
+            } else {
+                Log::warning('Polling FatturaPA non pianificato: chiave aziendale non configurata.', [
+                    'tenant_id' => $candidate->id,
+                ]);
+            }
+        }
         $count = 0;
         foreach ($work as [$automation, $feature, $slot]) {
             if ($slot === null) {
@@ -55,8 +72,21 @@ class TenantAutomationDispatcher
             $count += DB::transaction(function () use ($candidate, $automation, $feature, $slot): int {
                 $tenant = Tenant::query()->whereKey($candidate->id)->lockForUpdate()->first();
                 if (!$tenant || $tenant->status !== Tenant::STATUS_ACTIVE
-                    || !app(TenantFeatures::class)->enabled($feature, $tenant)) {
+                    || ($feature !== null && !app(TenantFeatures::class)->enabled($feature, $tenant))) {
                     return 0;
+                }
+                if ($automation === 'fatturapa-poll') {
+                    $settings = TenantFatturapaSettings::query()->whereKey($tenant->id)->lockForUpdate()->first();
+                    if (!$settings || !$settings->polling_enabled || !$settings->getRawOriginal('api_key')) {
+                        return 0;
+                    }
+                    $interval = (int) $settings->polling_interval;
+                    if ($interval < 60 || $interval % 60 !== 0) {
+                        throw new RuntimeException('Intervallo polling FatturaPA aziendale non valido.');
+                    }
+                    if (!str_starts_with($slot, $interval.':')) {
+                        return 0;
+                    }
                 }
                 $schedule = DB::table('tenant_automation_schedules')
                     ->where('tenant_id', $tenant->id)->where('automation', $automation)

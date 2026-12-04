@@ -2,18 +2,26 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsForTenant;
 use App\Models\SupplierUnmatchedProduct;
 use Illuminate\Console\Command;
 
 class ProductsCheckUnmatched extends Command
 {
-    protected $signature = 'products:check-unmatched {--supplier= : Filter by supplier id} {--status=open : Filter by review status} {--limit=200 : Max rows to show}';
+    use RunsForTenant;
+
+    protected $signature = 'products:check-unmatched {--tenant= : ID azienda} {--supplier= : Filter by supplier id} {--status=open : Filter by review status} {--limit=200 : Max rows to show}';
 
     protected $description = 'Mostra descrizioni prodotti (da fatture passive) senza match, con conteggio occorrenze';
 
     public function handle(): int
     {
         app(\App\Support\TenantTransitionLock::class)->checkBusinessOperation();
+        return $this->runForTenant(null, fn (): int => $this->checkUnmatched());
+    }
+
+    private function checkUnmatched(): int
+    {
         $supplierId = $this->option('supplier');
         $status = trim((string) $this->option('status'));
         $limit = (int) $this->option('limit');

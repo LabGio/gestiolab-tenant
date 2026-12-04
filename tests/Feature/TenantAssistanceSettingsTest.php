@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\BlockBusinessDuringTransition;
 use App\Jobs\RunTenantAutomation;
+use App\Models\AgendaItem;
 use App\Models\Customer;
 use App\Models\CustomerSubscription;
 use App\Models\PlatformAccount;
@@ -16,8 +17,11 @@ use App\Models\User;
 use App\Services\TenantContext;
 use App\Services\AssistanceNotificationService;
 use App\Services\AgendaService;
+use App\Services\HeldTenantJobs;
 use App\Services\ReliableTenantMail;
 use App\Services\TenantAutomationDispatcher;
+use App\Services\TenantAutomationRecovery;
+use App\Services\TenantAutomationRecoveryException;
 use App\Services\TicketInvoicingService;
 use App\Support\TenantTransitionLock;
 use Carbon\Carbon;
@@ -109,6 +113,29 @@ class TenantAssistanceSettingsTest extends TestCase
         Artisan::call('assistance:expire-subscriptions', ['--tenant' => (string) $tenant->id]);
     }
 
+    public function test_commands_recheck_suspension_and_modules_with_an_existing_context(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $tenant->featureSettings()->update(['assistance' => true]);
+
+        app(TenantContext::class)->runForJob($tenant->id, function () use ($tenant): void {
+            $contextTenant = app(TenantContext::class)->current();
+            $contextTenant->load('featureSettings');
+            $tenant->featureSettings()->update(['assistance' => false]);
+            try {
+                Artisan::call('assistance:expire-subscriptions', ['--tenant' => (string) $tenant->id]);
+                $this->fail('Il modulo disabilitato deve impedire il comando.');
+            } catch (\RuntimeException $exception) {
+                $this->assertStringContainsString('Modulo aziendale non abilitato', $exception->getMessage());
+            }
+
+            Tenant::query()->whereKey($tenant->id)->update(['status' => Tenant::STATUS_SUSPENDED]);
+            $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+            Artisan::call('assistance:expire-subscriptions', ['--tenant' => (string) $tenant->id]);
+        });
+    }
+
     public function test_queued_automation_resolves_and_clears_the_tenant_context(): void
     {
         $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
@@ -177,7 +204,7 @@ class TenantAssistanceSettingsTest extends TestCase
         $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:05:00', 'UTC')));
     }
 
-    public function test_failed_automation_keeps_schedule_pending_until_retries_are_exhausted(): void
+    public function test_failed_automation_keeps_schedule_pending_for_platform_review(): void
     {
         $queueName = 'tenant-retry-test-'.Str::uuid();
         $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
@@ -212,8 +239,298 @@ class TenantAssistanceSettingsTest extends TestCase
             }
         }
         $this->assertDatabaseHas('tenant_automation_schedules', [
-            'tenant_id' => $tenant->id, 'automation' => 'assistance-notify', 'pending_token' => null,
+            'tenant_id' => $tenant->id, 'automation' => 'assistance-notify', 'pending_token' => $token,
         ]);
+        $this->assertTrue(app(TenantAutomationRecovery::class)->orphaned()
+            ->contains('tenant_id', $tenant->id));
+    }
+
+    public function test_retried_completed_automation_does_not_run_again_or_release_a_new_schedule(): void
+    {
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        $this->mock(AgendaService::class)->shouldNotReceive('sendDueReminderEmails');
+        $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
+        $tenant->featureSettings()->update(['agenda' => true]);
+        $oldToken = (string) Str::uuid();
+        $newToken = (string) Str::uuid();
+        DB::table('tenant_automation_schedules')->insert([
+            'tenant_id' => $tenant->id, 'automation' => 'agenda-reminders',
+            'last_slot' => '123', 'pending_token' => null,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        Bus::dispatchSync(new RunTenantAutomation($tenant->id, 'agenda-reminders', $oldToken));
+        DB::table('tenant_automation_schedules')->where('tenant_id', $tenant->id)
+            ->where('automation', 'agenda-reminders')->update(['pending_token' => $newToken]);
+        Bus::dispatchSync(new RunTenantAutomation($tenant->id, 'agenda-reminders', $oldToken));
+
+        $this->assertDatabaseHas('tenant_automation_schedules', [
+            'tenant_id' => $tenant->id, 'automation' => 'agenda-reminders', 'pending_token' => $newToken,
+        ]);
+        $this->assertFalse(app(TenantContext::class)->isResolved());
+    }
+
+    public function test_platform_reviews_only_orphaned_automations_and_can_choose_completed_or_retry(): void
+    {
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $tenant->featureSettings()->update(['agenda' => true, 'assistance' => false]);
+        $tenant->fatturapaSettings()->update(['polling_enabled' => false]);
+        config([
+            'queue.default' => 'database',
+            'queue.connections.database.retry_after' => 360,
+            'queue.connections.database.queue' => 'recovery-test-'.Str::uuid(),
+        ]);
+        $now = Carbon::parse('2026-12-03 08:00:00', 'UTC');
+        $slot = (string) intdiv($now->getTimestamp(), 300);
+        $token = (string) Str::uuid();
+        $scheduleId = DB::table('tenant_automation_schedules')->insertGetId([
+            'tenant_id' => $tenant->id, 'automation' => 'agenda-reminders',
+            'last_slot' => $slot, 'pending_token' => $token,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $payload = ['token' => $token, 'resolution' => 'completed'];
+        $this->actingAs(User::factory()->create(['tenant_id' => $tenant->id]))
+            ->post(route('platform.automation.resolve', $scheduleId), $payload)->assertRedirect(route('login'));
+        $this->assertDatabaseHas('tenant_automation_schedules', ['id' => $scheduleId, 'pending_token' => $token]);
+
+        $platform = PlatformAccount::create([
+            'name' => 'Piattaforma', 'email' => 'platform@example.test',
+            'password' => 'PasswordTest!123', 'is_active' => true,
+        ]);
+        $platform->assignRole(Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform'));
+        $this->actingAs($platform, 'platform')->get(route('platform.index'))
+            ->assertOk()->assertSee('Automazioni da verificare')->assertSee('agenda-reminders');
+        $this->post(route('platform.automation.resolve', $scheduleId), $payload)
+            ->assertRedirect(route('platform.index'))->assertSessionHas('success');
+        $this->assertDatabaseHas('tenant_automation_schedules', [
+            'id' => $scheduleId, 'pending_token' => null, 'last_slot' => $slot,
+        ]);
+        $this->assertSame(0, app(TenantAutomationDispatcher::class)->dispatchForTenant($tenant, $now));
+
+        $newToken = (string) Str::uuid();
+        DB::table('tenant_automation_schedules')->where('id', $scheduleId)->update(['pending_token' => $newToken]);
+        $this->post(route('platform.automation.resolve', $scheduleId), $payload)->assertSessionHasErrors('automation');
+        $this->assertDatabaseHas('tenant_automation_schedules', ['id' => $scheduleId, 'pending_token' => $newToken]);
+        $this->post(route('platform.automation.resolve', $scheduleId), ['token' => $newToken, 'resolution' => 'retry'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('tenant_automation_schedules', [
+            'id' => $scheduleId, 'pending_token' => null, 'last_slot' => null,
+        ]);
+        $this->assertSame(1, app(TenantAutomationDispatcher::class)->dispatchForTenant($tenant, $now));
+    }
+
+    public function test_platform_cannot_resolve_automation_still_queued_or_held(): void
+    {
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $token = (string) Str::uuid();
+        $scheduleId = DB::table('tenant_automation_schedules')->insertGetId([
+            'tenant_id' => $tenant->id, 'automation' => 'agenda-reminders',
+            'last_slot' => '123', 'pending_token' => $token,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $queueName = 'recovery-test-'.Str::uuid();
+        $jobId = Queue::connection('database')->push(new RunTenantAutomation($tenant->id, 'agenda-reminders', $token), '', $queueName);
+        $recovery = app(TenantAutomationRecovery::class);
+        $this->assertFalse($recovery->orphaned()->contains('id', $scheduleId));
+        try {
+            $recovery->resolve($scheduleId, $token, 'retry');
+            $this->fail('Un lavoro in coda non deve essere ripianificato.');
+        } catch (TenantAutomationRecoveryException $exception) {
+            $this->assertStringContainsString('ancora presente', $exception->getMessage());
+        }
+
+        $job = DB::table('jobs')->where('id', $jobId)->first();
+        DB::table('tenant_held_jobs')->insert([
+            'tenant_id' => $tenant->id, 'feature' => 'agenda', 'connection' => 'database',
+            'queue' => $queueName, 'payload' => $job->payload, 'attempts' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('jobs')->where('id', $jobId)->delete();
+        $this->assertFalse($recovery->orphaned()->contains('id', $scheduleId));
+        $this->expectException(TenantAutomationRecoveryException::class);
+        $recovery->resolve($scheduleId, $token, 'completed');
+    }
+
+    public function test_recovery_detects_a_job_moving_from_held_to_queue_during_the_check(): void
+    {
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $token = (string) Str::uuid();
+        $scheduleId = DB::table('tenant_automation_schedules')->insertGetId([
+            'tenant_id' => $tenant->id, 'automation' => 'agenda-reminders',
+            'last_slot' => '123', 'pending_token' => $token,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $payload = json_encode(['token' => $token], JSON_THROW_ON_ERROR);
+        $heldId = DB::table('tenant_held_jobs')->insertGetId([
+            'tenant_id' => $tenant->id, 'feature' => 'agenda', 'connection' => 'database',
+            'queue' => 'recovery-test', 'payload' => $payload, 'attempts' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $moved = false;
+        DB::listen(function ($query) use (&$moved, $heldId, $payload): void {
+            if ($moved || !str_contains($query->sql, 'jobs') || !str_contains($query->sql, 'payload')) {
+                return;
+            }
+            $moved = true;
+            DB::table('jobs')->insert([
+                'queue' => 'recovery-test', 'payload' => $payload, 'attempts' => 0,
+                'reserved_at' => null, 'available_at' => time(), 'created_at' => time(),
+            ]);
+            DB::table('tenant_held_jobs')->where('id', $heldId)->delete();
+        });
+
+        try {
+            app(TenantAutomationRecovery::class)->resolve($scheduleId, $token, 'retry');
+            $this->fail('Il trasferimento non deve permettere la ripianificazione.');
+        } catch (TenantAutomationRecoveryException $exception) {
+            $this->assertStringContainsString('ancora presente', $exception->getMessage());
+        }
+        $this->assertTrue($moved);
+        $this->assertDatabaseHas('tenant_automation_schedules', ['id' => $scheduleId, 'pending_token' => $token]);
+    }
+
+    public function test_reactivation_reports_due_reminders_only_to_platform_without_sending_them(): void
+    {
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+        $this->travelTo(Carbon::parse('2026-12-03 08:00:00', 'UTC'));
+        $a = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $b = Tenant::create(['name' => 'B', 'status' => Tenant::STATUS_ACTIVE]);
+        $a->featureSettings()->update(['agenda' => true]);
+        $b->featureSettings()->update(['agenda' => true]);
+        $role = Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create(['tenant_id' => $a->id]);
+        $admin->assignRole($role);
+        $createReminder = function (Tenant $tenant, Carbon $scheduledAt, ?Carbon $sentAt = null, string $status = AgendaItem::STATUS_OPEN) {
+            return app(TenantContext::class)->runForJob($tenant->id, function () use ($scheduledAt, $sentAt, $status) {
+                $item = AgendaItem::create([
+                    'reason' => 'Impegno', 'scheduled_at' => $scheduledAt,
+                    'visibility_scope' => AgendaItem::VISIBILITY_ADMIN_ONLY,
+                    'status' => $status, 'send_email' => true, 'send_login_alert' => $sentAt === null,
+                ]);
+                return $item->reminders()->create(['offset_minutes' => 60, 'sent_email_at' => $sentAt]);
+            });
+        };
+        $expired = $createReminder($a, now()->addMinutes(30));
+        $boundary = $createReminder($a, now()->addHour());
+        $future = $createReminder($a, now()->addHours(2));
+        $sent = $createReminder($a, now()->subHour(), now()->subMinutes(5));
+        $completed = $createReminder($a, now()->subHour(), status: AgendaItem::STATUS_COMPLETED);
+        $cancelled = $createReminder($a, now()->subHour(), status: AgendaItem::STATUS_CANCELLED);
+        $other = $createReminder($b, now()->addMinutes(30));
+        $queueName = 'reactivation-test-'.Str::uuid();
+        $queue = Queue::connection('database');
+        $queue->push(new RunTenantAutomation($a->id, 'agenda-reminders'), '', $queueName);
+
+        $this->actingAs($admin)->put(route('platform.tenants.status.update', $a), ['status' => 'suspended'])
+            ->assertRedirect(route('login'));
+        $this->post(route('platform.reminders.acknowledge', 1))->assertRedirect(route('login'));
+        $this->assertSame(Tenant::STATUS_ACTIVE, $a->fresh()->status);
+        $platform = PlatformAccount::create([
+            'name' => 'Piattaforma', 'email' => 'platform@example.test',
+            'password' => 'PasswordTest!123', 'is_active' => true,
+        ]);
+        $platform->assignRole(Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform'));
+        $this->actingAs($platform, 'platform')
+            ->put(route('platform.tenants.status.update', $a), ['status' => 'suspended'])
+            ->assertSessionHas('success');
+        $this->assertSame(Tenant::STATUS_SUSPENDED, $a->fresh()->status);
+        $queue->pop($queueName)->fire();
+        $this->assertDatabaseHas('tenant_held_jobs', ['tenant_id' => $a->id, 'queue' => $queueName]);
+        $this->put(route('platform.tenants.status.update', $a), ['status' => 'active'])
+            ->assertSessionHas('success');
+        $this->assertSame(Tenant::STATUS_ACTIVE, $a->fresh()->status);
+        $this->assertSame(1, app(HeldTenantJobs::class)->releaseReady());
+        DB::table('jobs')->where('queue', $queueName)->update(['available_at' => now()->timestamp]);
+        $this->mock(TenantTransitionLock::class)->shouldReceive('checkBusinessOperation')->twice();
+        Mail::fake();
+        $queue->pop($queueName)->fire();
+        Mail::assertNothingSent();
+
+        foreach ([$expired, $boundary] as $reminder) {
+            $this->assertDatabaseHas('tenant_missed_agenda_reminders', ['tenant_id' => $a->id, 'reminder_id' => $reminder->id]);
+        }
+        foreach ([$future, $sent, $completed, $cancelled, $other] as $reminder) {
+            $this->assertDatabaseMissing('tenant_missed_agenda_reminders', ['reminder_id' => $reminder->id]);
+        }
+        $this->get(route('platform.index'))->assertOk()
+            ->assertSee('Promemoria già scaduti alla riattivazione')
+            ->assertSee('promemoria #'.$expired->id);
+        $missedId = DB::table('tenant_missed_agenda_reminders')->where('reminder_id', $expired->id)->value('id');
+        $this->post(route('platform.reminders.acknowledge', $missedId))->assertSessionHas('success');
+        $this->assertNotNull(DB::table('tenant_missed_agenda_reminders')->where('id', $missedId)->value('acknowledged_at'));
+
+        app(TenantContext::class)->runForJob($a->id, function () use ($admin): void {
+            $this->assertCount(0, app(AgendaService::class)->dueEmailReminders());
+            $this->assertNull(app(AgendaService::class)->buildLoginAlertForAdmin($admin));
+        });
+        app(TenantContext::class)->runForJob($b->id, function () use ($other): void {
+            $this->assertSame([$other->id], app(AgendaService::class)->dueEmailReminders()->modelKeys());
+        });
+
+        $this->travel(61)->minutes();
+        app(TenantContext::class)->runForJob($a->id, function () use ($future, $admin): void {
+            $this->assertSame([$future->id], app(AgendaService::class)->dueEmailReminders()->modelKeys());
+            $this->assertNotNull(app(AgendaService::class)->buildLoginAlertForAdmin($admin));
+        });
+        $this->put(route('platform.tenants.status.update', $a), ['status' => 'active'])->assertSessionHasErrors('status');
+        $this->put(route('platform.tenants.status.update', $a), ['status' => 'suspended'])->assertSessionHas('success');
+        $this->put(route('platform.tenants.status.update', $a), ['status' => 'active'])->assertSessionHas('success');
+        $this->assertDatabaseHas('tenant_missed_agenda_reminders', ['tenant_id' => $a->id, 'reminder_id' => $future->id]);
+        $this->assertSame(1, DB::table('tenant_missed_agenda_reminders')->where('reminder_id', $expired->id)->count());
+        $this->assertNotNull(DB::table('tenant_missed_agenda_reminders')->where('id', $missedId)->value('acknowledged_at'));
+    }
+
+    public function test_suspension_is_blocked_while_reminder_automation_is_running(): void
+    {
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $platform = PlatformAccount::create([
+            'name' => 'Piattaforma', 'email' => 'platform@example.test',
+            'password' => 'PasswordTest!123', 'is_active' => true,
+        ]);
+        $platform->assignRole(Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform'));
+        $primary = DB::connection();
+        config(['database.connections.lifecycle_test_lock' => config('database.connections.'.$primary->getName())]);
+        $other = DB::connection('lifecycle_test_lock');
+        $name = 'auto:'.substr(hash('sha256', $primary->getDatabaseName().'|'.$tenant->id.'|agenda-reminders'), 0, 59);
+        $this->assertSame(1, (int) $other->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [$name])->acquired);
+        try {
+            $this->actingAs($platform, 'platform')
+                ->put(route('platform.tenants.status.update', $tenant), ['status' => 'suspended'])
+                ->assertSessionHasErrors('status');
+            $this->assertSame(Tenant::STATUS_ACTIVE, $tenant->fresh()->status);
+        } finally {
+            $other->selectOne('SELECT RELEASE_LOCK(?) AS released', [$name]);
+            DB::purge('lifecycle_test_lock');
+        }
+    }
+
+    public function test_platform_cannot_resolve_automation_while_it_is_running(): void
+    {
+        $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
+        $token = (string) Str::uuid();
+        $scheduleId = DB::table('tenant_automation_schedules')->insertGetId([
+            'tenant_id' => $tenant->id, 'automation' => 'agenda-reminders',
+            'last_slot' => '123', 'pending_token' => $token,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $primary = DB::connection();
+        config(['database.connections.automation_test_lock' => config('database.connections.'.$primary->getName())]);
+        $other = DB::connection('automation_test_lock');
+        $name = 'auto:'.substr(hash('sha256', $primary->getDatabaseName().'|'.$tenant->id.'|agenda-reminders'), 0, 59);
+        $this->assertSame(1, (int) $other->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [$name])->acquired);
+        try {
+            app(TenantAutomationRecovery::class)->resolve($scheduleId, $token, 'retry');
+            $this->fail('Un lavoro in esecuzione non deve essere ripianificato.');
+        } catch (TenantAutomationRecoveryException $exception) {
+            $this->assertStringContainsString('ancora in esecuzione', $exception->getMessage());
+        } finally {
+            $other->selectOne('SELECT RELEASE_LOCK(?) AS released', [$name]);
+            DB::purge('automation_test_lock');
+        }
+        $this->assertDatabaseHas('tenant_automation_schedules', ['id' => $scheduleId, 'pending_token' => $token]);
     }
 
     public function test_only_platform_can_resolve_uncertain_mail(): void

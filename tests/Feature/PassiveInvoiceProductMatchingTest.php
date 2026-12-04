@@ -439,7 +439,9 @@ class PassiveInvoiceProductMatchingTest extends TestCase
             'aliquota_iva' => 22.00,
         ]);
 
-        $this->artisan('products:backfill-supplier-code-aliases')
+        $this->artisan('products:backfill-supplier-code-aliases', [
+            '--tenant' => (string) app(\App\Services\TenantContext::class)->current()->id,
+        ])
             ->assertExitCode(0);
 
         $this->assertDatabaseHas('supplier_product_code_aliases', [
