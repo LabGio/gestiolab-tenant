@@ -83,12 +83,14 @@ Route::post('platform/logout', [PlatformTenantController::class, 'logout'])
     ->name('platform.logout')->middleware('auth:platform');
 Route::prefix('platform')->name('platform.')->middleware(['auth:platform', EnsureActivePlatformAccount::class])->group(function () {
     Route::get('/', [PlatformTenantController::class, 'index'])->name('index');
+    Route::post('audit/failure/acknowledge', [PlatformTenantController::class, 'acknowledgeAuditFailure'])->name('audit.failure.acknowledge');
     Route::post('mail/{delivery}/resolve', [PlatformTenantController::class, 'resolveMail'])->name('mail.resolve');
     Route::post('automation/{schedule}/resolve', [PlatformTenantController::class, 'resolveAutomation'])
         ->whereNumber('schedule')->name('automation.resolve');
     Route::post('missed-reminders/{reminder}/acknowledge', [PlatformTenantController::class, 'acknowledgeMissedReminder'])
         ->whereNumber('reminder')->name('reminders.acknowledge');
     Route::post('tenants', [PlatformTenantController::class, 'store'])->name('tenants.store');
+    Route::get('tenants/{tenant}', [PlatformTenantController::class, 'show'])->name('tenants.show');
     Route::put('tenants/{tenant}/status', [PlatformTenantController::class, 'updateStatus'])->name('tenants.status.update');
     Route::put('tenants/{tenant}/features', [PlatformTenantController::class, 'updateFeatures'])->name('tenants.features.update');
     Route::put('tenants/{tenant}/assistance', [PlatformTenantController::class, 'updateAssistance'])->name('tenants.assistance.update');
@@ -96,6 +98,7 @@ Route::prefix('platform')->name('platform.')->middleware(['auth:platform', Ensur
     Route::put('tenants/{tenant}/fatturapa/key', [PlatformTenantController::class, 'updateFatturapaKey'])->name('tenants.fatturapa.key.update');
     Route::delete('tenants/{tenant}/fatturapa/key', [PlatformTenantController::class, 'destroyFatturapaKey'])->name('tenants.fatturapa.key.destroy');
     Route::get('audit', [PlatformTenantController::class, 'audit'])->name('audit');
+    Route::get('fatturapa/unmatched', [PlatformTenantController::class, 'fatturapaUnmatched'])->name('fatturapa.unmatched');
 });
 
 $registerCronRoutes = static function (string $prefix): void {
@@ -114,7 +117,11 @@ if ($cronBasePath !== '') {
 }
 
 Route::get('company-logo/{filename}', function (string $filename) {
-    $path = 'company-logos/' . basename($filename);
+    if (!preg_match('/\A(?:tenant-[1-9][0-9]*\/)?[^\/\\\\]+\z/', $filename)
+        || in_array(basename($filename), ['.', '..'], true)) {
+        abort(404);
+    }
+    $path = 'company-logos/' . $filename;
     $disk = \Illuminate\Support\Facades\Storage::disk('public');
 
     if (!$disk->exists($path)) {

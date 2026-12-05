@@ -330,6 +330,67 @@ class WorkOrderWorkflowFeatureTest extends TestCase
         Storage::disk('signatures')->assertExists('signatures/owner.png');
     }
 
+    public function test_signature_reads_and_replacement_require_the_document_owned_path(): void
+    {
+        $admin = $this->createAdminUser();
+        $workOrder = $this->createWorkOrder();
+        $other = $this->createWorkOrder();
+        $ddt = $workOrder->workOrderable;
+        $otherDdt = $other->workOrderable;
+        $tenantId = $ddt->tenant_id;
+        $driverPath = "tenant-$tenantId/ddt/ddt_{$ddt->id}_driver_test.png";
+        $workOrderPath = "tenant-$tenantId/workorder/wo_{$workOrder->id}_test.png";
+        $ddt->forceFill(['driver_signature_path' => $driverPath])->save();
+        $workOrder->signature()->create([
+            'signed_by_name' => 'Cliente', 'signed_at' => now(),
+            'signature_path' => $workOrderPath, 'signature_mime' => 'image/png',
+        ]);
+        $file = tmpfile();
+        $this->assertNotFalse($file);
+        fwrite($file, 'firma di prova');
+        $filePath = stream_get_meta_data($file)['uri'];
+        $disk = \Mockery::mock();
+        $disk->shouldReceive('path')->with('')->andReturn(storage_path('app/signatures'));
+        $disk->shouldReceive('exists')->with($driverPath)->once()->andReturn(true);
+        $disk->shouldReceive('path')->with($driverPath)->once()->andReturn($filePath);
+        $disk->shouldReceive('exists')->with($workOrderPath)->once()->andReturn(true);
+        $disk->shouldReceive('path')->with($workOrderPath)->once()->andReturn($filePath);
+        Storage::shouldReceive('disk')->with('signatures')->andReturn($disk);
+
+        $this->actingAs($admin)->get(route('ddts.signature-image', [$ddt, 'driver']))->assertOk();
+        $this->get(route('work-orders.signature-image', $workOrder))->assertOk();
+        $ddt->forceFill(['driver_signature_path' => "tenant-$tenantId/ddt/ddt_{$otherDdt->id}_driver_test.png"])->save();
+        $this->get(route('ddts.signature-image', [$ddt, 'driver']))->assertForbidden();
+        $this->put(route('ddts.signatures.update', $ddt), ['driver_signature_clear' => '1'])->assertForbidden();
+        $this->assertDatabaseHas('ddts', ['id' => $ddt->id, 'driver_signature_path' => $ddt->driver_signature_path]);
+        $workOrder->signature->update(['signature_path' => "tenant-$tenantId/workorder/wo_{$other->id}_test.png"]);
+        $this->get(route('work-orders.signature-image', $workOrder))->assertForbidden();
+        $ddt->forceFill(['driver_signature_path' => 'tenant-'.($tenantId + 999)."/ddt/ddt_{$ddt->id}_driver_test.png"])->save();
+        $this->get(route('ddts.signature-image', [$ddt, 'driver']))->assertForbidden();
+        fclose($file);
+    }
+
+    public function test_invalid_signature_path_blocks_ddt_deletion_and_pdf(): void
+    {
+        $ddt = Ddt::factory()->create();
+        $other = Ddt::factory()->create();
+        $path = "tenant-{$ddt->tenant_id}/ddt/ddt_{$other->id}_recipient_test.png";
+        $ddt->forceFill(['recipient_signature_path' => $path])->save();
+        Storage::shouldReceive('disk')->with('signatures')->never();
+
+        try {
+            app(\App\Services\WorkOrderDdtService::class)->delete($ddt);
+            $this->fail('La cancellazione avrebbe dovuto essere bloccata.');
+        } catch (\Illuminate\Auth\Access\AuthorizationException $exception) {
+            $this->assertStringContainsString('Percorso firma', $exception->getMessage());
+        }
+        $this->assertDatabaseHas('ddts', ['id' => $ddt->id, 'recipient_signature_path' => $path]);
+
+        $this->expectException(\Illuminate\View\ViewException::class);
+        $this->expectExceptionMessage('Percorso firma non autorizzato');
+        view('ddts.pdf', ['ddt' => $ddt, 'companyData' => []])->render();
+    }
+
     public function test_signatures_are_private_and_available_only_to_authorized_tenant_accounts(): void
     {
         $this->assertSame(storage_path('app/signatures'), config('filesystems.disks.signatures.root'));

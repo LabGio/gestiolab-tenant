@@ -8,6 +8,7 @@ use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Builder;
 
 use App\Models\ReceivedInvoice;
 use App\Models\CreditNote;
@@ -106,6 +107,49 @@ class FatturapaNotification extends Model
     public function scopePending($query)
     {
         return $query->where('status', 'pending');
+    }
+
+    public function scopeVisibleToBusiness(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query): void {
+            $query->whereNotNull('fatturapa_notifications.invoice_id')
+                ->orWhereNotNull('fatturapa_notifications.credit_note_id')
+                ->orWhereRaw(self::purchaseDirectionSql());
+        });
+    }
+
+    public function scopePlatformReview(Builder $query): Builder
+    {
+        return $query->whereNull('fatturapa_notifications.invoice_id')
+            ->whereNull('fatturapa_notifications.credit_note_id')
+            ->whereRaw('NOT ('.self::purchaseDirectionSql().')');
+    }
+
+    public function scopePurchaseDirection(Builder $query): Builder
+    {
+        return $query->whereRaw(self::purchaseDirectionSql());
+    }
+
+    private static function purchaseDirectionSql(): string
+    {
+        $data = 'fatturapa_notifications.notification_data';
+        $italian = "JSON_EXTRACT($data, '$.Direzione')";
+        $english = "JSON_EXTRACT($data, '$.Direction')";
+        $normalize = fn (string $value) => "CASE WHEN JSON_TYPE($value) = 'NULL' OR $value IS NULL THEN NULL WHEN JSON_TYPE($value) = 'STRING' THEN JSON_UNQUOTE($value) ELSE '' END";
+        $trimChars = 'CONVERT(CHAR(0, 9, 10, 11, 13, 32) USING utf8mb4)';
+        $trimPattern = "CONCAT('^[', $trimChars, ']+|[', $trimChars, ']+$')";
+        $direction = "BINARY LOWER(REGEXP_REPLACE(COALESCE(".$normalize($italian).', '.$normalize($english).", ''), $trimPattern, ''))";
+        $rowKey = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT($data, '$.RowKey')), '')";
+
+        return "($direction IN ('acquisto', 'ricezione', 'passivo', 'a') OR "
+            ."($direction NOT IN ('acquisto', 'ricezione', 'passivo', 'a', 'vendita', 'invio', 'attivo', 'v') "
+            ."AND COALESCE(JSON_TYPE(JSON_EXTRACT($data, '$.RowKey')), '') = 'STRING' "
+            ."AND LEFT($rowKey, 14) REGEXP '^[0-9]{14}$' AND BINARY SUBSTRING($rowKey, 15, 3) = '-A-'))";
+    }
+
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        return parent::resolveRouteBindingQuery($query, $value, $field)->visibleToBusiness();
     }
 
     /**

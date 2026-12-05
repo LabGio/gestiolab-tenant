@@ -65,8 +65,10 @@ class FatturapaCreditNoteController extends Controller
                 throw new \Exception('Errore durante il caricamento del file XML');
             }
 
-            $xmlPath = \App\Services\TenantFatturapaStorage::path('credit-notes', $fileName);
-            Storage::disk('local')->put($xmlPath, $xmlContent);
+            $xmlPath = \App\Services\TenantFatturapaStorage::documentPath('credit-notes', $fileName, $creditNote);
+            if (!Storage::disk('local')->put($xmlPath, $xmlContent)) {
+                throw new \RuntimeException('Impossibile salvare il file XML della nota di credito.');
+            }
 
             if (!$service->uploadStop($uploadStartData['Name'] ?? $fileName)) {
                 throw new \Exception('Errore nel completamento dell\'upload');
@@ -93,12 +95,12 @@ class FatturapaCreditNoteController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore durante l\'invio della nota di credito a FatturaPA', [
                 'credit_note_id' => $creditNote->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             $creditNote->update([
                 'fatturapa_status' => 'error',
-                'fatturapa_error_message' => $e->getMessage(),
+                'fatturapa_error_message' => 'Errore durante l\'invio a FatturaPA.',
                 'fatturapa_error_details' => [
                     'timestamp' => now()->toIso8601String(),
                     'trace' => class_basename($e),
@@ -107,7 +109,7 @@ class FatturapaCreditNoteController extends Controller
 
             return redirect()
                 ->back()
-                ->with('error', 'Errore durante l\'invio: ' . $e->getMessage());
+                ->with('error', 'Errore durante l\'invio a FatturaPA.');
         }
     }
 
@@ -134,7 +136,7 @@ class FatturapaCreditNoteController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore nel check dello stato (nota di credito)', [
                 'credit_note_id' => $creditNote->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -145,7 +147,11 @@ class FatturapaCreditNoteController extends Controller
 
     public function downloadXml(CreditNote $creditNote)
     {
-        if (!$creditNote->fatturapa_xml_path || !Storage::disk('local')->exists($creditNote->fatturapa_xml_path)) {
+        $path = (string) $creditNote->fatturapa_xml_path;
+        if ($path !== '') {
+            \App\Services\TenantFatturapaStorage::assertDocumentPath($path, 'credit-notes', $creditNote);
+        }
+        if ($path === '' || !Storage::disk('local')->exists($path)) {
             return redirect()->back()->with('error', 'File XML non disponibile');
         }
 
@@ -155,6 +161,9 @@ class FatturapaCreditNoteController extends Controller
 
     public function downloadReceipt(CreditNote $creditNote)
     {
+        if ($creditNote->fatturapa_receipt_path) {
+            \App\Services\TenantFatturapaStorage::assertDocumentPath($creditNote->fatturapa_receipt_path, 'receipts', $creditNote);
+        }
         try {
             if (!$creditNote->fatturapa_key) {
                 return redirect()->back()->with('error', 'Nota di credito non inviata');
@@ -172,7 +181,7 @@ class FatturapaCreditNoteController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore nel download della ricevuta (nota di credito)', [
                 'credit_note_id' => $creditNote->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()->back()->with('error', 'Errore nel download della ricevuta');

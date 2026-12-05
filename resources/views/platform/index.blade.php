@@ -7,6 +7,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
+@include('partials.local-browser-test-banner')
 <main class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1 class="h3">Amministrazione piattaforma</h1>
@@ -24,6 +25,19 @@
     @if ($errors->any())
         <div class="alert alert-danger">
             <ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+    @endif
+
+    <p><a href="{{ route('platform.fatturapa.unmatched') }}">Notifiche FatturaPA senza documento da verificare</a></p>
+
+    @if ($auditFailureToken)
+        <div class="alert alert-danger">
+            <p>La scrittura dell'audit nel database è fallita. Verificare il ripristino e gli eventi mancanti; le operazioni sono proseguite.</p>
+            <form method="POST" action="{{ route('platform.audit.failure.acknowledge') }}">
+                @csrf
+                <input type="hidden" name="token" value="{{ $auditFailureToken }}">
+                <button class="btn btn-outline-danger btn-sm">Preso in carico</button>
+            </form>
         </div>
     @endif
 
@@ -124,53 +138,11 @@
     </form>
 
     <h2 class="h5">Aziende</h2>
-    <p>La sospensione non interrompe le attività già avviate. Se un invio di promemoria è in corso, riprovare al termine.</p>
     <ul class="list-group">
         @forelse ($tenants as $tenant)
             <li class="list-group-item">
                 <strong>{{ $tenant->name }}</strong> — {{ $tenant->status === 'active' ? 'Attiva' : 'Sospesa' }}
-                <form method="POST" action="{{ route('platform.tenants.status.update', $tenant) }}" class="mt-2">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="status" value="{{ $tenant->status === 'active' ? 'suspended' : 'active' }}">
-                    <button class="btn btn-outline-warning btn-sm" type="submit">{{ $tenant->status === 'active' ? 'Sospendi azienda' : 'Riattiva azienda' }}</button>
-                </form>
-                @if (!$tenant->featureSettings)
-                    <span class="text-danger">Moduli non configurati</span>
-                @endif
-                <form method="POST" action="{{ route('platform.tenants.features.update', $tenant) }}" class="mt-2">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="features_present" value="1">
-                    <fieldset>
-                        <legend class="fs-6">Moduli abilitati</legend>
-                        @foreach ($features as $key => $label)
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="features[]" value="{{ $key }}" id="feature-{{ $tenant->id }}-{{ $key }}" @checked($tenant->featureSettings?->getAttribute($key))>
-                                <label class="form-check-label" for="feature-{{ $tenant->id }}-{{ $key }}">{{ $label }}</label>
-                            </div>
-                        @endforeach
-                    </fieldset>
-                    <button class="btn btn-outline-primary btn-sm mt-2" type="submit">Salva moduli</button>
-                </form>
-                @if ($tenant->assistanceSettings)
-                    <form method="POST" action="{{ route('platform.tenants.assistance.update', $tenant) }}" class="mt-3">
-                        @csrf
-                        @method('PUT')
-                        <fieldset>
-                            <legend class="fs-6">Impostazioni assistenza</legend>
-                            @include('company._assistance_fields', ['labels' => $assistanceLabels, 'settings' => $tenant->assistanceSettings, 'fieldPrefix' => 'assistance-'.$tenant->id, 'useOldInput' => false])
-                        </fieldset>
-                        <button class="btn btn-outline-primary btn-sm mt-2" type="submit">Salva assistenza</button>
-                    </form>
-                @else
-                    <span class="text-danger">Impostazioni assistenza non configurate</span>
-                @endif
-                @if ($tenant->fatturapaSettings)
-                    @include('platform._fatturapa_settings', ['settings' => $tenant->fatturapaSettings])
-                @else
-                    <span class="text-danger">Impostazioni FatturaPA non configurate</span>
-                @endif
+                <a class="btn btn-outline-primary btn-sm ms-2" href="{{ route('platform.tenants.show', $tenant) }}">Gestisci {{ $tenant->name }}</a>
             </li>
         @empty
             <li class="list-group-item">Nessuna azienda presente.</li>

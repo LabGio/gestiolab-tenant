@@ -29,6 +29,10 @@ class FatturapaService
 
     public function __construct()
     {
+        if (app()->environment('local') && config('local_browser_test.enabled') === true) {
+            throw new \RuntimeException('FatturaPA non è disponibile durante il test browser locale.');
+        }
+
         $this->apiBase = (string) config('fatturapa.api_base_url', self::API_BASE);
         $this->timeout = (int) config('fatturapa.timeout', 30);
 
@@ -127,7 +131,7 @@ class FatturapaService
                 ->put($uploadUrl, $xmlContent);
 
             if ($response->successful()) {
-                Log::info('FatturaPA file uploaded: ' . $fileName);
+                Log::info('FatturaPA file uploaded', ['tenant_id' => $this->tenantId]);
                 return true;
             }
 
@@ -151,7 +155,7 @@ class FatturapaService
             );
 
             if ($response->successful()) {
-                Log::info('FatturaPA uploadStop completed: ' . $name);
+                Log::info('FatturaPA uploadStop completed', ['tenant_id' => $this->tenantId]);
                 return true;
             }
 
@@ -175,7 +179,7 @@ class FatturapaService
             );
 
             if ($response->successful()) {
-                Log::info('FatturaPA uploadStopDraft completed: ' . $name);
+                Log::info('FatturaPA uploadStopDraft completed', ['tenant_id' => $this->tenantId]);
                 return true;
             }
 

@@ -33,9 +33,12 @@ use Database\Seeders\TicketWorkOrderDemoSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\Middleware\RoleMiddleware;
@@ -47,6 +50,129 @@ use Tests\LegacyBusinessTestCase as TestCase;
 class TenantCriticalAccessTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_private_document_and_signature_paths_reject_symlinks(): void
+    {
+        $token = tempnam(sys_get_temp_dir(), 'tenant-storage-');
+        $this->assertNotFalse($token);
+        $base = $token.'-storage';
+        $local = $base.'/local';
+        $signatures = $base.'/signatures';
+        $tenantId = app(TenantContext::class)->current()->id;
+        $ddt = Ddt::factory()->create();
+        $tenantPath = $local.'/tenants/'.$tenantId;
+        $invoiceDirectory = $tenantPath.'/fatturapa/invoices/invoice-1';
+        $signatureDirectory = $signatures.'/tenant-'.$tenantId.'/ddt';
+        $invoiceLink = $invoiceDirectory.'/test.xml';
+        $signatureName = 'ddt_'.$ddt->id.'_driver_test.png';
+        $signaturePath = 'tenant-'.$tenantId.'/ddt/'.$signatureName;
+        $signatureLink = $signatureDirectory.'/'.$signatureName;
+        $localDisk = \Illuminate\Support\Facades\Storage::disk('local');
+        $signatureDisk = \Illuminate\Support\Facades\Storage::disk('signatures');
+
+        try {
+            $this->assertTrue(mkdir($local.'/tenants', 0700, true));
+            $this->assertTrue(mkdir($signatureDirectory, 0700, true));
+            $this->assertNotFalse(file_put_contents($base.'/target', 'private'));
+            \Illuminate\Support\Facades\Storage::set('local', \Illuminate\Support\Facades\Storage::build(['driver' => 'local', 'root' => $local]));
+            \Illuminate\Support\Facades\Storage::set('signatures', \Illuminate\Support\Facades\Storage::build(['driver' => 'local', 'root' => $signatures]));
+
+            $invoice = new \App\Models\Invoice();
+            $invoice->forceFill(['id' => 1, 'tenant_id' => $tenantId]);
+            $expected = 'tenants/'.$tenantId.'/fatturapa/invoices/invoice-1/test.xml';
+            $this->assertSame($expected, \App\Services\TenantFatturapaStorage::documentPath('invoices', 'test.xml', $invoice));
+
+            $this->assertTrue(symlink($local, $base.'/local-link'));
+            \Illuminate\Support\Facades\Storage::set('local', \Illuminate\Support\Facades\Storage::build(['driver' => 'local', 'root' => $base.'/local-link']));
+            try {
+                \App\Services\TenantFatturapaStorage::documentPath('invoices', 'test.xml', $invoice);
+                $this->fail('Una radice storage collegata tramite symlink non deve essere seguita.');
+            } catch (AuthorizationException) {
+                $this->assertTrue(true);
+            }
+            \Illuminate\Support\Facades\Storage::set('local', \Illuminate\Support\Facades\Storage::build(['driver' => 'local', 'root' => $local]));
+            $this->assertTrue(symlink($base, $tenantPath));
+            try {
+                \App\Services\TenantFatturapaStorage::documentPath('invoices', 'test.xml', $invoice);
+                $this->fail('Un symlink di directory non deve essere seguito.');
+            } catch (AuthorizationException) {
+                $this->assertTrue(true);
+            }
+            unlink($tenantPath);
+            $this->assertTrue(mkdir($invoiceDirectory, 0700, true));
+            $this->assertTrue(symlink($base.'/target', $invoiceLink));
+            $this->assertTrue(symlink($base.'/target', $signatureLink));
+            foreach ([
+                fn () => \App\Services\TenantFatturapaStorage::assertDocumentPath($expected, 'invoices', $invoice),
+                fn () => \App\Services\TenantSignatureStorage::ddt($ddt, 'driver', $signaturePath),
+            ] as $check) {
+                try {
+                    $check();
+                    $this->fail('Un symlink di file non deve essere seguito.');
+                } catch (AuthorizationException) {
+                    $this->assertTrue(true);
+                }
+            }
+            $admin = auth()->user();
+            $admin->assignRole(Role::findOrCreate('admin'));
+            $ddt->forceFill(['driver_signature_path' => $signaturePath])->save();
+            $this->actingAs($admin)->get(route('ddts.signature-image', [$ddt, 'driver']))->assertForbidden();
+            $this->put(route('ddts.signatures.update', $ddt), ['driver_signature_clear' => '1'])->assertForbidden();
+            $this->assertSame($signaturePath, $ddt->fresh()->driver_signature_path);
+            unlink($signatureLink);
+            rmdir($signatureDirectory);
+            $this->assertTrue(symlink($base, $signatureDirectory));
+            $ddt->forceFill(['driver_signature_path' => null])->save();
+            $this->put(route('ddts.signatures.update', $ddt), [
+                'driver_signature_data' => 'data:image/png;base64,'.base64_encode('test'),
+            ])->assertForbidden();
+            $this->assertNull($ddt->fresh()->driver_signature_path);
+            $this->assertSame('private', file_get_contents($base.'/target'));
+        } finally {
+            \Illuminate\Support\Facades\Storage::set('local', $localDisk);
+            \Illuminate\Support\Facades\Storage::set('signatures', $signatureDisk);
+            foreach ([$invoiceLink, $signatureLink, $signatureDirectory, $tenantPath, $base.'/local-link'] as $path) {
+                if (is_link($path)) {
+                    unlink($path);
+                }
+            }
+            foreach ([$invoiceDirectory, dirname($invoiceDirectory), dirname(dirname($invoiceDirectory)), $tenantPath,
+                $local.'/tenants', $local, $signatureDirectory, dirname($signatureDirectory), $signatures] as $directory) {
+                if (is_dir($directory)) {
+                    rmdir($directory);
+                }
+            }
+            if (is_file($base.'/target')) {
+                unlink($base.'/target');
+            }
+            if (is_dir($base)) {
+                rmdir($base);
+            }
+            unlink($token);
+        }
+    }
+
+    public function test_audit_uses_route_template_without_path_or_query_secrets(): void
+    {
+        $company = CompanySetting::factory()->create(['is_active' => true]);
+        $contexts = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$contexts): void {
+            if ($event->message === 'db.model.updated' && ($event->context['model']['type'] ?? null) === CompanySetting::class) {
+                $contexts[] = $event->context;
+            }
+        });
+        Route::middleware('web')->post('/test-audit/{token}', function () use ($company): string {
+            $company->update(['company_name' => 'Nome aggiornato']);
+            return 'ok';
+        });
+
+        $this->post('/test-audit/synthetic-path-secret?token=synthetic-query-secret')->assertOk();
+        $this->assertNotEmpty($contexts);
+        $this->assertSame('test-audit/{token}', $contexts[0]['request']['url']);
+        $content = json_encode($contexts, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('synthetic-path-secret', $content);
+        $this->assertStringNotContainsString('synthetic-query-secret', $content);
+    }
 
     public function test_business_admin_cannot_read_or_delete_audit_logs(): void
     {
@@ -68,6 +194,110 @@ class TenantCriticalAccessTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['tenant_id' => $currentId, 'message' => 'log corrente']);
         $this->assertDatabaseHas('audit_logs', ['tenant_id' => $other->id, 'message' => 'log altro']);
         $this->assertDatabaseHas('audit_logs', ['tenant_id' => null, 'message' => 'log piattaforma']);
+    }
+
+    public function test_audit_retention_deletes_only_expired_events_from_all_tenants(): void
+    {
+        $name = 'audit_retention_isolated_test';
+        $original = config('audit.db_connection');
+        config()->set("database.connections.$name", config('database.connections.'.config('database.default')));
+        $connection = DB::connection($name);
+        $connection->statement('CREATE TEMPORARY TABLE audit_logs (id INTEGER PRIMARY KEY, tenant_id INTEGER NULL, created_at TIMESTAMP NOT NULL)');
+        try {
+            config()->set('audit.db_connection', $name);
+            \Illuminate\Support\Carbon::setTestNow('2026-03-01 12:00:00');
+            $connection->table('audit_logs')->insert([
+                ['id' => 1, 'tenant_id' => 1, 'created_at' => '2025-03-01 11:59:59'],
+                ['id' => 2, 'tenant_id' => 2, 'created_at' => '2025-03-01 12:00:00'],
+                ['id' => 3, 'tenant_id' => null, 'created_at' => '2025-02-01 12:00:00'],
+                ['id' => 4, 'tenant_id' => 1, 'created_at' => '2025-03-01 12:00:01'],
+                ['id' => 5, 'tenant_id' => 2, 'created_at' => '2026-02-01 12:00:00'],
+            ]);
+            $additional = [];
+            for ($id = 10; $id < 1011; $id++) {
+                $additional[] = ['id' => $id, 'tenant_id' => 1, 'created_at' => '2025-01-01 12:00:00'];
+            }
+            $connection->table('audit_logs')->insert($additional);
+            $lock = \Mockery::mock(TenantTransitionLock::class);
+            $lock->shouldReceive('checkBusinessOperation')->once();
+            $this->app->instance(TenantTransitionLock::class, $lock);
+
+            $this->artisan('audit:prune-expired')
+                ->expectsOutput('Eventi audit scaduti eliminati: 1004.')
+                ->assertSuccessful();
+            $this->assertSame([4, 5], $connection->table('audit_logs')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all());
+            $event = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
+                ->first(fn ($event) => str_contains($event->command ?? '', 'audit:prune-expired'));
+            $this->assertNotNull($event);
+            $this->assertSame('0 0 * * *', $event->expression);
+            $this->assertTrue($event->withoutOverlapping);
+        } finally {
+            config()->set('audit.db_connection', $original);
+            \Illuminate\Support\Carbon::setTestNow();
+            $connection->statement('DROP TEMPORARY TABLE IF EXISTS audit_logs');
+            DB::purge($name);
+        }
+    }
+
+    public function test_logos_are_tenant_separated_and_foreign_paths_cannot_be_deleted(): void
+    {
+        $admin = auth()->user();
+        $admin->assignRole(Role::findOrCreate('admin'));
+        $tenantId = app(TenantContext::class)->current()->id;
+        $other = Tenant::create(['name' => 'Altra azienda', 'status' => Tenant::STATUS_ACTIVE]);
+        $company = CompanySetting::factory()->create([
+            'is_active' => true, 'logo_path' => 'storage/company-logos/legacy.png',
+        ]);
+        $root = tempnam(sys_get_temp_dir(), 'tenant-logos-');
+        $this->assertNotFalse($root);
+        unlink($root);
+        mkdir($root);
+        $disk = \Illuminate\Support\Facades\Storage::build(['driver' => 'local', 'root' => $root, 'throw' => true]);
+        \Illuminate\Support\Facades\Storage::set('public', $disk);
+        $legacy = 'company-logos/legacy.png';
+        $foreign = "company-logos/tenant-{$other->id}/foreign.png";
+        $newPath = null;
+        try {
+            $disk->put($legacy, 'legacy');
+            $disk->put($foreign, 'foreign');
+            $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=', true);
+            $this->get(route('company.edit'))->assertSee('Il logo precedente non è più utilizzabile');
+            $upload = UploadedFile::fake()->createWithContent('logo.png', $png);
+            $this->put(route('company.update'), ['company_name' => 'Azienda', 'logo' => $upload])
+                ->assertRedirect(route('company.index'))->assertSessionHas('success');
+            $newPath = substr($company->fresh()->logo_path, 8);
+            $this->assertStringStartsWith("company-logos/tenant-$tenantId/", $newPath);
+            $this->assertTrue($disk->exists($newPath));
+            $this->assertTrue($disk->exists($legacy));
+            $this->get(route('company.logo', ['filename' => substr($newPath, strlen('company-logos/'))]))->assertOk();
+            $ddt = Ddt::factory()->create();
+            $html = view('ddts.pdf', ['ddt' => $ddt, 'companyData' => ['logo_path' => 'storage/'.$newPath]])->render();
+            $this->assertStringContainsString($disk->path($newPath), $html);
+            $oldPath = $newPath;
+            $this->put(route('company.update'), [
+                'company_name' => 'Azienda', 'logo' => UploadedFile::fake()->createWithContent('new.png', $png),
+            ])->assertSessionHas('success');
+            $newPath = substr($company->fresh()->logo_path, 8);
+            $this->assertNotSame($oldPath, $newPath);
+            $this->assertFalse($disk->exists($oldPath));
+            $this->assertTrue($disk->exists($newPath));
+
+            $company->forceFill(['logo_path' => 'storage/'.$foreign])->save();
+            app(\App\Services\CompanyService::class)->clearCache();
+            $this->put(route('company.update'), ['company_name' => 'Azienda', 'remove_logo' => '1'])->assertForbidden();
+            $this->assertTrue($disk->exists($foreign));
+            $this->assertSame('storage/'.$foreign, $company->fresh()->logo_path);
+        } finally {
+            $disk->delete($disk->allFiles("company-logos/tenant-$tenantId"));
+            $disk->delete([$legacy, $foreign]);
+            if (is_dir($root."/company-logos/tenant-$tenantId")) {
+                rmdir($root."/company-logos/tenant-$tenantId");
+            }
+            rmdir($root."/company-logos/tenant-{$other->id}");
+            rmdir($root.'/company-logos');
+            rmdir($root);
+            \Illuminate\Support\Facades\Storage::forgetDisk('public');
+        }
     }
 
     public function test_validation_limits_business_tables_but_keeps_account_email_uniqueness_global(): void

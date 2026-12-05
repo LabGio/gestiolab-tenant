@@ -6,11 +6,13 @@ use App\Services\CompanyService;
 use App\Services\AccountPasswordBrokerManager;
 use App\Services\TenantContext;
 use App\Support\DbAuditLogger;
+use App\Support\LocalBrowserTest;
 use App\Support\TenantTransitionLock;
 use App\Support\TenantPresenceVerifier;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Console\Kernel as LaravelConsoleKernel;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +42,14 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->make('validator')->setPresenceVerifier(new TenantPresenceVerifier($this->app['db']));
         DbAuditLogger::boot();
+
+        if (app()->environment('local') && config('local_browser_test.enabled') === true) {
+            $recipient = config('local_browser_test.mail_recipient');
+            if ($recipient) {
+                config(['mail.to' => ['address' => $recipient, 'name' => null]]);
+            }
+            Event::listen(MessageSending::class, [LocalBrowserTest::class, 'verifyMessage']);
+        }
 
         Event::listen(CommandStarting::class, function (CommandStarting $event): void {
             if (in_array($event->command, ['queue:work', 'queue:listen', 'schedule:run', 'schedule:work'], true)) {

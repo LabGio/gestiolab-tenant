@@ -92,7 +92,7 @@ class DownloadPoolNotificationFiles implements ShouldQueue
                 ?: ('pool_' . $notification->id);
 
             $fileName = $this->sanitizeFileName($fileName);
-            $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
+            $path = \App\Services\TenantFatturapaStorage::documentPath('pool', $fileName, $notification);
 
             $isP7m = (bool) preg_match('/\.p7m$/iu', $fileName);
             $xmlFileName = null;
@@ -103,7 +103,7 @@ class DownloadPoolNotificationFiles implements ShouldQueue
                     $xmlFileName .= '.xml';
                 }
                 $xmlFileName = $this->sanitizeFileName($xmlFileName);
-                $xmlPath = \App\Services\TenantFatturapaStorage::path('pool', $xmlFileName);
+                $xmlPath = \App\Services\TenantFatturapaStorage::documentPath('pool', $xmlFileName, $notification);
             }
 
             if (Storage::disk('local')->exists($path)) {
@@ -145,14 +145,15 @@ class DownloadPoolNotificationFiles implements ShouldQueue
             if (!is_string($content) || $content === '') {
                 $failed++;
                 Log::warning('Pool download failed for notification', [
+                    'tenant_id' => $this->tenantId,
                     'notification_id' => $notification->id,
-                    'fatturapa_notification_id' => $notification->fatturapa_notification_id,
-                    'uri' => $this->safeUriForLogs($uri),
                 ]);
                 continue;
             }
 
-            Storage::disk('local')->put($path, $content);
+            if (!Storage::disk('local')->put($path, $content)) {
+                throw new \RuntimeException('Impossibile salvare il file della notifica.');
+            }
 
             // If downloaded file is a .p7m, try to extract the inner XML and store it as .xml.
             if ($isP7m && is_string($xmlPath) && is_string($xmlFileName)) {
@@ -219,63 +220,59 @@ class DownloadPoolNotificationFiles implements ShouldQueue
 
         $xmlContent = null;
 
-        foreach ($runs as $args) {
-            try {
-                @unlink($outputFull);
-                $p = new Process($args);
-                $p->setTimeout(25);
-                $p->run();
+        try {
+            foreach ($runs as $args) {
+                if ((file_exists($outputFull) || is_link($outputFull)) && !unlink($outputFull)) {
+                    throw new \RuntimeException('Impossibile eliminare il file temporaneo XML.');
+                }
+                try {
+                    $p = new Process($args);
+                    $p->setTimeout(25);
+                    $p->run();
 
-                if (!$p->isSuccessful()) {
+                    if (!$p->isSuccessful()) {
+                        continue;
+                    }
+
+                    if (!is_file($outputFull) || filesize($outputFull) <= 0) {
+                        continue;
+                    }
+
+                    $out = file_get_contents($outputFull);
+                    if (!is_string($out) || trim($out) === '') {
+                        continue;
+                    }
+
+                    $trim = ltrim($out);
+                    if (!str_starts_with($trim, '<') && !str_starts_with($trim, '<?xml')) {
+                        continue;
+                    }
+                    if (!str_contains($out, 'FatturaElettronica')) {
+                        continue;
+                    }
+
+                    $xmlContent = $out;
+                    break;
+                } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException $e) {
+                    Log::warning('Estrazione XML Pool scaduta', ['exception' => class_basename($e)]);
                     continue;
                 }
-
-                if (!is_file($outputFull) || filesize($outputFull) <= 0) {
-                    continue;
-                }
-
-                $out = file_get_contents($outputFull);
-                if (!is_string($out) || trim($out) === '') {
-                    continue;
-                }
-
-                $trim = ltrim($out);
-                if (!str_starts_with($trim, '<') && !str_starts_with($trim, '<?xml')) {
-                    continue;
-                }
-                if (!str_contains($out, 'FatturaElettronica')) {
-                    continue;
-                }
-
-                $xmlContent = $out;
-                break;
-            } catch (\Throwable) {
-                continue;
+            }
+        } finally {
+            \App\Services\TenantPrivateStorage::assertNoSymlinks('local', $tmpRel);
+            if (Storage::disk('local')->exists($tmpRel) && !Storage::disk('local')->delete($tmpRel)) {
+                throw new \RuntimeException('Impossibile eliminare il file temporaneo XML.');
             }
         }
-
-        Storage::disk('local')->delete($tmpRel);
 
         if (!is_string($xmlContent) || trim($xmlContent) === '') {
             return false;
         }
 
-        Storage::disk('local')->put($xmlStoragePath, $xmlContent);
-        return true;
-    }
-
-    private function safeUriForLogs(string $uri): string
-    {
-        $parts = parse_url($uri);
-        if (!is_array($parts)) {
-            return '***';
+        if (!Storage::disk('local')->put($xmlStoragePath, $xmlContent)) {
+            throw new \RuntimeException('Impossibile salvare il file XML della notifica.');
         }
-
-        $scheme = $parts['scheme'] ?? 'https';
-        $host = $parts['host'] ?? '***';
-        $path = $parts['path'] ?? '';
-
-        return $scheme . '://' . $host . $path . '?***';
+        return true;
     }
 
     private function fileNameFromUri(string $uri): ?string

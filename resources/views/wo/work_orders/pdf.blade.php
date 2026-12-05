@@ -41,11 +41,8 @@
         $company = $companyData ?? [];
         $logoSrc = null;
         if (!empty($company['logo_path'])) {
-            $p = $company['logo_path'];
-            if (preg_match('/^https?:\/\//', $p)) {
-                $logoSrc = $p;
-            } else {
-                $path = 'company-logos/' . basename($p);
+            $path = \App\Services\TenantCompanyLogo::diskPath($company['logo_path']);
+            if ($path) {
                 $disk = \Illuminate\Support\Facades\Storage::disk('public');
                 if ($disk->exists($path)) {
                     $logoSrc = $disk->path($path);
@@ -55,7 +52,7 @@
 
         $signatureSrc = null;
         if (!empty($workOrder->signature?->signature_path)) {
-            $signatureRelativePath = ltrim((string) $workOrder->signature->signature_path, '/');
+            $signatureRelativePath = \App\Services\TenantSignatureStorage::workOrder($workOrder, (string) $workOrder->signature->signature_path);
             if (\Illuminate\Support\Facades\Storage::disk('signatures')->exists($signatureRelativePath)) {
                 $signatureSrc = \Illuminate\Support\Facades\Storage::disk('signatures')->path($signatureRelativePath);
             }

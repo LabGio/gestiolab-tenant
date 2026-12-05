@@ -51,6 +51,9 @@ class TenantAutomationDispatcher
         ];
         $settings = TenantFatturapaSettings::query()->find($candidate->id)
             ?? throw new RuntimeException('Impostazioni FatturaPA aziendali non configurate.');
+        if ($settings->passive_enabled && (int) $settings->passive_archive_days > 0) {
+            $work[] = ['passive-archive', null, $local->toDateString()];
+        }
         if ($settings->polling_enabled) {
             $interval = (int) $settings->polling_interval;
             if ($interval < 60 || $interval % 60 !== 0) {
@@ -75,17 +78,25 @@ class TenantAutomationDispatcher
                     || ($feature !== null && !app(TenantFeatures::class)->enabled($feature, $tenant))) {
                     return 0;
                 }
-                if ($automation === 'fatturapa-poll') {
+                if (in_array($automation, ['fatturapa-poll', 'passive-archive'], true)) {
                     $settings = TenantFatturapaSettings::query()->whereKey($tenant->id)->lockForUpdate()->first();
-                    if (!$settings || !$settings->polling_enabled || !$settings->getRawOriginal('api_key')) {
-                        return 0;
+                    if (!$settings) {
+                        throw new RuntimeException('Impostazioni FatturaPA aziendali non configurate.');
                     }
-                    $interval = (int) $settings->polling_interval;
-                    if ($interval < 60 || $interval % 60 !== 0) {
-                        throw new RuntimeException('Intervallo polling FatturaPA aziendale non valido.');
-                    }
-                    if (!str_starts_with($slot, $interval.':')) {
+                    if ($automation === 'passive-archive') {
+                        if (!$settings->passive_enabled || (int) $settings->passive_archive_days <= 0) {
+                            return 0;
+                        }
+                    } elseif (!$settings->polling_enabled || !$settings->getRawOriginal('api_key')) {
                         return 0;
+                    } else {
+                        $interval = (int) $settings->polling_interval;
+                        if ($interval < 60 || $interval % 60 !== 0) {
+                            throw new RuntimeException('Intervallo polling FatturaPA aziendale non valido.');
+                        }
+                        if (!str_starts_with($slot, $interval.':')) {
+                            return 0;
+                        }
                     }
                 }
                 $schedule = DB::table('tenant_automation_schedules')

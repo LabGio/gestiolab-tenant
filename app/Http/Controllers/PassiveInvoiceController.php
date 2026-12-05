@@ -69,7 +69,7 @@ class PassiveInvoiceController extends Controller
             'processed' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_PROCESSED)->count(),
             'archived' => ReceivedInvoice::where('status', ReceivedInvoice::STATUS_ARCHIVED)->count(),
             'total_amount' => ReceivedInvoice::sum('total'),
-            'pool_passive_pending' => FatturapaNotification::pending()
+            'pool_passive_pending' => FatturapaNotification::visibleToBusiness()->pending()
                 ->where(function ($q) {
                     // Preferred: Pool JSON keys
                     $q->where(function ($qq) {
@@ -210,7 +210,7 @@ class PassiveInvoiceController extends Controller
             Log::warning('Risoluzione prodotto non agganciato fallita', [
                 'unmatched_id' => $unmatched->id,
                 'supplier_id' => $unmatched->supplier_id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -231,7 +231,7 @@ class PassiveInvoiceController extends Controller
             Log::warning('Esclusione prodotto non agganciato fallita', [
                 'unmatched_id' => $unmatched->id,
                 'supplier_id' => $unmatched->supplier_id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -279,6 +279,9 @@ class PassiveInvoiceController extends Controller
     public function downloadNotificationStoredFile(FatturapaNotification $notification)
     {
         $path = (string) ($notification->file_path ?? '');
+        if ($path !== '') {
+            \App\Services\TenantFatturapaStorage::assertDocumentPath($path, 'pool', $notification);
+        }
         if ($path === '' || !Storage::disk('local')->exists($path)) {
             return redirect()
                 ->back()
@@ -310,7 +313,7 @@ class PassiveInvoiceController extends Controller
             ?: ('pool_' . $notification->id);
 
         $fileName = $this->sanitizePoolFileName($fileName);
-        $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
+        $path = \App\Services\TenantFatturapaStorage::documentPath('pool', $fileName, $notification);
 
         try {
             if (!Storage::disk('local')->exists($path)) {
@@ -323,7 +326,9 @@ class PassiveInvoiceController extends Controller
                         ->with('error', 'Download fallito (file vuoto o non disponibile)');
                 }
 
-                Storage::disk('local')->put($path, $content);
+                if (!Storage::disk('local')->put($path, $content)) {
+                    throw new \RuntimeException('Impossibile salvare il file della notifica.');
+                }
             }
 
             $updates = ['file_path' => $path];
@@ -338,14 +343,12 @@ class PassiveInvoiceController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Download file da Pool fallito', [
                 'notification_id' => $notification->id,
-                'fatturapa_notification_id' => $notification->fatturapa_notification_id,
-                'uri' => $this->sanitizeNotificationDataForView(['URI' => $uri])['URI'] ?? '***',
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
                 ->back()
-                ->with('error', 'Errore download: ' . $e->getMessage());
+                ->with('error', 'Errore durante il download del file della notifica.');
         }
     }
 
@@ -367,13 +370,12 @@ class PassiveInvoiceController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Import fattura passiva da Pool fallito', [
                 'notification_id' => $notification->id,
-                'fatturapa_notification_id' => $notification->fatturapa_notification_id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
                 ->back()
-                ->with('error', 'Import fallito: ' . $e->getMessage());
+                ->with('error', 'Importazione della fattura passiva fallita.');
         }
     }
 
@@ -395,6 +397,7 @@ class PassiveInvoiceController extends Controller
         $attachments = $this->service->extractAttachments($invoice);
 
         $notifications = $invoice->fatturapaNotifications()
+            ->visibleToBusiness()
             ->latest('received_at')
             ->limit(50)
             ->get();
@@ -433,6 +436,9 @@ class PassiveInvoiceController extends Controller
      */
     public function downloadXml(ReceivedInvoice $invoice)
     {
+        if ($invoice->xml_file_path) {
+            \App\Services\TenantFatturapaStorage::assertReceivedPath($invoice->xml_file_path, $invoice);
+        }
         try {
             if (!Storage::disk('local')->exists($invoice->xml_file_path)) {
                 return redirect()
@@ -448,7 +454,7 @@ class PassiveInvoiceController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore nel download del file XML', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -465,14 +471,9 @@ class PassiveInvoiceController extends Controller
         $correlationId = (string) Str::uuid();
         $startedAt = microtime(true);
 
-        Log::withContext([
-            'correlation_id' => $correlationId,
-            'action' => 'passive-invoices.download-all',
-        ]);
-
         // 1) Poll Pool notifications (sync) so this single click tests notification receiving too.
-        $notificationsBefore = FatturapaNotification::count();
-        $passivePendingBefore = FatturapaNotification::pending()
+        $notificationsBefore = FatturapaNotification::visibleToBusiness()->count();
+        $passivePendingBefore = FatturapaNotification::visibleToBusiness()->pending()
             ->where(function ($q) {
                 $q->where(function ($qq) {
                     $qq->where('notification_data->Direzione', 'Acquisto')
@@ -485,8 +486,8 @@ class PassiveInvoiceController extends Controller
 
         Bus::dispatchSync(new PollFatturapaNotifications(app(\App\Services\TenantContext::class)->current()->id));
 
-        $notificationsAfter = FatturapaNotification::count();
-        $passivePendingAfter = FatturapaNotification::pending()
+        $notificationsAfter = FatturapaNotification::visibleToBusiness()->count();
+        $passivePendingAfter = FatturapaNotification::visibleToBusiness()->pending()
             ->where(function ($q) {
                 $q->where(function ($qq) {
                     $qq->where('notification_data->Direzione', 'Acquisto')
@@ -520,14 +521,23 @@ class PassiveInvoiceController extends Controller
             'request' => [
                 'ip' => $request->ip(),
                 'user_agent' => $request->userAgent(),
-                'url' => $request->fullUrl(),
+                'url' => $request->route()?->uri() ?? '[unmatched]',
                 'method' => $request->method(),
             ],
             'pool_poll' => $pollStats,
             'report' => $report,
         ];
 
-        Log::info('Eseguito download-all fatture passive', $context);
+        Log::info('Eseguito download-all fatture passive', [
+            'tenant_id' => app(\App\Services\TenantContext::class)->current()->getKey(),
+            'correlation_id' => $correlationId,
+            'action' => 'passive-invoices.download-all',
+            'actor_id' => $user?->id,
+            'pool_poll' => $pollStats,
+            'downloaded_count' => $report['downloaded_count'] ?? 0,
+            'errors_count' => $report['errors_count'] ?? 0,
+            'duration_ms' => $durationMs,
+        ]);
 
         $settings = TenantFatturapaSettings::current();
         $mailFailed = false;
@@ -573,13 +583,8 @@ class PassiveInvoiceController extends Controller
         $correlationId = (string) Str::uuid();
         $startedAt = microtime(true);
 
-        Log::withContext([
-            'correlation_id' => $correlationId,
-            'action' => 'passive-invoices.pool-download-all',
-        ]);
-
-        $beforeTotal = FatturapaNotification::count();
-        $beforePendingPassive = FatturapaNotification::pending()
+        $beforeTotal = FatturapaNotification::visibleToBusiness()->count();
+        $beforePendingPassive = FatturapaNotification::visibleToBusiness()->pending()
             ->where(function ($q) {
                 $q->where(function ($qq) {
                     $qq->where('notification_data->Direzione', 'Acquisto')
@@ -592,8 +597,8 @@ class PassiveInvoiceController extends Controller
 
         Bus::dispatchSync(new PollFatturapaNotifications(app(\App\Services\TenantContext::class)->current()->id));
 
-        $afterTotal = FatturapaNotification::count();
-        $afterPendingPassive = FatturapaNotification::pending()
+        $afterTotal = FatturapaNotification::visibleToBusiness()->count();
+        $afterPendingPassive = FatturapaNotification::visibleToBusiness()->pending()
             ->where(function ($q) {
                 $q->where(function ($qq) {
                     $qq->where('notification_data->Direzione', 'Acquisto')
@@ -613,12 +618,11 @@ class PassiveInvoiceController extends Controller
         ];
 
         Log::info('Eseguito polling Pool (download notifiche)', [
+            'tenant_id' => app(\App\Services\TenantContext::class)->current()->getKey(),
             'correlation_id' => $correlationId,
+            'action' => 'passive-invoices.pool-download-all',
             'stats' => $stats,
-            'actor' => [
-                'user_id' => $request->user()?->id,
-                'email' => $request->user()?->email,
-            ],
+            'actor_id' => $request->user()?->id,
         ]);
 
         return redirect()
@@ -639,7 +643,7 @@ class PassiveInvoiceController extends Controller
     {
         $startedAt = microtime(true);
 
-        $pendingWithUriBefore = FatturapaNotification::query()
+        $pendingWithUriBefore = FatturapaNotification::visibleToBusiness()
             ->where('status', 'pending')
             ->where(function ($q) {
                 $q->where('notification_data->Direzione', 'Acquisto')
@@ -657,7 +661,7 @@ class PassiveInvoiceController extends Controller
             limit: 10, pendingOnly: true, onlyPassive: true,
         ));
 
-        $pendingWithUriAfter = FatturapaNotification::query()
+        $pendingWithUriAfter = FatturapaNotification::visibleToBusiness()
             ->where('status', 'pending')
             ->where(function ($q) {
                 $q->where('notification_data->Direzione', 'Acquisto')
@@ -799,7 +803,7 @@ class PassiveInvoiceController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Errore nel processing delle fatture ricevute', [
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -831,7 +835,7 @@ class PassiveInvoiceController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore nel processing della fattura', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -854,7 +858,7 @@ class PassiveInvoiceController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Sync righe fallito', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()->back()->with('error', 'Sync righe fallito: ' . $e->getMessage());
@@ -1134,7 +1138,7 @@ class PassiveInvoiceController extends Controller
             $inventorySucceeded = false;
             Log::warning('Applicazione magazzino post-salvataggio righe fallita', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
         }
 
@@ -1151,7 +1155,7 @@ class PassiveInvoiceController extends Controller
                 $accountingSucceeded = false;
                 Log::warning('Rigenerazione contabilità da righe fallita', [
                     'invoice_id' => $invoice->id,
-                    'error' => $e->getMessage(),
+                    'error' => class_basename($e),
                 ]);
             }
         }
@@ -1185,7 +1189,7 @@ class PassiveInvoiceController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Applicazione magazzino fallita', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
             return redirect()->back()->with('error', 'Errore magazzino: ' . $e->getMessage());
         }
@@ -1211,7 +1215,7 @@ class PassiveInvoiceController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore nell\'archiviazione della fattura', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -1247,12 +1251,12 @@ class PassiveInvoiceController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Riapertura fattura ricevuta fallita', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             $this->auditWorkflowAction('Passive invoice reopen blocked', $invoice, [
                 'original_status' => $originalStatus,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ], 'warning');
 
             return redirect()
@@ -1279,7 +1283,7 @@ class PassiveInvoiceController extends Controller
             'request' => [
                 'ip' => request()->ip(),
                 'method' => request()->method(),
-                'url' => request()->fullUrl(),
+                'url' => request()->route()?->uri() ?? '[unmatched]',
                 'user_agent' => request()->userAgent(),
                 'request_id' => request()->headers->get('X-Request-Id'),
             ],
@@ -1306,7 +1310,7 @@ class PassiveInvoiceController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Errore nell\'archiviazione delle fatture', [
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()

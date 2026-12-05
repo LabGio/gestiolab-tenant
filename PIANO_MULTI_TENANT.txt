@@ -192,7 +192,10 @@ Accesso della piattaforma ai dati aziendali
   la sessione corrente può continuare per massimo 30 minuti dalla revoca;
   non si possono aprire nuove sessioni ordinarie dopo la revoca.
 - Emergenza senza consenso ordinario: motivo obbligatorio e tracciamento,
-  senza avviso automatico all'azienda.
+  senza avviso automatico all'azienda. Il 5 dicembre 2026 il committente
+  ha scelto una durata massima della sessione di un'ora e la possibilità di
+  accedere in emergenza anche a un'azienda sospesa. I job ordinari restano
+  soggetti alle regole di sospensione. La funzione non è ancora abilitata.
 - Durante l'assistenza autorizzata il super-account può eseguire tutte le
   operazioni dell'azienda senza conferme aggiuntive, mantenendo il
   tracciamento delle operazioni.
@@ -6393,6 +6396,31 @@ Decisioni confermate:
   Un rifiuto generico non è prova sufficiente: classificazione, nuova bozza,
   rinumerazione, nome file e verifiche sono ancora da implementare e testare.
 
+Incremento del 5 dicembre 2026, NON ancora completato:
+- Per decisione del committente, le notifiche di vendita o direzione
+  incerta senza fattura o nota collegata sono consultabili soltanto dalla
+  piattaforma, in un elenco paginato privo di payload e URL. Non sono
+  necessariamente errori. Gli acquisti senza fattura rimangono visibili
+  all'azienda. Il filtro copre elenchi, conteggi, relazioni e accessi
+  diretti; la direzione esplicita riconosciuta prevale sul RowKey. Polling
+  e job continuano a vedere tutte le notifiche. Test mirati, inclusa la
+  deduplicazione del polling simulato: 5 test, 97 asserzioni, senza chiamate
+  reali al provider. La classificazione degli esiti fiscali resta da
+  completare con esempi o specifiche verificabili.
+- Elaborazione e archiviazione massive delle passive: se una fattura
+  fallisce, il batch continua con le altre ma segnala l'errore anziché
+  dichiarare successo. Il fallimento dei movimenti di magazzino impedisce
+  di aggiornare lo stato della fattura interessata. Test mirati: 6 test,
+  27 asserzioni.
+- Decisione del committente: lavorazione manuale delle passive, con
+  preselezioni; nessun batch automatico di elaborazione. Archiviazione
+  giornaliera dalla mezzanotte nel fuso applicativo per le fatture elaborate
+  da più giorni della soglia aziendale, anche se non saldate; soglia zero
+  disattiva l'automazione. Stato e data sono ricontrollati sotto blocco;
+  le impostazioni vengono rilette quando il job parte. Test mirati e
+  regressioni: 8 test/58 asserzioni, sovrapposti agli altri gruppi; nessuna
+  chiamata al provider. Restano aperte le verifiche integrate.
+
 Incremento del 4 dicembre 2026, NON ancora completato:
 - I comandi verifica connessione FatturaPA, collegamento metadati,
   controllo prodotti non abbinati, backfill di alias e deducibilità e
@@ -6492,6 +6520,103 @@ BLOCCO 9 - FILE, CACHE, SESSIONI E LOG
 Spiegazione: separare il database non basta se file, cache o registri
 continuano a essere condivisi senza controllo.
 
+Incremento del 5 dicembre 2026, blocco NON completato:
+- Permessi nell'ambiente locale autorizzati dal committente: per il server
+  artisan eseguito come giovanni, storage, storage/app, dischi privati,
+  sessioni file, cache file, log e bootstrap/cache sono a 700; .env e file
+  esistenti di log/sessione a 600. Verificati lettura, scrittura e rimozione
+  tramite PHP come giovanni e ACL delle directory sensibili; non è una
+  prova HTTP. Questi permessi non sono garantiti da Git: sul server online
+  vanno definiti per tutti gli utenti effettivi di web server e worker,
+  inclusa la disponibilità dei logo pubblici, senza rendere pubblici i dati
+  privati. Il server online non è stato ancora scelto.
+- Inventario sintetico: logo e disco public sono pubblici, anche tramite
+  public/storage e fallback storage/{path}; XML, ricevute, Pool, passive,
+  firme e avviso audit sono privati. PDF e allegati email sono generati per
+  l'uso richiesto, allegati passive estratti dall'XML, export CSV in streaming:
+  trattarli come riservati. L'estrazione P7M passive usa temporanei di
+  sistema, la conversione Pool il disco privato; un crash può lasciare file.
+  Cache e sessioni locali usano database; sono presenti cache file, lock
+  schedulati e lock database con ambiti diversi. Log file, audit DB e backup
+  hanno conservazione e controlli distinti. L'inventario non sostituisce
+  il collaudo di tutti i percorsi e dell'installazione effettiva.
+- Rimossi messaggi grezzi di eccezioni dai contesti di log e audit
+  esaminati. I fallimenti Pool non mostrano URI o contenuti delle eccezioni,
+  e il log del report passive contiene conteggi anziché dettagli delle
+  fatture; il report email conserva i dettagli previsti. I contesti dei
+  log passive non persistono più per eventi successivi. Test mirati,
+  incluso polling simulato: 6 test, 43 asserzioni.
+- Nel controllo locale non sono stati trovati symlink interni ai dischi
+  storage esistenti; la cartella del disco firme è stata creata durante
+  le verifiche.
+  Non è una garanzia per altre installazioni né contro modifiche future.
+- Su decisione del committente, le operazioni su percorsi privati di
+  documenti FatturaPA e firme rifiutano symlink alla radice o lungo il
+  percorso. Il disco locale non espone più URL firmati automatici. Il
+  controllo non è atomico con l'accesso al file: permessi e protezione
+  filesystem restano necessari. Test mirati: 9 test, 141 asserzioni.
+- L'importazione elimina il temporaneo XML anche se il processo non si
+  avvia; i due percorsi di conversione Pool segnalano la mancata pulizia.
+  Test mirati: 5 test, 85 asserzioni. Crash improvvisi richiedono comunque
+  una verifica dei file temporanei eventualmente rimasti.
+- I download FatturaPA e le letture XML passive/Pool controllano che il
+  percorso salvato appartenga alla cartella prevista per il tenant corrente;
+  il download XML fattura usa il disco locale configurato. Percorsi precedenti
+  esterni alle cartelle tenant sono respinti; alla prima verifica i file
+  storici non erano stati migrati né eliminati.
+  Verificati due tenant, accessi incrociati e percorsi manipolati; test
+  mirati e regressioni: 12 test, 53 asserzioni. Ulteriori verifiche e
+  modifiche sono descritte negli incrementi seguenti.
+- Firme DDT e WorkOrder: letture, PDF e percorsi di sostituzione/cancellazione
+  verificano tenant e documento, e per i DDT il tipo di firma. I percorsi
+  storici non conformi vengono respinti, senza spostare o cancellare file.
+- I contesti audit/log esaminati usano il template della rotta al posto
+  dell'URL completo; il listener SQL registra l'operazione senza testo SQL
+  e non vengono registrati gli argomenti CLI. Test mirati su isolamento
+  firme, PDF/cancellazione, audit e file: 5 test, 45 asserzioni.
+- Il symlink locale public/storage punta al disco pubblico; la vecchia
+  cartella pubblica delle firme DDT era vuota al controllo. Il risultato
+  non verifica il deploy: un symlink può servire file senza passare dalla
+  rotta di fallback. I nuovi logo pubblici sono separati per tenant e
+  le modifiche verificano il percorso. Su indicazione del committente i
+  vecchi riferimenti non sono più utilizzati: ogni azienda ricarica il
+  logo. Su autorizzazione del committente sono stati eliminati tre vecchi
+  logo locali; altri ambienti non sono stati modificati e i file rimasti
+  possono essere raggiungibili dal symlink. Test mirati logo/firme/cache:
+  5 test, 41 asserzioni.
+- I nuovi file FatturaPA sono separati per documento/notifica; per le passive
+  la cartella deriva dalla chiave FatturaPA della fattura. I vecchi percorsi
+  non conformi sono respinti. Su autorizzazione del committente sono stati
+  eliminati 91 vecchi XML/P7M locali dalle cartelle storiche; non sono stati
+  modificati altri ambienti né riferimenti nel database. Test mirati su
+  percorsi manipolati, collisioni e guasti di scrittura: 6 test,
+  76 asserzioni. Restano da verificare symlink privati, storage e
+  configurazione reale.
+- Regressioni PDF e impostazioni aziendali: 5 test, 84 asserzioni,
+  parzialmente sovrapposti alle altre verifiche.
+- Su decisione del committente, il guasto audit DB non blocca le operazioni:
+  genera una segnalazione persistente alla piattaforma e un messaggio nel
+  log PHP, senza riportare contenuti dell'evento. La presa in carico non
+  ricostruisce gli eventi mancanti e un guasto successivo riapre l'avviso.
+  Se il file della segnalazione non è scrivibile resta solo il log PHP;
+  la pagina piattaforma dipende dal database applicativo. Verificare
+  monitoraggio, permessi e file condiviso nell'installazione effettiva.
+  Test mirati del guasto e isolamento: 6 test, 58 asserzioni.
+- Il committente ha confermato la verifica degli obblighi per la
+  conservazione audit di un anno. Una manutenzione giornaliera elimina a
+  lotti gli eventi scaduti di tutti i tenant e della piattaforma dalla
+  connessione audit; resta soggetta al blocco di transizione. Prove su
+  tabella temporanea isolata, pianificazione e blocco: 2 test, 9 asserzioni. Backup e log
+  su file hanno regole distinte; deploy ed esecuzione reale restano da
+  verificare. La ricerca non ha trovato truncate o flush applicativi.
+- Verifiche mirate cache PAAL con due tenant/rotazione chiave e pulizia
+  del contesto fra richieste e job, inclusi errori: 6 test, 18 asserzioni.
+  Non costituiscono verifica completa di tutte le cache, delle sessioni
+  concorrenti o della configurazione del server.
+- Prove su cambio guard, revoca ruolo e isolamento dei portali:
+  9 test, 24 asserzioni. Restano da verificare browser realmente
+  indipendenti e impostazioni delle sessioni nell'ambiente effettivo.
+
 PROMPT:
 «Censisci logo, PDF, XML, ricevute, allegati, firme e qualsiasi altro file,
 inclusi storage pubblico, symlink e rotta storage/{path}. Classifica ogni
@@ -6515,6 +6640,12 @@ BLOCCO 10 - GESTIONE TENANT E MODULI NELL'INTERFACCIA
 ======================================================================
 Spiegazione: chi gestisce la piattaforma deve poter creare aziende e abilitare
 i moduli, mentre ogni cliente vede solo le proprie impostazioni consentite.
+
+Incremento del 5 dicembre 2026: su scelta del committente, la piattaforma
+mantiene un elenco aziende e una scheda dedicata a ogni azienda per stato,
+moduli e impostazioni. Non introduce né abilita accessi di assistenza.
+Prove mirate: 5 test, 108 asserzioni. Il blocco 10 resta aperto per le
+funzioni e verifiche ancora da completare.
 
 PROMPT:
 «Implementa le schermate approvate per creazione, sospensione e riattivazione

@@ -17,6 +17,54 @@ class PlatformTenantManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_audit_database_failure_is_reported_to_platform_without_blocking_business(): void
+    {
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+        $path = tempnam(sys_get_temp_dir(), 'audit-alert-');
+        $this->assertNotFalse($path);
+        $connection = config('audit.db_connection');
+        config()->set('audit.failure_file', $path);
+
+        try {
+            $account = PlatformAccount::create([
+                'name' => 'Piattaforma', 'email' => 'platform@example.test',
+                'password' => 'PasswordTest!123', 'is_active' => true,
+            ]);
+            $account->assignRole(Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform'));
+            config()->set('audit.db_connection', 'nonexistent_audit_connection');
+            $tenant = \App\Models\Tenant::create(['name' => 'Azienda', 'status' => 'active']);
+            $this->assertDatabaseHas('tenants', ['id' => $tenant->id]);
+            $alert = app(\App\Services\AuditDatabaseFailure::class);
+            $firstToken = $alert->current();
+            $this->assertMatchesRegularExpression('/\A[a-f0-9]{32}\z/', $firstToken);
+            $this->assertStringNotContainsString('Azienda', file_get_contents($path));
+            \Illuminate\Support\Facades\Log::channel('audit_db')->info('token riservato da non copiare');
+            $latestToken = $alert->current();
+            $this->assertNotSame($firstToken, $latestToken);
+            config()->set('audit.db_connection', $connection);
+
+            $this->post(route('platform.audit.failure.acknowledge'), ['token' => $latestToken])
+                ->assertRedirect(route('login'));
+            $this->actingAs($account, 'platform');
+            $page = view('platform.index', [
+                'auditFailureToken' => $alert->current(),
+                'tenants' => collect(), 'features' => [], 'numberingStarts' => [],
+                'missedReminders' => collect(), 'orphanedAutomations' => collect(), 'uncertainMail' => collect(),
+                'errors' => new \Illuminate\Support\ViewErrorBag(),
+            ])->render();
+            $this->assertStringContainsString("La scrittura dell'audit nel database", $page);
+            $this->post(route('platform.audit.failure.acknowledge'), ['token' => $firstToken])
+                ->assertSessionHasErrors('audit');
+            $this->assertSame($latestToken, $alert->current());
+            $this->post(route('platform.audit.failure.acknowledge'), ['token' => $latestToken])
+                ->assertSessionHas('success');
+            $this->assertNull($alert->current());
+        } finally {
+            config()->set('audit.db_connection', $connection);
+            unlink($path);
+        }
+    }
+
     public function test_platform_admin_creates_a_tenant_and_its_first_admin(): void
     {
         $this->withoutMiddleware(BlockBusinessDuringTransition::class);
@@ -57,7 +105,7 @@ class PlatformTenantManagementTest extends TestCase
         $this->put(route('platform.tenants.features.update', $admin->tenant), [
             'features_present' => '1',
             'features' => ['accounting'],
-        ])->assertRedirect(route('platform.index'))->assertSessionHas('success');
+        ])->assertRedirect(route('platform.tenants.show', $admin->tenant))->assertSessionHas('success');
         $admin->tenant->featureSettings->refresh();
         $this->assertTrue($admin->tenant->featureSettings->accounting);
         $this->assertFalse($admin->tenant->featureSettings->workorder);
@@ -121,7 +169,7 @@ class PlatformTenantManagementTest extends TestCase
         $this->assertDatabaseMissing('tenant_features', ['tenant_id' => $tenant->id]);
         $this->put(route('platform.tenants.features.update', $tenant), [
             'features_present' => '1',
-        ])->assertRedirect(route('platform.index'))->assertSessionHasNoErrors();
+        ])->assertRedirect(route('platform.tenants.show', $tenant))->assertSessionHasNoErrors();
         $this->assertFalse($tenant->featureSettings->accounting);
         Auth::guard('platform')->logout();
         $this->put(route('platform.tenants.features.update', $tenant), [
@@ -144,6 +192,38 @@ class PlatformTenantManagementTest extends TestCase
         $account->update(['is_active' => false]);
 
         $this->get(route('platform.index'))->assertForbidden();
+    }
+
+    public function test_platform_company_page_is_separate_and_restricted(): void
+    {
+        $this->withoutMiddleware(BlockBusinessDuringTransition::class);
+        $tenant = \App\Models\Tenant::create(['name' => 'Azienda Alfa', 'status' => 'active']);
+        $other = \App\Models\Tenant::create(['name' => 'Azienda Beta', 'status' => 'suspended']);
+        $settings = $tenant->fatturapaSettings;
+        $settings->api_key = 'synthetic-private-key';
+        $settings->save();
+        $account = PlatformAccount::create([
+            'name' => 'Piattaforma', 'email' => 'platform@example.test',
+            'password' => 'PasswordTest!123', 'is_active' => true,
+        ]);
+        $account->assignRole(Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform'));
+
+        $this->get(route('platform.tenants.show', $tenant))->assertRedirect(route('login'));
+        $this->actingAs($account, 'platform')->get(route('platform.index'))
+            ->assertOk()->assertSee(route('platform.tenants.show', $tenant))
+            ->assertSee(route('platform.tenants.show', $other));
+        $this->get(route('platform.tenants.show', $tenant))->assertOk()
+            ->assertSee('Azienda Alfa')->assertDontSee('Azienda Beta')
+            ->assertSee('Impostazioni assistenza')->assertSee('Impostazioni FatturaPA')
+            ->assertSee('Chiave API: configurata')->assertDontSee('synthetic-private-key');
+        $this->get(route('platform.tenants.show', $other))->assertOk()
+            ->assertSee('Azienda Beta')->assertSee('Sospesa')->assertDontSee('Azienda Alfa');
+
+        Auth::guard('platform')->logout();
+        $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+        $admin->assignRole(Role::findOrCreate('admin', 'web'));
+        $this->actingAs($admin, 'web')->get(route('platform.tenants.show', $tenant))
+            ->assertRedirect(route('login'));
     }
 
     public function test_invalid_initial_document_numbers_are_rejected(): void

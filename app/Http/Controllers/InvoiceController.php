@@ -804,8 +804,7 @@ class InvoiceController extends Controller
 		} catch (\Throwable $e) {
 			Log::warning('Impossibile inviare fattura via email', [
 				'invoice_id' => $invoice->id,
-				'email' => $email,
-				'error' => $e->getMessage(),
+				'error' => class_basename($e),
 			]);
 
 			return redirect()->back()->with('error', 'Invio email non riuscito. Controlla la configurazione mail e riprova.');

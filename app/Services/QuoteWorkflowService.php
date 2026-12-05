@@ -116,7 +116,7 @@ class QuoteWorkflowService
             } catch (ValidationException $e) {
                 Log::warning('Conversione preventivo->ordine non eseguita', [
                     'quote_id' => $quote->id,
-                    'errors' => $e->errors(),
+                    'error_count' => count($e->errors()),
                 ]);
                 $errors = Arr::flatten($e->errors());
                 $message = ($isUpdate ? 'Preventivo aggiornato' : 'Preventivo creato')
@@ -124,7 +124,7 @@ class QuoteWorkflowService
             } catch (\Throwable $e) {
                 Log::error('Errore durante conversione preventivo->ordine', [
                     'quote_id' => $quote->id,
-                    'error' => $e->getMessage(),
+                    'error' => class_basename($e),
                 ]);
                 $message = ($isUpdate ? 'Preventivo aggiornato' : 'Preventivo creato')
                     . ', ma si e verificato un errore durante la creazione dell\'ordine.';
@@ -185,7 +185,7 @@ class QuoteWorkflowService
                 } catch (ValidationException $e) {
                     Log::warning('Conversione preventivo->ordine non eseguita', [
                         'quote_id' => $newQuote->id,
-                        'errors' => $e->errors(),
+                        'error_count' => count($e->errors()),
                     ]);
                     $errors = Arr::flatten($e->errors());
                     $message = ($isUpdate ? 'Nuova versione del preventivo creata' : 'Preventivo creato')
@@ -193,7 +193,7 @@ class QuoteWorkflowService
                 } catch (\Throwable $e) {
                     Log::error('Errore durante conversione preventivo->ordine', [
                         'quote_id' => $newQuote->id,
-                        'error' => $e->getMessage(),
+                        'error' => class_basename($e),
                     ]);
                     $message = ($isUpdate ? 'Nuova versione del preventivo creata' : 'Preventivo creato')
                         . ', ma si e verificato un errore durante la creazione dell\'ordine.';
@@ -249,7 +249,7 @@ class QuoteWorkflowService
                 $reqContext = $request ? [
                     'ip' => $request->ip(),
                     'method' => $request->method(),
-                    'url' => $request->fullUrl(),
+                    'url' => $request->route()?->uri() ?? '[unmatched]',
                     'user_agent' => $request->userAgent(),
                     'request_id' => $request->headers->get('X-Request-Id'),
                 ] : [
@@ -285,8 +285,7 @@ class QuoteWorkflowService
         } catch (\Throwable $e) {
             Log::warning('Impossibile inviare preventivo via email', [
                 'quote_id' => $quote->id,
-                'email' => $email,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             throw ValidationException::withMessages([

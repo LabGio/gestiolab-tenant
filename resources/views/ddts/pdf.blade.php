@@ -60,11 +60,8 @@
         $company = $companyData ?? [];
         $logoSrc = null;
         if (!empty($company['logo_path'])) {
-            $p = $company['logo_path'];
-            if (preg_match('/^https?:\/\//', $p)) {
-                $logoSrc = $p; // Requires dompdf remote enabled; prefer local paths
-            } else {
-                $path = 'company-logos/' . basename($p);
+            $path = \App\Services\TenantCompanyLogo::diskPath($company['logo_path']);
+            if ($path) {
                 $disk = \Illuminate\Support\Facades\Storage::disk('public');
                 if ($disk->exists($path)) {
                     $logoSrc = $disk->path($path);
@@ -266,7 +263,7 @@
         $woSig = optional($ddt->workOrder)->signature;
         $sigSrc = null;
         if ($woSig && !empty($woSig->signature_path)) {
-            $sigRelativePath = ltrim((string) $woSig->signature_path, '/');
+            $sigRelativePath = \App\Services\TenantSignatureStorage::workOrder($ddt->workOrder, (string) $woSig->signature_path);
             if (\Illuminate\Support\Facades\Storage::disk('signatures')->exists($sigRelativePath)) {
                 $sigSrc = \Illuminate\Support\Facades\Storage::disk('signatures')->path($sigRelativePath);
             }
@@ -274,7 +271,7 @@
 
         $driverSigSrc = null;
         if (!empty($ddt->driver_signature_path)) {
-            $driverSigRelativePath = ltrim((string) $ddt->driver_signature_path, '/');
+            $driverSigRelativePath = \App\Services\TenantSignatureStorage::ddt($ddt, 'driver', (string) $ddt->driver_signature_path);
             if (\Illuminate\Support\Facades\Storage::disk('signatures')->exists($driverSigRelativePath)) {
                 $driverSigSrc = \Illuminate\Support\Facades\Storage::disk('signatures')->path($driverSigRelativePath);
             }
@@ -282,7 +279,7 @@
 
         $recipientSigSrc = null;
         if (!empty($ddt->recipient_signature_path)) {
-            $recipientSigRelativePath = ltrim((string) $ddt->recipient_signature_path, '/');
+            $recipientSigRelativePath = \App\Services\TenantSignatureStorage::ddt($ddt, 'recipient', (string) $ddt->recipient_signature_path);
             if (\Illuminate\Support\Facades\Storage::disk('signatures')->exists($recipientSigRelativePath)) {
                 $recipientSigSrc = \Illuminate\Support\Facades\Storage::disk('signatures')->path($recipientSigRelativePath);
             }

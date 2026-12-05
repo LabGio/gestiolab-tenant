@@ -145,8 +145,7 @@ class DbAuditLogger
                     'db' => [
                         'connection' => $query->connectionName,
                         'time_ms' => $query->time,
-                        // Keep SQL with placeholders to avoid leaking PII.
-                        'sql' => $query->sql,
+                        'operation' => strtolower(strtok(ltrim($query->sql), " \n\t")),
                         'bindings_count' => is_array($query->bindings) ? count($query->bindings) : 0,
                     ],
                 ]);
@@ -300,11 +299,8 @@ class DbAuditLogger
         }
 
         if (app()->runningInConsole()) {
-            $argv = $_SERVER['argv'] ?? [];
-
             return [
                 'type' => 'console',
-                'command' => is_array($argv) ? implode(' ', $argv) : null,
             ];
         }
 
@@ -336,7 +332,7 @@ class DbAuditLogger
             'type' => app()->runningInConsole() ? 'console' : 'http',
             'ip' => $request->ip(),
             'method' => $request->method(),
-            'url' => $request->fullUrl(),
+            'url' => $request->route()?->uri() ?? '[unmatched]',
             'user_agent' => $request->userAgent(),
             'request_id' => $request->headers->get('X-Request-Id'),
         ];

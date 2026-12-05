@@ -61,11 +61,8 @@
         $company = $companyData ?? [];
         $logoSrc = null;
         if (!empty($company['logo_path'])) {
-            $p = $company['logo_path'];
-            if (preg_match('/^https?:\/\//', $p)) {
-                $logoSrc = $p;
-            } else {
-                $path = 'company-logos/' . basename($p);
+            $path = \App\Services\TenantCompanyLogo::diskPath($company['logo_path']);
+            if ($path) {
                 $disk = \Illuminate\Support\Facades\Storage::disk('public');
                 if ($disk->exists($path)) {
                     $logoSrc = $disk->path($path);

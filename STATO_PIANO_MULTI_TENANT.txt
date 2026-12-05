@@ -2,6 +2,117 @@ STATO DEL PIANO MULTI-TENANT
 Fotografia del 3 dicembre 2026
 ======================================================================
 
+PREPARAZIONE TEST BROWSER LOCALE
+- Predisposta una modalità sperimentale, disattiva di default, vincolata a
+  ambiente e database locali e richieste loopback senza proxy. Sono consentiti
+  i flussi locali; FatturaPA, cron e worker restano bloccati. La posta può
+  essere deviata a un'unica casella SMTP di test sul loopback; array resta
+  disponibile senza consegna. Server e casella non vanno esposti in rete.
+- Predisposto il seeder interattivo per una piattaforma e due aziende demo,
+  con password non salvate in documentazione e dati contabili iniziali.
+  Il committente ha eseguito migrazioni e seeder nel database locale; sono
+  presenti i due tenant, i tre account e i dati e le impostazioni iniziali.
+  Il committente ha effettuato gli accessi nel browser.
+- Test mirati su bozze, fattura emessa, moduli e isolamento di una fattura;
+  non coprono tutte le schermate o gli effetti. Provata la deviazione di
+  To, CC e BCC al raccoglitore SMTP locale, anche con una email di prova.
+  Controllo HTTP locale: login disponibile, cron e accesso diretto
+  FatturaPA bloccati. Il ripristino è stato eseguito dal committente.
+  Procedura e limiti: PRIMA_DEL_TEST_BROWSER_LOCALE.txt.
+- I blocchi 8, 9 e 10 e il piano complessivo restano aperti.
+
+VERIFICA IN CORSO - BLOCCHI 9 E 8
+- Firme DDT e WorkOrder: i percorsi usati per letture, PDF, sostituzioni
+  e cancellazioni verificate devono corrispondere al tenant, al documento
+  e, per i DDT, al tipo di firma. Percorsi precedenti non conformi sono
+  respinti: non sono stati spostati né cancellati file storici.
+- Audit: i contesti di richiesta registrano la rotta anziché URL e query;
+  non vengono registrati gli argomenti CLI né il testo SQL del listener.
+  Le modifiche ai contesti conservano il nome del campo URL ma non il suo
+  precedente contenuto completo. Test mirati su firme, PDF/cancellazione,
+  audit e file FatturaPA: verifiche mirate, sovrapposte alle precedenti.
+- Ridotti altri dati nei log: le eccezioni esaminate registrano il tipo
+  anziché il messaggio, gli errori Pool non espongono URI o dettagli
+  dell'eccezione e i report passive nel log contengono solo conteggi.
+  La email di report conserva il dettaglio previsto. I contesti di log
+  delle operazioni passive non vengono più propagati a eventi successivi.
+  Test mirati, con provider simulato: 6 test, 43 asserzioni.
+- Storage locale: il collegamento public/storage punta al disco pubblico;
+  la directory pubblica delle firme DDT è vuota nel controllo effettuato.
+  Il controllo non dimostra l'assetto né i contenuti del deploy. Il fallback
+  storage/{path} serve il disco pubblico e non protegge l'accesso diretto
+  attraverso il symlink.
+- I nuovi logo sono pubblici, ma salvati in cartelle distinte per tenant;
+  cancellazione e sostituzione rifiutano riferimenti di altre aziende.
+  Su indicazione del committente, i vecchi riferimenti non vengono più
+  utilizzati e ogni azienda deve ricaricare il logo. Su autorizzazione del
+  committente sono stati eliminati tre vecchi logo locali; altri ambienti
+  non sono stati modificati e i loro file possono restare accessibili.
+  Test mirati logo, firme e cache: 5 test, 41 asserzioni.
+  Regressioni PDF e impostazioni aziendali: 5 test, 84 asserzioni,
+  parzialmente sovrapposti agli altri gruppi.
+- I nuovi file FatturaPA sono separati per documento/notifica e i download
+  verificano il riferimento; per le passive la cartella deriva dalla chiave
+  FatturaPA della fattura. I vecchi percorsi non conformi sono respinti.
+  Su autorizzazione del committente sono stati eliminati 91 vecchi XML/P7M
+  locali dalle cartelle storiche; non sono stati modificati altri ambienti
+  né riferimenti nel database. Test mirati su percorsi manipolati, collisioni
+  e guasti di scrittura: 6 test, 76 asserzioni.
+- Su decisione del committente, i percorsi privati di FatturaPA e firme
+  rifiutano symlink alla radice o in qualsiasi componente del percorso.
+  Letture, scritture e cancellazioni verificate falliscono esplicitamente;
+  il disco locale non espone più URL firmati automatici. Il controllo non
+  elimina gare tra verifica e utilizzo: i permessi del filesystem restano
+  indispensabili. Test su symlink e regressioni: 9 test, 141 asserzioni.
+- I file XML temporanei dell'importazione vengono eliminati anche se il
+  processo non parte; la conversione Pool segnala un errore se non riesce
+  a rimuovere il temporaneo. Test mirati e regressioni: 5 test,
+  85 asserzioni. Un arresto improvviso può lasciare file temporanei.
+- Restano aperti: possibili symlink nei percorsi privati; verifica dello
+  storage pubblico effettivo e degli eventuali vecchi file in altri ambienti;
+  verifica
+  completa di cache, sessioni e configurazione del server. Non sono stati
+  individuati truncate o flush applicativi nella ricerca effettuata.
+  Nell'ambiente locale controllato non sono stati rilevati symlink interni
+  alle cartelle storage esistenti; il disco firme è stato creato durante
+  le verifiche.
+  Questo controllo non garantisce l'assenza futura di symlink né verifica
+  altre installazioni.
+- Test mirati aggiuntivi su cache PAAL per due tenant e rotazione chiave,
+  e pulizia del contesto fra richieste/job anche in caso di errore:
+  6 test, 18 asserzioni. Non dimostrano sessioni concorrenti né coprono
+  tutte le cache o la configurazione del server.
+- Test mirati su cambio guard, revoca ruolo e accesso ai portali:
+  9 test, 24 asserzioni. Sono sessioni simulate, non una prova con
+  browser indipendenti o della configurazione di produzione.
+- Su decisione del committente, un errore di scrittura audit DB non blocca
+  le operazioni: viene segnalato nel log PHP e con un avviso persistente
+  sulla pagina piattaforma. La presa in carico non prova il ripristino né
+  ricostruisce gli eventi mancanti; una nuova occorrenza riapre l'avviso.
+  Se la segnalazione su disco fallisce resta solo il log PHP: monitorarlo.
+  La pagina piattaforma richiede il database applicativo; file condiviso,
+  permessi e monitoraggio vanno verificati nel deploy. Test mirati del
+  guasto e isolamento: 6 test, 58 asserzioni.
+- Il committente ha confermato la verifica degli obblighi per la
+  conservazione audit di un anno. È predisposta la pulizia giornaliera
+  degli eventi che hanno raggiunto un anno, su tutti i tenant e sulla
+  piattaforma, a lotti; resta soggetta al blocco di transizione. Test su
+  tabella temporanea isolata, pianificazione e blocco: 2 test, 9 asserzioni. Backup e log
+  su file hanno regole distinte; il deploy e l'esecuzione effettiva non
+  sono stati verificati.
+- Per decisione del committente, le notifiche di vendita o direzione
+  incerta senza fattura o nota collegata sono visibili solo alla piattaforma,
+  nell'elenco paginato senza payload né URL. Non indicano necessariamente
+  un errore. Gli acquisti senza fattura restano visibili all'azienda;
+  elenchi, conteggi, relazioni e rotte dirette applicano il filtro.
+  La direzione esplicita riconosciuta prevale sul RowKey. Polling e job
+  continuano a vedere tutte le notifiche. Test mirati, inclusa la
+  deduplicazione del polling simulato: 5 test, 97 asserzioni; nessuna
+  chiamata reale al provider. Le verifiche fiscali definitive rimangono
+  bloccate dalla mancanza di esempi o specifiche.
+- Il blocco 9 NON è completo; il blocco 8 resta aperto. Nessuna chiamata
+  al provider e nessuna suite lunga sono state eseguite.
+
 AGGIORNAMENTO DEL 4 DICEMBRE 2026
 - I comandi di verifica connessione FatturaPA, collegamento metadati,
   controllo prodotti non abbinati, backfill di alias e deducibilità e
@@ -151,6 +262,8 @@ Legenda:
   una sessione ordinaria già aperta può continuare al massimo 30 minuti;
   non se ne possono aprire di nuove. Emergenza senza consenso: motivo
   obbligatorio e tracciamento, senza avviso automatico all'azienda.
+  La sessione di emergenza dura al massimo un'ora e può riguardare anche
+  un'azienda sospesa; la sospensione continua ad applicarsi ai job ordinari.
   Queste funzioni di accesso NON sono ancora abilitate.
 - La sospensione è distinta dalla cancellazione: blocca accessi e attività
   automatiche. Alla riattivazione recuperare le notifiche; i promemoria
@@ -378,6 +491,18 @@ Da fare:
 12. BLOCCO 8 - JOB, ATTIVITÀ PIANIFICATE E CRON
 
 Fatto finora:
+- Elaborazione e archiviazione massive delle passive non dichiarano più
+  successo se una fattura fallisce; continuano con le altre e segnalano
+  l'esito parziale. Un errore nei movimenti di magazzino impedisce
+  l'aggiornamento dello stato della fattura interessata. Test mirati:
+  6 test, 27 asserzioni; nessuna chiamata al provider.
+- Su decisione del committente, la lavorazione delle passive resta manuale
+  e non si pianifica l'elaborazione in blocco. L'archiviazione è giornaliera
+  dalla mezzanotte nel fuso applicativo per le fatture elaborate da più giorni
+  della soglia aziendale, anche se non saldate; 0 o passive disabilitate
+  escludono l'automazione. Stato, data e impostazioni vengono ricontrollati.
+  Test mirati dell'archiviazione e regressioni: 8 test/58 asserzioni,
+  sovrapposti agli altri gruppi; nessuna chiamata al provider.
 - I tre comandi assistenza/agenda richiedono un tenant esplicito, verificano
   stato e modulo e risolvono i servizi nel contesto corretto. I fallimenti
   rilevati producono un codice di uscita non riuscito.
@@ -412,6 +537,8 @@ Da fare per chiudere il blocco 8:
     intervalli in minuti, le opzioni e lo stato effettivo di ciascuna azienda.
 [ ] Completare download, elaborazione e archiviazione delle passive,
     rispettando i rispettivi interruttori e l'età di archiviazione.
+    La lavorazione rimane manuale; l'archiviazione giornaliera è implementata
+    ma richiede ulteriori verifiche integrate prima dello sblocco.
 [ ] Non perdere attività se un evento è salvato ma l'accodamento successivo
     fallisce; deduplicare elaborazioni e accessi al provider tra retry e
     invocazioni simultanee. Non trattare errori o risultati parziali come
@@ -453,43 +580,71 @@ Da fare per chiudere il blocco 8:
 13. BLOCCO 9 - FILE, CACHE, SESSIONI E LOG
 
 Parzialmente già fatto:
-- Firme DDT e work order spostate su disco privato dedicato nei percorsi
-  verificati; loghi previsti come pubblici. Test negativi e PDF dedicati.
-- Nuovi percorsi FatturaPA comprendono il tenant. Cache PAAL e matching
-  sono separate nei percorsi convertiti; chiavi email non sono mostrate.
-- Audit di lettura disponibile alla piattaforma, non agli amministratori
-  aziendali. Rimosse alcune esposizioni precedenti.
+- File FatturaPA privati associati a tenant e documento/notifica; firme DDT
+  e WorkOrder su disco privato associato a tenant e documento. Percorsi
+  storici non conformi respinti. I controlli rifiutano anche symlink nei
+  percorsi privati, ma non sono atomici con l'accesso al file.
+- Logo pubblici separati per tenant; PDF generati e allegati email trattati
+  come riservati. Cache PAAL, matching, impostazioni aziendali e riepiloghi
+  notifiche includono il tenant. Le prove mirate sono elencate nel piano.
+- Audit consultabile dalla piattaforma, con segnalazione persistente in caso
+  di guasto DB e retention di un anno schedulata a lotti, ancora soggetta
+  al blocco di transizione. Log file e backup hanno regole distinte.
+- Nell'ambiente locale, per il server artisan avviato dall'utente giovanni,
+  storage, storage/app, dischi privati, sessioni file, cache file, log e
+  bootstrap/cache sono a 700; .env e file esistenti di log/sessione a 600.
+  Lettura/scrittura/rimozione verificate via PHP come giovanni; nessuna
+  verifica HTTP o con browser indipendenti. I permessi locali non sono
+  trasferiti da Git e vanno progettati nuovamente per il server online.
+
+Inventario dei percorsi applicativi individuati:
+- Pubblici: logo nel disco public e relativi URL; il symlink public/storage
+  e la rotta storage/{path} possono servire i contenuti del disco pubblico.
+  Non collocarvi dati riservati.
+- Riservati: XML fatture/note, ricevute, XML/P7M Pool e passive nel disco
+  local; firme DDT/WorkOrder nel disco signatures; avviso guasto audit nel
+  disco privato. Accessi applicativi legati al tenant e al documento.
+- PDF di documenti generati per la risposta o per allegati email; allegati
+  delle passive estratti dall'XML; export CSV prodotti in streaming. Sono
+  dati riservati e non devono essere copiati nel disco pubblico.
+- Temporanei: estrazione P7M passive nel sistema temporaneo; conversioni
+  Pool nel disco privato. Pulizia normale in finally; crash o arresti forzati
+  possono lasciare residui da gestire operativamente in modo sicuro.
+- Cache applicativa e sessioni sono configurate su database nell'ambiente
+  locale; il disco cache/sessioni resta protetto se si cambia driver. Lock
+  di pianificazione e database possono essere globali per operazioni di
+  piattaforma oppure legati a tenant/risorse; non sono tutti intercambiabili.
+- Log applicativi e audit su file restano sul server; audit DB e accesso
+  all'interfaccia piattaforma hanno controlli e conservazione separati.
 
 Da fare:
-[ ] Inventariare ogni logo, PDF, XML, ricevuta, allegato, firma, export,
-    file temporaneo, disco, URL, symlink e percorso diretto.
-[ ] Classificare esplicitamente pubblico/riservato. I documenti e le firme
-    riservate devono stare su storage non direttamente pubblico.
-[ ] Autorizzare ogni download rispetto a utente, tenant e documento;
-    verificare sia le rotte Laravel sia accessi diretti e public/storage.
-[ ] Individuare collisioni di nome e percorsi fra aziende e separare tutte
-    le chiavi cache, i lock e i contenuti generati nell'ambito corretto.
+[ ] Verificare che l'inventario copra tutti i percorsi effettivamente
+    attivati e collaudare accessi diretti e public/storage sul server reale.
+[ ] Completare il riesame di download, cache, lock e contenuti generati;
+    le prove mirate non dimostrano l'isolamento di ogni percorso.
 [ ] Riesaminare sessioni, rigenerazione, revoca e contaminazione fra guard
-    e processi di lunga durata. Verificare le impostazioni del server reale.
-[ ] Inventariare log e audit: accesso solo piattaforma, tenant corretto,
-    niente credenziali, payload riservati, URL con token o dati superflui.
-[ ] Implementare/verificare la conservazione audit di un anno e la relativa
-    cancellazione automatica; definire il trattamento dei log aziendali
-    nella cancellazione del tenant, salvo obblighi applicabili.
-[ ] Eliminare o restringere eventuali operazioni globali di pulizia/truncate;
-    distinguere chiaramente manutenzione piattaforma e operazioni aziendali.
+    e processi di lunga durata; collaudare browser indipendenti e concorrenza.
+[ ] Completare la revisione dei log e collaudare la retention audit in
+    esecuzione reale; definire i log alla cancellazione di un tenant.
+[ ] Verificare operativamente manutenzione, permessi, backup, temporanei,
+    avviso audit e accessi HTTP nell'ambiente effettivo.
 [ ] Verificare il symlink nello specifico ambiente di deploy: il collegamento
     locale è ignorato da Git e non dimostra la configurazione di produzione.
 [ ] Non migrare file storici solo perché richiesto dal testo originario:
     il committente ha escluso dati reali da salvare. Valutare eventuali
     file di prova e vecchie esposizioni senza cancellazioni non autorizzate.
 [ ] Testare accessi diretti e incrociati, URL manipolati, symlink, collisioni,
-    cache, audit e pulizia su almeno due tenant.
+    cache, audit e pulizia su almeno due tenant; integrare le prove mirate
+    già eseguite con la suite completa e i collaudi non simulati.
 
 14. BLOCCO 10 - INTERFACCIA PIATTAFORMA E AZIENDA
 
 Già predisposto:
 - Creazione azienda/primo admin e gestione moduli dalla piattaforma.
+- La piattaforma mostra un elenco aziende e una scheda dedicata per ciascuna
+  azienda, con stato, moduli e impostazioni assistenza e FatturaPA; le
+  operazioni tornano alla scheda dell'azienda interessata. Prove mirate:
+  5 test, 108 asserzioni; nessun collaudo browser o suite completa.
 - Form per impostazioni assistenza e FatturaPA e recapiti; le chiavi
   salvate non vengono visualizzate.
 - Vista piattaforma per audit e per la verifica di email con esito incerto.

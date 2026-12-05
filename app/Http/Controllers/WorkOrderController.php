@@ -217,7 +217,7 @@ class WorkOrderController extends Controller
 
         abort_if(empty($path), 404);
 
-        $relativePath = ltrim($path, '/');
+        $relativePath = \App\Services\TenantSignatureStorage::workOrder($workOrder, $path);
         $disk = Storage::disk('signatures');
 
         abort_unless($disk->exists($relativePath), 404);
@@ -352,7 +352,7 @@ class WorkOrderController extends Controller
             'request' => [
                 'ip' => request()->ip(),
                 'method' => request()->method(),
-                'url' => request()->fullUrl(),
+                'url' => request()->route()?->uri() ?? '[unmatched]',
                 'user_agent' => request()->userAgent(),
                 'request_id' => request()->headers->get('X-Request-Id'),
             ],

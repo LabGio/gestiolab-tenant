@@ -114,13 +114,16 @@ class PassiveInvoiceReopenAuditTest extends TestCase
         $service->shouldReceive('reopenReceivedInvoice')->never();
         $this->app->instance(PassiveInvoiceService::class, $service);
 
-        Log::shouldReceive('warning')->once()->with('Riapertura fattura ricevuta fallita', Mockery::type('array'));
+        Log::shouldReceive('warning')->once()->with('Riapertura fattura ricevuta fallita', [
+            'invoice_id' => $invoice->id,
+            'error' => 'RuntimeException',
+        ]);
         Log::shouldReceive('channel')->once()->with(config('audit.channel', 'audit'))->andReturnSelf();
         Log::shouldReceive('warning')->once()->withArgs(function (string $message, array $context) use ($invoice, $user): bool {
             return $message === 'Passive invoice reopen blocked'
                 && ($context['actor']['id'] ?? null) === (string) $user->id
                 && ($context['model']['id'] ?? null) === (string) $invoice->id
-                && str_contains((string) ($context['data']['error'] ?? ''), 'Giacenza insufficiente');
+                && ($context['data']['error'] ?? null) === 'RuntimeException';
         });
 
         $session = app('session')->driver();
@@ -132,6 +135,6 @@ class PassiveInvoiceReopenAuditTest extends TestCase
         $response = $this->app->make(PassiveInvoiceController::class)->reopen($invoice);
 
         $this->assertSame(302, $response->getStatusCode());
-        $this->assertNotNull($session->get('error'));
+        $this->assertStringContainsString('Giacenza insufficiente', $session->get('error'));
     }
 }

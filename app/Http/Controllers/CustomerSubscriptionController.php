@@ -107,8 +107,8 @@ class CustomerSubscriptionController extends Controller
                 'customer_subscription_id' => $customerSubscription->id,
                 'customer_id' => $customerSubscription->customer_id,
                 'subscription_id' => $customerSubscription->subscription_id,
-                'redirect_to' => $redirectTo,
-                'request_url' => $request->fullUrl(),
+                'redirect_route' => 'customer-subscriptions.index',
+                'request_url' => $request->route()?->uri() ?? '[unmatched]',
                 'request_host' => $request->getHost(),
             ]);
         }
@@ -131,7 +131,7 @@ class CustomerSubscriptionController extends Controller
             if (app()->environment('local')) {
                 Log::error('Errore creazione fattura abbonamento', [
                     'customer_subscription_id' => $customerSubscription->id,
-                    'error' => $e->getMessage(),
+                    'error' => class_basename($e),
                 ]);
             }
 

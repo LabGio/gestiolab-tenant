@@ -84,13 +84,15 @@ class PassiveInvoiceService
                 ?: ('pool_'.$notification->id);
             $fileName = $this->sanitizeFileName($fileName);
 
-            $localPath = TenantFatturapaStorage::path('pool', $fileName);
+            $localPath = TenantFatturapaStorage::documentPath('pool', $fileName, $notification);
             if (! Storage::disk('local')->exists($localPath)) {
                 $content = $this->service()->downloadFile($uri);
                 if (! is_string($content) || $content === '') {
                     throw new Exception('Download fallito (file vuoto o non disponibile).');
                 }
-                Storage::disk('local')->put($localPath, $content);
+                if (!Storage::disk('local')->put($localPath, $content)) {
+                    throw new \RuntimeException('Impossibile salvare il file della notifica.');
+                }
             }
 
             $notification->update([
@@ -99,6 +101,7 @@ class PassiveInvoiceService
             ]);
         }
 
+        TenantFatturapaStorage::assertDocumentPath($localPath, 'pool', $notification);
         if (! Storage::disk('local')->exists($localPath)) {
             throw new Exception('File non trovato nello storage locale: '.$localPath);
         }
@@ -125,8 +128,10 @@ class PassiveInvoiceService
             $baseName .= '.xml';
         }
 
-        $receivedPath = TenantFatturapaStorage::path('received', $baseName);
-        Storage::disk('local')->put($receivedPath, $xmlContent);
+        $receivedPath = TenantFatturapaStorage::receivedPath($baseName, $key);
+        if (!Storage::disk('local')->put($receivedPath, $xmlContent)) {
+            throw new \RuntimeException('Impossibile salvare il file XML della fattura ricevuta.');
+        }
 
         $invoice = $this->processReceivedInvoiceXml(
             $xmlContent,
@@ -164,24 +169,28 @@ class PassiveInvoiceService
             ['openssl', 'smime', '-verify', '-noverify', '-in', $absolutePath, '-out', $outFile],
         ];
 
-        $lastError = null;
-        foreach ($candidates as $cmd) {
-            $process = new Process($cmd);
-            $process->setTimeout(30);
-            $process->run();
+        try {
+            $lastError = null;
+            foreach ($candidates as $cmd) {
+                $process = new Process($cmd);
+                $process->setTimeout(30);
+                $process->run();
 
-            if ($process->isSuccessful() && file_exists($outFile) && filesize($outFile) > 0) {
-                $xml = file_get_contents($outFile) ?: '';
-                @unlink($outFile);
+                if ($process->isSuccessful() && file_exists($outFile) && filesize($outFile) > 0) {
+                    $xml = file_get_contents($outFile) ?: '';
 
-                return $this->normalizeXmlContent($xml);
+                    return $this->normalizeXmlContent($xml);
+                }
+
+                $lastError = trim(($process->getErrorOutput() ?: $process->getOutput()) ?: 'openssl extraction failed');
             }
 
-            $lastError = trim(($process->getErrorOutput() ?: $process->getOutput()) ?: 'openssl extraction failed');
+            throw new Exception('Estrazione XML da .p7m fallita: '.($lastError ?: 'errore sconosciuto'));
+        } finally {
+            if ((file_exists($outFile) || is_link($outFile)) && !unlink($outFile)) {
+                throw new \RuntimeException('Impossibile eliminare il file temporaneo XML.');
+            }
         }
-
-        @unlink($outFile);
-        throw new Exception('Estrazione XML da .p7m fallita: '.($lastError ?: 'errore sconosciuto'));
     }
 
     private function normalizeXmlContent(string $content): string
@@ -383,7 +392,7 @@ class PassiveInvoiceService
     {
         $direzione = $docData['Direzione'] ?? $docData['Direction'] ?? '';
         $rowKey = $docData['Key'] ?? $docData['RowKey'] ?? null;
-        $fatturaaKey = $docData['Id'] ?? $docData['InvoiceId'] ?? null;
+        $fatturaaKey = ($docData['Id'] ?? $docData['InvoiceId'] ?? null) ?: $rowKey;
 
         if (! $rowKey || $direzione !== 'ricezione') {
             return null;
@@ -414,8 +423,10 @@ class PassiveInvoiceService
 
         // Salva il file
         $fileName = $this->sanitizeFileName($downloadStartData['Name'] ?? 'fattura_'.time().'.xml');
-        $filePath = TenantFatturapaStorage::path('received', $fileName);
-        Storage::disk('local')->put($filePath, $xmlContent);
+        $filePath = TenantFatturapaStorage::receivedPath($fileName, (string) $fatturaaKey);
+        if (!Storage::disk('local')->put($filePath, $xmlContent)) {
+            throw new \RuntimeException('Impossibile salvare il file XML della fattura ricevuta.');
+        }
 
         // Processa il file XML
         $receivedInvoice = $this->processReceivedInvoiceXml(
@@ -532,7 +543,7 @@ class PassiveInvoiceService
             } catch (\Throwable $e) {
                 Log::warning('Sync righe fattura passiva fallito', [
                     'received_invoice_id' => $receivedInvoice->id,
-                    'error' => $e->getMessage(),
+                    'error' => class_basename($e),
                 ]);
             }
 
@@ -546,7 +557,7 @@ class PassiveInvoiceService
                     // Non blocchiamo il flusso di import: la contabilità può essere attivata/affinata dopo.
                     Log::warning('Registrazione contabile automatica fallita', [
                         'received_invoice_id' => $receivedInvoice->id,
-                        'error' => $e->getMessage(),
+                        'error' => class_basename($e),
                     ]);
                 }
             }
@@ -555,7 +566,7 @@ class PassiveInvoiceService
 
         } catch (Exception $e) {
             Log::error('Errore nel processing del file XML', [
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
                 'file_name' => $fileName,
                 'file_path' => $filePath,
                 'fatturapa_key' => $fatturaaKey,
@@ -1204,6 +1215,7 @@ class PassiveInvoiceService
     public function processPendingReceivedInvoices(): int
     {
         $processed = 0;
+        $failed = 0;
         $pendingInvoices = ReceivedInvoice::whereIn('status', [
             ReceivedInvoice::STATUS_RECEIVED,
             ReceivedInvoice::STATUS_PARTIALLY_PROCESSED,
@@ -1211,18 +1223,7 @@ class PassiveInvoiceService
 
         foreach ($pendingInvoices as $invoice) {
             try {
-                // Esegui le operazioni di processing
-                // Ad esempio: validazione, categorizzazione, ecc.
-
-                // Magazzino (se abilitato riga-per-riga)
-                try {
-                    $this->applyInventoryMovementsForReceivedInvoice($invoice);
-                } catch (\Throwable $e) {
-                    Log::warning('Applicazione magazzino (batch) fallita', [
-                        'invoice_id' => $invoice->id,
-                        'error' => $e->getMessage(),
-                    ]);
-                }
+                $this->applyInventoryMovementsForReceivedInvoice($invoice);
 
                 $invoice->refreshProcessingStatus();
                 if ($invoice->status === ReceivedInvoice::STATUS_PROCESSED) {
@@ -1234,12 +1235,17 @@ class PassiveInvoiceService
                     'invoice_number' => $invoice->invoice_number,
                 ]);
 
-            } catch (Exception $e) {
+            } catch (\Throwable $e) {
+                $failed++;
                 Log::error('Errore nel processing della fattura ricevuta', [
                     'invoice_id' => $invoice->id,
-                    'error' => $e->getMessage(),
+                    'exception' => class_basename($e),
                 ]);
             }
+        }
+
+        if ($failed > 0) {
+            throw new \RuntimeException('Elaborazione fatture passive incompleta: '.$failed.' fatture non elaborate.');
         }
 
         return $processed;
@@ -1251,6 +1257,7 @@ class PassiveInvoiceService
     public function archiveOldReceivedInvoices(int $daysOld = 90): int
     {
         $archived = 0;
+        $failed = 0;
         $cutoffDate = now()->subDays($daysOld);
 
         $invoices = ReceivedInvoice::where('status', 'processed')
@@ -1259,14 +1266,29 @@ class PassiveInvoiceService
 
         foreach ($invoices as $invoice) {
             try {
-                $invoice->markAsArchived();
-                $archived++;
-            } catch (Exception $e) {
+                $archived += DB::transaction(function () use ($invoice, $cutoffDate): int {
+                    $current = ReceivedInvoice::whereKey($invoice->id)
+                        ->where('status', ReceivedInvoice::STATUS_PROCESSED)
+                        ->where('processed_at', '<', $cutoffDate)
+                        ->lockForUpdate()->first();
+                    if (!$current) {
+                        return 0;
+                    }
+
+                    $current->markAsArchived();
+                    return 1;
+                });
+            } catch (\Throwable $e) {
+                $failed++;
                 Log::error('Errore nell\'archiviazione della fattura', [
                     'invoice_id' => $invoice->id,
-                    'error' => $e->getMessage(),
+                    'exception' => class_basename($e),
                 ]);
             }
+        }
+
+        if ($failed > 0) {
+            throw new \RuntimeException('Archiviazione fatture passive incompleta: '.$failed.' fatture non archiviate.');
         }
 
         return $archived;
@@ -1277,6 +1299,7 @@ class PassiveInvoiceService
      */
     public function downloadXmlFile(ReceivedInvoice $invoice): string
     {
+        TenantFatturapaStorage::assertReceivedPath((string) $invoice->xml_file_path, $invoice);
         if (! Storage::disk('local')->exists($invoice->xml_file_path)) {
             throw new Exception('File XML non trovato');
         }
@@ -1336,7 +1359,7 @@ class PassiveInvoiceService
         } catch (Exception $e) {
             Log::error('Errore nell\'estrazione degli allegati', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return [];

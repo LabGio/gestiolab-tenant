@@ -17,11 +17,31 @@ esplicito. Il lavoro richiede contesto e modulo quando previsto:
 - scadenza abbonamenti assistenza dalle 07:50;
 - notifiche assistenza dalle 08:00;
 - promemoria agenda in slot di cinque minuti;
+- archiviazione passive una volta al giorno dalla mezzanotte nel fuso
+  dell'applicazione, per aziende con passive abilitate e soglia maggiore
+  di zero. Sono selezionate solo le fatture elaborate da più giorni della
+  soglia aziendale, anche con scadenze non saldate;
 - polling FatturaPA secondo l'intervallo dell'azienda, se abilitato e con
   chiave configurata, indipendentemente dal modulo di invio.
 
+Lo scheduler registra anche una manutenzione giornaliera di piattaforma
+`audit:prune-expired`: elimina dalla connessione audit, a lotti, gli eventi
+che hanno raggiunto un anno, inclusi quelli di piattaforma. Non svuota
+indiscriminatamente il registro. Il committente ha confermato la verifica
+degli obblighi per questa conservazione; backup e log su file seguono regole
+distinte. Anche il comando diretto rimane bloccato durante la transizione.
+La pianificazione non prova l'esecuzione effettiva sul server.
+
 Questi sono comportamenti implementati parzialmente, non una certificazione
 operativa.
+
+La soglia è riletta all'esecuzione: zero disattiva l'archiviazione
+automatica. L'età decorre dalla data di elaborazione; lo stato e la data
+sono ricontrollati sotto blocco prima dell'archiviazione. Un errore su
+una fattura fa fallire il lavoro, anche se altre sono già state archiviate;
+il token segue la procedura di verifica manuale descritta sotto.
+La lavorazione delle passive rimane manuale: l'opzione di elaborazione
+automatica non avvia alcun lavoro.
 
 La piattaforma dispone di un flusso minimo di sospensione e riattivazione.
 Alla riattivazione vengono registrati i promemoria di impegni aperti con

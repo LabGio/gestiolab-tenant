@@ -75,13 +75,13 @@ class NotificationsController extends Controller
         };
 
         $stats = [
-            'purchase_receipts_pending' => FatturapaNotification::query()
+            'purchase_receipts_pending' => FatturapaNotification::visibleToBusiness()
                 ->where('status', 'pending')
                 ->whereNull('parent_notification_id')
                 ->where('notification_data->Direzione', 'Acquisto')
                 ->where('notification_data->Tipo', 'Ricezione')
                 ->count(),
-            'sale_metadata_pending' => FatturapaNotification::query()
+            'sale_metadata_pending' => FatturapaNotification::visibleToBusiness()
                 ->where('status', 'pending')
                 ->whereNull('parent_notification_id')
                 ->where('notification_data->Direzione', 'Vendita')
@@ -90,7 +90,7 @@ class NotificationsController extends Controller
                         ->orWhere('notification_data->Tipo', 'Metadati');
                 })
                 ->count(),
-            'other_pending' => FatturapaNotification::query()
+            'other_pending' => FatturapaNotification::visibleToBusiness()
                 ->where('status', 'pending')
                 ->whereNull('parent_notification_id')
                 ->whereNot(function ($q) {
@@ -107,8 +107,8 @@ class NotificationsController extends Controller
                 ->count(),
         ];
 
-        $query = FatturapaNotification::query()
-            ->with(['invoice', 'creditNote', 'receivedInvoice.supplier', 'purchaseMetadata'])
+        $query = FatturapaNotification::visibleToBusiness()
+            ->with(['invoice', 'creditNote', 'receivedInvoice.supplier', 'purchaseMetadata' => fn ($q) => $q->visibleToBusiness()])
             ->whereNull('parent_notification_id');
         $applyCommonFilters($query);
 
@@ -150,7 +150,11 @@ class NotificationsController extends Controller
 
     public function show(FatturapaNotification $notification): View
     {
-        $notification->loadMissing(['invoice', 'receivedInvoice.supplier', 'purchaseMetadata', 'parentNotification']);
+        $notification->loadMissing([
+            'invoice', 'receivedInvoice.supplier',
+            'purchaseMetadata' => fn ($q) => $q->visibleToBusiness(),
+            'parentNotification' => fn ($q) => $q->visibleToBusiness(),
+        ]);
         $this->enrichNotificationsForDisplay([$notification]);
 
         $safeData = [];
@@ -170,12 +174,8 @@ class NotificationsController extends Controller
 
     public function markProcessed(FatturapaNotification $notification): RedirectResponse
     {
-        $notification->loadMissing(['invoice', 'purchaseMetadata']);
-        $data = is_array($notification->notification_data) ? $notification->notification_data : [];
-        $direction = mb_strtolower(trim((string) ($data['Direzione'] ?? $data['Direction'] ?? '')));
-        $rowKey = (string) ($data['RowKey'] ?? '');
-        if (!in_array($direction, ['acquisto', 'ricezione', 'passivo', 'a'], true)
-            && !preg_match('/^\d{14}-A-/u', $rowKey)) {
+        $notification->loadMissing(['invoice', 'purchaseMetadata' => fn ($q) => $q->visibleToBusiness()]);
+        if (!FatturapaNotification::purchaseDirection()->whereKey($notification->id)->exists()) {
             return redirect()->back()->with('warning', 'La notifica richiede una verifica SdI prima di essere chiusa.');
         }
         $notification->markAsProcessed();
@@ -325,6 +325,9 @@ class NotificationsController extends Controller
 
         foreach ($parseTargets as $notification) {
             $path = (string) ($notification->file_path ?? '');
+            if ($path !== '') {
+                \App\Services\TenantFatturapaStorage::assertDocumentPath($path, 'pool', $notification);
+            }
             if ($path === '' || !Storage::disk('local')->exists($path)) {
                 continue;
             }
@@ -459,6 +462,9 @@ class NotificationsController extends Controller
     public function downloadStoredFile(FatturapaNotification $notification)
     {
         $path = (string) ($notification->file_path ?? '');
+        if ($path !== '') {
+            \App\Services\TenantFatturapaStorage::assertDocumentPath($path, 'pool', $notification);
+        }
         if ($path === '' || !Storage::disk('local')->exists($path)) {
             return redirect()
                 ->back()
@@ -487,7 +493,7 @@ class NotificationsController extends Controller
             ?: ('pool_' . $notification->id);
 
         $fileName = $this->sanitizePoolFileName($fileName);
-        $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
+        $path = \App\Services\TenantFatturapaStorage::documentPath('pool', $fileName, $notification);
 
         $isP7m = (bool) preg_match('/\.p7m$/iu', $fileName);
         $xmlFileName = null;
@@ -498,7 +504,7 @@ class NotificationsController extends Controller
                 $xmlFileName .= '.xml';
             }
             $xmlFileName = $this->sanitizePoolFileName($xmlFileName);
-            $xmlPath = \App\Services\TenantFatturapaStorage::path('pool', $xmlFileName);
+            $xmlPath = \App\Services\TenantFatturapaStorage::documentPath('pool', $xmlFileName, $notification);
         }
 
         try {
@@ -511,7 +517,9 @@ class NotificationsController extends Controller
                         ->with('error', 'Download fallito (file vuoto o non disponibile)');
                 }
 
-                Storage::disk('local')->put($path, $content);
+                if (!Storage::disk('local')->put($path, $content)) {
+                    throw new \RuntimeException('Impossibile salvare il file della notifica.');
+                }
             }
 
             // If downloaded file is a .p7m, try to extract the inner XML and store it as .xml.
@@ -552,14 +560,12 @@ class NotificationsController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Download file da Pool fallito', [
                 'notification_id' => $notification->id,
-                'fatturapa_notification_id' => $notification->fatturapa_notification_id,
-                'uri' => $this->sanitizeNotificationDataForView(['URI' => $uri])['URI'] ?? '***',
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
                 ->back()
-                ->with('error', 'Errore download: ' . $e->getMessage());
+                ->with('error', 'Errore durante il download del file della notifica.');
         }
     }
 
@@ -584,48 +590,58 @@ class NotificationsController extends Controller
 
         $xmlContent = null;
 
-        foreach ($runs as $args) {
-            try {
-                @unlink($outputFull);
-                $p = new Process($args);
-                $p->setTimeout(25);
-                $p->run();
+        try {
+            foreach ($runs as $args) {
+                if ((file_exists($outputFull) || is_link($outputFull)) && !unlink($outputFull)) {
+                    throw new \RuntimeException('Impossibile eliminare il file temporaneo XML.');
+                }
+                try {
+                    $p = new Process($args);
+                    $p->setTimeout(25);
+                    $p->run();
 
-                if (!$p->isSuccessful()) {
+                    if (!$p->isSuccessful()) {
+                        continue;
+                    }
+
+                    if (!is_file($outputFull) || filesize($outputFull) <= 0) {
+                        continue;
+                    }
+
+                    $out = file_get_contents($outputFull);
+                    if (!is_string($out) || trim($out) === '') {
+                        continue;
+                    }
+
+                    $trim = ltrim($out);
+                    if (!str_starts_with($trim, '<') && !str_starts_with($trim, '<?xml')) {
+                        continue;
+                    }
+                    if (!str_contains($out, 'FatturaElettronica')) {
+                        continue;
+                    }
+
+                    $xmlContent = $out;
+                    break;
+                } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException $e) {
+                    Log::warning('Estrazione XML Pool scaduta', ['exception' => class_basename($e)]);
                     continue;
                 }
-
-                if (!is_file($outputFull) || filesize($outputFull) <= 0) {
-                    continue;
-                }
-
-                $out = file_get_contents($outputFull);
-                if (!is_string($out) || trim($out) === '') {
-                    continue;
-                }
-
-                $trim = ltrim($out);
-                if (!str_starts_with($trim, '<') && !str_starts_with($trim, '<?xml')) {
-                    continue;
-                }
-                if (!str_contains($out, 'FatturaElettronica')) {
-                    continue;
-                }
-
-                $xmlContent = $out;
-                break;
-            } catch (\Throwable) {
-                continue;
+            }
+        } finally {
+            \App\Services\TenantPrivateStorage::assertNoSymlinks('local', $tmpRel);
+            if (Storage::disk('local')->exists($tmpRel) && !Storage::disk('local')->delete($tmpRel)) {
+                throw new \RuntimeException('Impossibile eliminare il file temporaneo XML.');
             }
         }
-
-        Storage::disk('local')->delete($tmpRel);
 
         if (!is_string($xmlContent) || trim($xmlContent) === '') {
             return false;
         }
 
-        Storage::disk('local')->put($xmlStoragePath, $xmlContent);
+        if (!Storage::disk('local')->put($xmlStoragePath, $xmlContent)) {
+            throw new \RuntimeException('Impossibile salvare il file XML della notifica.');
+        }
         return true;
     }
 

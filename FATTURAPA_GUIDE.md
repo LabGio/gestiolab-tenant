@@ -40,12 +40,23 @@ sono previsti solo se abilitati e con indirizzo aziendale configurato.
   possono essere inviate. La verifica end-to-end degli esiti SdI è aperta.
 - **Pool:** il polling registra eventi per l'azienda e cerca i collegamenti
   ai documenti; non attribuisce un esito fiscale definitivo a una notifica
-  attiva non verificata. Errori non riferibili a documenti dovranno essere
-  segnalati soltanto alla piattaforma: il percorso non è completo.
+  attiva non verificata. Le notifiche di vendita o direzione incerta senza
+  fattura o nota collegata sono visibili solo nell'elenco della piattaforma,
+  senza payload né URL; non sono necessariamente errori. Gli acquisti senza
+  fattura restano visibili all'azienda.
 - **Passivo:** eventi e documenti ricevuti possono essere acquisiti,
   elaborati e archiviati. Se il download automatico è abilitato, il polling
   lo ritenta anche per eventi già registrati. I percorsi di recupero e i file
-  devono ancora essere collaudati end-to-end.
+  devono ancora essere collaudati end-to-end. Elaborazione e archiviazione
+  in blocco segnalano un errore se almeno una fattura fallisce, pur
+  continuando con le altre; eventuali operazioni già riuscite restano
+  eseguite. L'elaborazione non aggiorna lo stato di una fattura se
+  l'applicazione dei relativi movimenti di magazzino fallisce.
+  La lavorazione rimane manuale, con dati preselezionati: l'opzione
+  «elaborazione automatica» non pianifica lavori. L'archiviazione automatica
+  avviene invece giornalmente per fatture elaborate da più giorni della
+  soglia aziendale, anche se non saldate; zero la disattiva. Le impostazioni
+  sono ricontrollate all'esecuzione. La transizione resta bloccata.
 - Gli eventi FatturaPA rimangono consultabili nell'applicazione; non sono
   previste email automatiche per tali eventi.
 
@@ -53,6 +64,15 @@ I record principali sono `invoices`, `received_invoices` e
 `fatturapa_notifications`. I file scaricati e gli URL del provider possono
 contenere dati riservati o token temporanei; la protezione complessiva e la
 retention sono ancora da definire e verificare.
+I download e le letture XML/Pool verificano tenant e cartella del singolo
+documento o notifica; per le passive la cartella deriva dalla chiave
+FatturaPA della fattura. Percorsi precedenti non conformi sono respinti.
+Su autorizzazione del committente sono stati eliminati 91 vecchi XML/P7M
+dalle cartelle storiche locali; altri ambienti non sono stati modificati.
+I percorsi privati rifiutano symlink già presenti, ma il controllo non è
+atomico con l'accesso: occorre impedire modifiche non autorizzate alle
+directory. Un arresto improvviso può lasciare file temporanei privati.
+Permessi e assetto di eventuali altri ambienti restano da verificare.
 
 ## Esiti fiscali da completare
 

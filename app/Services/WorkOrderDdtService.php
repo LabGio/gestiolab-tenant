@@ -101,6 +101,12 @@ class WorkOrderDdtService
     public function delete(Ddt $ddt): void
     {
         $ddt->assertWritable();
+        foreach (['recipient', 'driver'] as $kind) {
+            $path = $ddt->{$kind.'_signature_path'};
+            if ($path) {
+                TenantSignatureStorage::ddt($ddt, $kind, $path);
+            }
+        }
         DB::transaction(function () use ($ddt) {
             $serialIds = $ddt->items()
                 ->with('serials:id')
@@ -125,6 +131,9 @@ class WorkOrderDdtService
         $ddt = Ddt::query()->findOrFail($ddt->getKey());
         $ddt->assertWritable();
         $oldPath = $ddt->recipient_signature_path;
+        if ($oldPath) {
+            TenantSignatureStorage::ddt($ddt, 'recipient', $oldPath);
+        }
         $path = $this->storeSignatureDataUrl($dataUrl, $ddt->id, $ddt->tenant_id);
         $saved = false;
         try {
@@ -288,6 +297,7 @@ class WorkOrderDdtService
         }
 
         $path = 'tenant-'.$tenantId.'/ddt/ddt_'.$ddtId.'_recipient_'.now()->format('Ymd_His').'_'.Str::random(8).'.png';
+        TenantPrivateStorage::assertNoSymlinks('signatures', $path);
         if (!Storage::disk('signatures')->put($path, $binary)) {
             throw new \RuntimeException('Impossibile scrivere il file della firma del DDT.');
         }
@@ -297,8 +307,11 @@ class WorkOrderDdtService
 
     private function deleteSignature(?string $path): void
     {
-        if (! empty($path) && !Storage::disk('signatures')->delete(ltrim($path, '/'))) {
-            throw new \RuntimeException('Impossibile eliminare il file della firma del DDT.');
+        if (! empty($path)) {
+            TenantPrivateStorage::assertNoSymlinks('signatures', $path);
+            if (!Storage::disk('signatures')->delete(ltrim($path, '/'))) {
+                throw new \RuntimeException('Impossibile eliminare il file della firma del DDT.');
+            }
         }
     }
 }

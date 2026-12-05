@@ -534,7 +534,7 @@ class DdtController extends Controller
 
         abort_if(empty($path), 404);
 
-        $relativePath = ltrim((string) $path, '/');
+        $relativePath = \App\Services\TenantSignatureStorage::ddt($ddt, $kind, (string) $path);
         $disk = Storage::disk('signatures');
 
         abort_unless($disk->exists($relativePath), 404);
@@ -773,8 +773,7 @@ class DdtController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Impossibile inviare DDT via email', [
                 'ddt_id' => $ddt->id,
-                'email' => $email,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()->back()->with('error', 'Invio email non riuscito. Controlla la configurazione mail e riprova.');
@@ -870,6 +869,9 @@ class DdtController extends Controller
             foreach (['driver', 'recipient'] as $kind) {
                 $attribute = $kind.'_signature_path';
                 $data = trim((string) $request->input($kind.'_signature_data', ''));
+                if (($data !== '' || ($allowClear && $request->boolean($kind.'_signature_clear'))) && $ddt->{$attribute}) {
+                    \App\Services\TenantSignatureStorage::ddt($ddt, $kind, (string) $ddt->{$attribute});
+                }
                 if ($data !== '') {
                     $newPaths[] = $path = $this->storeSignatureDataUrl($data, $kind, $ddt->id, $ddt->tenant_id);
                     $oldPaths[] = $ddt->{$attribute};
@@ -916,6 +918,7 @@ class DdtController extends Controller
 
         $fileName = 'ddt_'.$ddtId.'_'.$kind.'_'.now()->format('Ymd_His').'_'.Str::random(8).'.png';
         $path = 'tenant-'.$tenantId.'/ddt/'.$fileName;
+        \App\Services\TenantPrivateStorage::assertNoSymlinks('signatures', $path);
         Storage::disk('signatures')->put($path, $binary);
 
         return $path;
@@ -924,6 +927,7 @@ class DdtController extends Controller
     private function deleteSignaturePath(?string $path): void
     {
         if (! empty($path)) {
+            \App\Services\TenantPrivateStorage::assertNoSymlinks('signatures', $path);
             Storage::disk('signatures')->delete(ltrim((string) $path, '/'));
         }
     }

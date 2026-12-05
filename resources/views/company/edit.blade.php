@@ -98,15 +98,18 @@
                     <div class="col-md-6">
                         <div class="mb-3">
                             <label for="logo" class="form-label">Logo Aziendale</label>
-                            @if($company->logo_path)
+                            @php($logoPath = \App\Services\TenantCompanyLogo::diskPath($company->logo_path))
+                            @if($logoPath)
                                 <div class="mb-2">
-                                    <img src="{{ route('company.logo', ['filename' => basename($company->logo_path)]) }}" alt="Logo Azienda" style="max-height: 80px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
+                                    <img src="{{ route('company.logo', ['filename' => \App\Services\TenantCompanyLogo::routeFile($logoPath)]) }}" alt="Logo Azienda" style="max-height: 80px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
                                 </div>
+                            @elseif($company->logo_path)
+                                <div class="alert alert-warning">Il logo precedente non è più utilizzabile: carica il logo dell'azienda.</div>
                             @endif
                             <input type="file" class="form-control @error('logo') is-invalid @enderror"
                                    id="logo" name="logo" accept="image/*">
                             @if($company->logo_path)
-                                <small class="text-muted d-block mt-1">Logo attuale: {{ basename($company->logo_path) }}</small>
+                                @if($logoPath)<small class="text-muted d-block mt-1">Logo attuale: {{ basename($logoPath) }}</small>@endif
                                 <div class="form-check mt-1">
                                     <input type="checkbox" class="form-check-input" id="remove_logo" name="remove_logo" value="1">
                                     <label class="form-check-label text-danger" for="remove_logo">Rimuovi logo attuale</label>

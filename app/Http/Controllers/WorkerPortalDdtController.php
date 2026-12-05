@@ -149,7 +149,7 @@ class WorkerPortalDdtController extends Controller
         $this->authorizeWorker($workOrder);
         $ddt = $this->ddtForWorkOrder($workOrder, $ddt);
         abort_if(empty($ddt->recipient_signature_path), 404);
-        $path = ltrim((string) $ddt->recipient_signature_path, '/');
+        $path = \App\Services\TenantSignatureStorage::ddt($ddt, 'recipient', (string) $ddt->recipient_signature_path);
         $disk = Storage::disk('signatures');
         abort_unless($disk->exists($path), 404);
 

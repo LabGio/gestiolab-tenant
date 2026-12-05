@@ -16,13 +16,14 @@
                 <h5 class="mb-0"><i class="bi bi-info-circle me-2"></i>Informazioni Aziendali</h5>
             </div>
             <div class="card-body">
-                @if($company->logo_path)
+                @php($logoPath = \App\Services\TenantCompanyLogo::diskPath($company->logo_path))
+                @if($logoPath)
                     <div class="mb-3">
-                        <img src="{{ route('company.logo', ['filename' => basename($company->logo_path)]) }}" alt="Logo Azienda" style="max-height: 90px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
+                        <img src="{{ route('company.logo', ['filename' => \App\Services\TenantCompanyLogo::routeFile($logoPath)]) }}" alt="Logo Azienda" style="max-height: 90px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 4px; padding: 4px;">
                     </div>
                 @else
                     <div class="alert alert-warning py-2 mb-3">
-                        <i class="bi bi-exclamation-triangle me-1"></i> Nessun logo caricato: i documenti PDF verranno generati senza logo.
+                        <i class="bi bi-exclamation-triangle me-1"></i> {{ $company->logo_path ? 'Il logo precedente non è più utilizzabile: carica il logo dell’azienda.' : 'Nessun logo caricato: i documenti PDF verranno generati senza logo.' }}
                     </div>
                 @endif
                 <div class="row">

@@ -6,6 +6,7 @@ use App\Models\CompanySetting;
 use App\Models\CompanyAddress;
 use App\Models\TenantAssistanceSettings;
 use App\Services\CompanyService;
+use App\Services\TenantCompanyLogo;
 use App\Support\ItalianTaxId;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -112,48 +113,39 @@ class CompanySettingController extends Controller
         $removeLogo = (bool) $request->boolean('remove_logo');
         unset($validated['remove_logo']);
 
-        // Handle logo upload
-        if ($request->hasFile('logo')) {
+        if ($request->hasFile('logo') || $removeLogo) {
             $company = $this->companyService->getActiveCompany();
+            if (!$company) {
+                throw new \RuntimeException('Impostazioni aziendali non disponibili.');
+            }
+            $oldPath = TenantCompanyLogo::diskPath($company->logo_path);
+            $newPath = null;
 
-            // Delete old logo if exists (support both 'storage/...' and raw paths)
-            if ($company && $company->logo_path) {
-                $old = ltrim($company->logo_path, '/');
-                if (strpos($old, 'storage/') === 0) {
-                    $old = substr($old, strlen('storage/'));
+            if ($request->hasFile('logo')) {
+                $newPath = $request->file('logo')->store(TenantCompanyLogo::directory(), 'public');
+                if (!$newPath || !Storage::disk('public')->exists($newPath)) {
+                    return redirect()->route('company.edit')
+                        ->withErrors(['logo' => 'Impossibile salvare il logo sul server: verifica i permessi di scrittura della cartella storage/app/public.'])
+                        ->withInput();
                 }
-                Storage::disk('public')->delete($old);
             }
 
-            $path = $request->file('logo')->store('company-logos', 'public');
-
-            // Il disco 'public' ha throw=>false/report=>false: in caso di errore di
-            // scrittura (es. permessi cartella insufficienti su hosting), store()
-            // può restituire un path senza che il file sia realmente su disco.
-            // Verifichiamo esplicitamente per evitare di salvare un logo_path "fantasma".
-            if (!$path || !Storage::disk('public')->exists($path)) {
-                return redirect()->route('company.edit')
-                    ->withErrors(['logo' => 'Impossibile salvare il logo sul server: verifica i permessi di scrittura della cartella storage/app/public.'])
-                    ->withInput();
-            }
-
-            // Normalize to a public web path usable in views and PDFs
-            $validated['logo_path'] = 'storage/' . ltrim($path, '/');
-        } elseif ($removeLogo) {
-            $company = $this->companyService->getActiveCompany();
-
-            if ($company && $company->logo_path) {
-                $old = ltrim($company->logo_path, '/');
-                if (strpos($old, 'storage/') === 0) {
-                    $old = substr($old, strlen('storage/'));
+            $validated['logo_path'] = $newPath ? 'storage/'.$newPath : null;
+            $saved = false;
+            try {
+                $this->companyService->updateCompanySettings($validated);
+                $saved = true;
+            } finally {
+                if (!$saved && $newPath && !Storage::disk('public')->delete($newPath)) {
+                    throw new \RuntimeException('Impossibile eliminare il nuovo logo dopo il salvataggio fallito.');
                 }
-                Storage::disk('public')->delete($old);
             }
-
-            $validated['logo_path'] = null;
+            if ($oldPath && !Storage::disk('public')->delete($oldPath)) {
+                throw new \RuntimeException('Impossibile eliminare il logo precedente.');
+            }
+        } else {
+            $this->companyService->updateCompanySettings($validated);
         }
-
-        $this->companyService->updateCompanySettings($validated);
 
         return redirect()->route('company.index')
             ->with('success', 'Impostazioni aziendali aggiornate con successo.');

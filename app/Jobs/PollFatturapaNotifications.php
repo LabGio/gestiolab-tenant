@@ -174,7 +174,7 @@ class PollFatturapaNotifications implements ShouldQueue
 
         // Verifica se la notifica è già stata processata
         if (FatturapaNotification::where('fatturapa_notification_id', $notificationId)->exists()) {
-            Log::debug('Notifica già processata', ['notification_id' => $notificationId]);
+            Log::debug('Notifica già processata', ['tenant_id' => $this->tenantId]);
             return null;
         }
 
@@ -259,8 +259,8 @@ class PollFatturapaNotifications implements ShouldQueue
         }
 
         Log::info('Notifica registrata', [
-            'notification_id' => $notificationId,
-            'type' => $type,
+            'tenant_id' => $this->tenantId,
+            'notification_id' => $notification->id,
             'invoice_id' => $invoice?->id,
             'credit_note_id' => $creditNote?->id,
             'received_invoice_id' => $receivedInvoice?->id,

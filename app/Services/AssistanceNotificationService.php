@@ -40,8 +40,7 @@ class AssistanceNotificationService
         } catch (\Throwable $e) {
             Log::warning('Impossibile inviare mail chiusura ticket', [
                 'ticket_id' => $ticket->id,
-                'email' => $email,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
         }
     }

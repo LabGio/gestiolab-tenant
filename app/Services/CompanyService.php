@@ -196,7 +196,9 @@ class CompanyService
         $company = $this->getActiveCompany();
 
         if ($company) {
-            $company->update($data);
+            if (!$company->update($data)) {
+                throw new \RuntimeException('Impossibile salvare le impostazioni aziendali.');
+            }
             $this->clearCache();
         }
 

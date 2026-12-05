@@ -182,8 +182,10 @@ class FatturapaController extends Controller
             }
 
             // Salva il file XML localmente
-            $xmlPath = \App\Services\TenantFatturapaStorage::path('invoices', $fileName);
-            Storage::disk('local')->put($xmlPath, $xmlContent);
+            $xmlPath = \App\Services\TenantFatturapaStorage::documentPath('invoices', $fileName, $invoice);
+            if (!Storage::disk('local')->put($xmlPath, $xmlContent)) {
+                throw new \RuntimeException('Impossibile salvare il file XML della fattura.');
+            }
 
             // Completa l'upload
             if (!$service->uploadStop($uploadStartData['Name'] ?? $fileName)) {
@@ -217,12 +219,12 @@ class FatturapaController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore durante l\'invio della fattura a FatturaPA', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             $invoice->update([
                 'fatturapa_status' => 'error',
-                'fatturapa_error_message' => $e->getMessage(),
+                'fatturapa_error_message' => 'Errore durante l\'invio a FatturaPA.',
                 'fatturapa_error_details' => json_encode([
                     'timestamp' => now(),
                     'trace' => class_basename($e),
@@ -231,7 +233,7 @@ class FatturapaController extends Controller
 
             return redirect()
                 ->back()
-                ->with('error', 'Errore durante l\'invio: ' . $e->getMessage());
+                ->with('error', 'Errore durante l\'invio a FatturaPA.');
         }
     }
 
@@ -274,7 +276,7 @@ class FatturapaController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore nel check dello stato', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -315,13 +317,17 @@ class FatturapaController extends Controller
      */
     public function downloadXml(Invoice $invoice)
     {
-        if (!$invoice->fatturapa_xml_path || !Storage::disk('local')->exists($invoice->fatturapa_xml_path)) {
+        $path = (string) $invoice->fatturapa_xml_path;
+        if ($path !== '') {
+            \App\Services\TenantFatturapaStorage::assertDocumentPath($path, 'invoices', $invoice);
+        }
+        if ($path === '' || !Storage::disk('local')->exists($path)) {
             return redirect()
                 ->back()
                 ->with('error', 'File XML non disponibile');
         }
 
-        $fullPath = storage_path('app/' . ltrim($invoice->fatturapa_xml_path, '/'));
+        $fullPath = Storage::disk('local')->path($path);
 
         return response()->download(
             $fullPath,
@@ -362,8 +368,10 @@ class FatturapaController extends Controller
             }
 
             // Salva il file localmente
-            $receiptPath = \App\Services\TenantFatturapaStorage::path('receipts', 'Ricevuta_' . $invoice->invoice_number . '.xml');
-            Storage::disk('local')->put($receiptPath, $fileContent);
+            $receiptPath = \App\Services\TenantFatturapaStorage::documentPath('receipts', 'Ricevuta_' . $invoice->invoice_number . '.xml', $invoice);
+            if (!Storage::disk('local')->put($receiptPath, $fileContent)) {
+                throw new \RuntimeException('Impossibile salvare la ricevuta della fattura.');
+            }
 
             $invoice->update(['fatturapa_receipt_path' => $receiptPath]);
 
@@ -375,7 +383,7 @@ class FatturapaController extends Controller
         } catch (\Exception $e) {
             Log::error('Errore nel download della ricevuta', [
                 'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -458,6 +466,9 @@ class FatturapaController extends Controller
     public function downloadNotificationStoredFile(FatturapaNotification $notification)
     {
         $path = (string) ($notification->file_path ?? '');
+        if ($path !== '') {
+            \App\Services\TenantFatturapaStorage::assertDocumentPath($path, 'pool', $notification);
+        }
         if ($path === '' || !Storage::disk('local')->exists($path)) {
             return redirect()
                 ->back()
@@ -489,7 +500,7 @@ class FatturapaController extends Controller
             ?: ('pool_' . $notification->id);
 
         $fileName = $this->sanitizePoolFileName($fileName);
-        $path = \App\Services\TenantFatturapaStorage::path('pool', $fileName);
+        $path = \App\Services\TenantFatturapaStorage::documentPath('pool', $fileName, $notification);
 
         try {
             if (!Storage::disk('local')->exists($path)) {
@@ -502,7 +513,9 @@ class FatturapaController extends Controller
                         ->with('error', 'Download fallito (file vuoto o non disponibile)');
                 }
 
-                Storage::disk('local')->put($path, $content);
+                if (!Storage::disk('local')->put($path, $content)) {
+                    throw new \RuntimeException('Impossibile salvare il file della notifica.');
+                }
             }
 
             $updates = ['file_path' => $path];
@@ -517,14 +530,12 @@ class FatturapaController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Download file da Pool fallito', [
                 'notification_id' => $notification->id,
-                'fatturapa_notification_id' => $notification->fatturapa_notification_id,
-                'uri' => $this->sanitizeNotificationDataForView(['URI' => $uri])['URI'] ?? '***',
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
                 ->back()
-                ->with('error', 'Errore download: ' . $e->getMessage());
+                ->with('error', 'Errore durante il download del file della notifica.');
         }
     }
 

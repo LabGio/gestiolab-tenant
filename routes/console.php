@@ -11,3 +11,7 @@ Artisan::command('inspire', function () {
 Schedule::command('tenants:dispatch-automations')
     ->everyMinute()
     ->withoutOverlapping();
+
+Schedule::command('audit:prune-expired')
+    ->daily()
+    ->withoutOverlapping();

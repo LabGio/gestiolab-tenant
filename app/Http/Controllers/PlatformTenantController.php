@@ -8,6 +8,7 @@ use App\Models\TenantAssistanceSettings;
 use App\Models\TenantFatturapaSettings;
 use App\Models\TenantMailDelivery;
 use App\Models\User;
+use App\Models\FatturapaNotification;
 use App\Support\AccountEmailValidation;
 use App\Services\TenantFeatures;
 use App\Services\ReliableTenantMail;
@@ -15,6 +16,7 @@ use App\Services\MailDeliveryStateException;
 use App\Services\TenantAutomationRecovery;
 use App\Services\TenantAutomationRecoveryException;
 use App\Services\TenantLifecycle;
+use App\Services\AuditDatabaseFailure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -28,14 +30,13 @@ class PlatformTenantController extends Controller
 {
     public function index()
     {
-        $tenants = Tenant::query()->with(['featureSettings', 'assistanceSettings', 'fatturapaSettings'])->orderBy('name')->get();
+        $tenants = Tenant::query()->orderBy('name')->get();
 
         return view('platform.index', [
             'tenants' => $tenants,
             'features' => TenantFeatures::LABELS,
             'numberingStarts' => TenantDocumentNumbering::STARTS,
-            'assistanceLabels' => TenantAssistanceSettings::LABELS,
-            'fatturapaLabels' => TenantFatturapaSettings::LABELS,
+            'auditFailureToken' => app(AuditDatabaseFailure::class)->current(),
             'uncertainMail' => TenantMailDelivery::query()->with('tenant')
                 ->whereIn('status', ['sending', 'uncertain'])->orderBy('id')->get(),
             'orphanedAutomations' => app(TenantAutomationRecovery::class)->orphaned(),
@@ -47,6 +48,31 @@ class PlatformTenantController extends Controller
         ]);
     }
 
+    public function show(Tenant $tenant)
+    {
+        $tenant->load(['featureSettings', 'assistanceSettings', 'fatturapaSettings']);
+
+        return view('platform.tenant', [
+            'tenant' => $tenant,
+            'features' => TenantFeatures::LABELS,
+            'assistanceLabels' => TenantAssistanceSettings::LABELS,
+            'fatturapaLabels' => TenantFatturapaSettings::LABELS,
+        ]);
+    }
+
+    public function acknowledgeAuditFailure(Request $request, AuditDatabaseFailure $failure)
+    {
+        $validated = $request->validate(['token' => ['required', 'regex:/\A[a-f0-9]{32}\z/']]);
+        if (!$failure->acknowledge($validated['token'])) {
+            return redirect()->route('platform.index')->withErrors(['audit' => 'La segnalazione audit è cambiata: verificare nuovamente.']);
+        }
+
+        \Illuminate\Support\Facades\Log::info('Guasto audit database preso in carico dalla piattaforma', [
+            'platform_account_id' => auth('platform')->id(),
+        ]);
+        return redirect()->route('platform.index')->with('success', 'Segnalazione audit presa in carico. Verificare il ripristino e gli eventi mancanti.');
+    }
+
     public function updateStatus(Request $request, Tenant $tenant, TenantLifecycle $lifecycle)
     {
         $validated = $request->validate([
@@ -55,10 +81,22 @@ class PlatformTenantController extends Controller
         try {
             $lifecycle->changeStatus((int) $tenant->id, $validated['status']);
         } catch (TenantAutomationRecoveryException $exception) {
-            return redirect()->route('platform.index')->withErrors(['status' => $exception->getMessage()]);
+            return redirect()->route('platform.tenants.show', $tenant)->withErrors(['status' => $exception->getMessage()]);
         }
 
-        return redirect()->route('platform.index')->with('success', 'Stato aziendale aggiornato.');
+        return redirect()->route('platform.tenants.show', $tenant)->with('success', 'Stato aziendale aggiornato.');
+    }
+
+    public function fatturapaUnmatched()
+    {
+        $notifications = FatturapaNotification::withoutGlobalScope('tenant')
+            ->platformReview()
+            ->with('tenant:id,name')
+            ->select(['id', 'tenant_id', 'status', 'received_at'])
+            ->orderByDesc('id')
+            ->paginate(50);
+
+        return view('platform.fatturapa_unmatched', compact('notifications'));
     }
 
     public function acknowledgeMissedReminder(int $reminder)
@@ -165,7 +203,7 @@ class PlatformTenantController extends Controller
             $tenant->featureSettings()->updateOrCreate([], app(TenantFeatures::class)->values($validated['features'] ?? []));
         });
 
-        return redirect()->route('platform.index')->with('success', 'Moduli aziendali aggiornati.');
+        return redirect()->route('platform.tenants.show', $tenant)->with('success', 'Moduli aziendali aggiornati.');
     }
 
     public function updateAssistance(Request $request, Tenant $tenant)
@@ -173,7 +211,7 @@ class PlatformTenantController extends Controller
         $validated = $request->validate(TenantAssistanceSettings::rules());
         $tenant->assistanceSettings()->firstOrFail()->update($validated);
 
-        return redirect()->route('platform.index')->with('success', 'Impostazioni assistenza aggiornate.');
+        return redirect()->route('platform.tenants.show', $tenant)->with('success', 'Impostazioni assistenza aggiornate.');
     }
 
     public function updateFatturapa(Request $request, Tenant $tenant)
@@ -182,7 +220,7 @@ class PlatformTenantController extends Controller
         $validated['xml_sistema_emittente'] ??= '';
         $tenant->fatturapaSettings()->firstOrFail()->update($validated);
 
-        return redirect()->route('platform.index')->with('success', 'Impostazioni FatturaPA aggiornate.');
+        return redirect()->route('platform.tenants.show', $tenant)->with('success', 'Impostazioni FatturaPA aggiornate.');
     }
 
     public function updateFatturapaKey(Request $request, Tenant $tenant)
@@ -208,7 +246,7 @@ class PlatformTenantController extends Controller
             $settings->save();
         });
 
-        return redirect()->route('platform.index')->with('success', 'Chiave FatturaPA aggiornata.');
+        return redirect()->route('platform.tenants.show', $tenant)->with('success', 'Chiave FatturaPA aggiornata.');
     }
 
     public function destroyFatturapaKey(Tenant $tenant)
@@ -222,7 +260,7 @@ class PlatformTenantController extends Controller
             $settings->save();
         });
 
-        return redirect()->route('platform.index')->with('success', 'Chiave FatturaPA rimossa.');
+        return redirect()->route('platform.tenants.show', $tenant)->with('success', 'Chiave FatturaPA rimossa.');
     }
 
     public function audit()

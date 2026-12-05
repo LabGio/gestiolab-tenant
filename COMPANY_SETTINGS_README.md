@@ -28,6 +28,14 @@ Le rotte `/company` e `/company/addresses` sono soggette ai permessi e al
 blocco di transizione. I loghi possono essere pubblici; firme e documenti
 riservati non devono essere resi pubblici tramite `storage:link`.
 
+I nuovi loghi sono pubblici nella cartella `company-logos/tenant-ID`;
+sostituzione e rimozione verificano che il percorso appartenga all'azienda.
+I riferimenti precedenti nella cartella comune e gli URL esterni non sono
+più usati: ogni azienda deve caricare il proprio logo. Su autorizzazione
+del committente sono stati eliminati tre vecchi logo locali; altri ambienti
+non sono stati modificati. Eventuali vecchi file nel disco pubblico possono
+essere accessibili direttamente tramite symlink: verificare il deploy.
+
 ## Numerazione
 
 La piattaforma definisce i valori iniziali per azienda e tipo, validi

@@ -91,7 +91,7 @@ class DatabaseAuditHandler extends AbstractProcessingHandler
                 $connection->statement('SELECT LAST_INSERT_ID(?)', [$previousLastInsertId]);
             }
         } catch (\Throwable) {
-            // Never break the app if audit logging fails (missing table, DB down, etc.).
+            app(\App\Services\AuditDatabaseFailure::class)->report();
         }
     }
 }

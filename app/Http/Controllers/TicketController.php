@@ -141,8 +141,8 @@ class TicketController extends Controller
                 'ticket_id' => $ticket->id,
                 'customer_id' => $ticket->customer_id,
                 'customer_subscription_id' => $ticket->customer_subscription_id,
-                'redirect_to' => $redirectTo,
-                'request_url' => $request->fullUrl(),
+                'redirect_route' => 'tickets.index',
+                'request_url' => $request->route()?->uri() ?? '[unmatched]',
                 'request_host' => $request->getHost(),
             ]);
         }
@@ -298,7 +298,7 @@ class TicketController extends Controller
             if (app()->environment('local')) {
                 Log::error('Errore creazione fattura da ticket', [
                     'ticket_id' => $ticket->id,
-                    'error' => $e->getMessage(),
+                    'error' => class_basename($e),
                 ]);
             }
 
@@ -343,7 +343,7 @@ class TicketController extends Controller
             if (app()->environment('local')) {
                 Log::error('Errore chiusura+fattura da ticket', [
                     'ticket_id' => $ticket->id,
-                    'error' => $e->getMessage(),
+                    'error' => class_basename($e),
                 ]);
             }
 

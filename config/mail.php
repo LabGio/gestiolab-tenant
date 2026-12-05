@@ -37,6 +37,13 @@ return [
 
     'mailers' => [
 
+        'local_test' => [
+            'transport' => 'smtp',
+            'host' => '127.0.0.1',
+            'port' => env('LOCAL_BROWSER_TEST_SMTP_PORT', 1025),
+            'timeout' => 5,
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),

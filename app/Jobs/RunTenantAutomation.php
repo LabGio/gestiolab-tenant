@@ -29,6 +29,7 @@ class RunTenantAutomation implements ShouldQueue
         'assistance-notify' => ['assistance:notify-subscriptions', 'assistance'],
         'agenda-reminders' => ['agenda:send-reminder-emails', 'agenda'],
         'fatturapa-poll' => ['fatturapa:poll', null],
+        'passive-archive' => [null, null],
     ];
 
     public function __construct(
@@ -78,6 +79,14 @@ class RunTenantAutomation implements ShouldQueue
             throw new RuntimeException('Modulo aziendale non abilitato.');
         }
         if ($this->automation === 'fatturapa-poll' && !TenantFatturapaSettings::current()->polling_enabled) {
+            $this->releaseSchedule();
+            return;
+        }
+        if ($this->automation === 'passive-archive') {
+            $settings = TenantFatturapaSettings::current();
+            if ($settings->passive_enabled && (int) $settings->passive_archive_days > 0) {
+                (new ArchiveOldReceivedInvoices($this->tenantId, (int) $settings->passive_archive_days))->handle();
+            }
             $this->releaseSchedule();
             return;
         }

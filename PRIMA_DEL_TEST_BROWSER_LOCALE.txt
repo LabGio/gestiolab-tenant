@@ -1,0 +1,98 @@
+TEST BROWSER LOCALE: PREPARAZIONE E COSA MANCA
+
+Obiettivo: provare il gestionale con dati fittizi, senza invii reali.
+Un test limitato delle schermate esistenti NON richiede che tutto il piano
+multi-tenant sia finito. Non equivale a un collaudo né autorizza il rilascio.
+
+1. PREPARAZIONE DELLA PROVA LOCALE
+
+È disponibile una modalità sperimentale, normalmente disattivata, per
+provare i flussi locali di piattaforma e aziende. I normali permessi
+continuano ad applicarsi. FatturaPA, cron e worker rimangono bloccati;
+le operazioni che dipendono da essi non possono completarsi. La disponibilità
+di una funzione non equivale al suo collaudo.
+
+Nel file .env locale impostare:
+  APP_ENV=local
+  DB_CONNECTION=mysql
+  DB_HOST=127.0.0.1
+  DB_DATABASE=laravel_gestiolab_tenant
+  LOCAL_BROWSER_TEST=true
+  LOCAL_BROWSER_TEST_DATABASE=laravel_gestiolab_tenant
+  MAIL_MAILER=local_test
+  LOCAL_BROWSER_TEST_MAIL_RECIPIENT=mail-test@gestiolab.test
+  LOCAL_BROWSER_TEST_SMTP_PORT=1025
+
+Non impostare DB_URL né una chiave FatturaPA. Avviare un raccoglitore SMTP
+senza inoltro, vincolato a 127.0.0.1, prima di usare la posta: il mailer
+local_test usa solo quell'host e devia To, CC e BCC all'unico indirizzo di
+test configurato. La casella locale può contenere link e token: chiunque
+abbia accesso al suo servizio sul computer può leggerli. Non esporla in rete.
+Impostare umask 077 prima di avviare il raccoglitore, per proteggere anche
+i file temporanei delle email. Evitare configurazioni o opzioni di inoltro.
+Se si usa MAIL_MAILER=array, le email non sono consegnate né consultabili.
+Non avviare worker o cron.
+Avviare il server solo su 127.0.0.1 e senza proxy: il controllo non protegge
+un server esposto in rete o dietro reverse proxy. Usare solo dati fittizi.
+
+Il committente ha autorizzato il ripristino completo del solo database locale
+laravel_gestiolab_tenant e intende eseguirlo personalmente. Prima verificare
+la configurazione effettiva; migrate:fresh elimina TUTTE le tabelle e i dati
+di quel database, non lo storage. Non usare il database della suite.
+Successivamente eseguire il seeder LocalBrowserTestSeeder da terminale
+interattivo: chiede tre password nascoste, distinte da quelle reali, di almeno
+10 caratteri con maiuscole, minuscole, numeri e simboli. Crea questi accessi:
+  platform@gestiolab.test
+  admin-a@gestiolab.test
+  admin-b@gestiolab.test
+Le password non vanno riportate nei documenti o in chat. Il seeder rifiuta
+archivi aziende/account non vuoti. Il committente ha eseguito migrazioni e
+seeder nel database locale: verificati due tenant e i rispettivi account,
+impostazioni e dati contabili. Il seeder richiede MAIL_MAILER=array.
+
+I test mirati hanno verificato login, moduli, bozza preventivo, bozza ed
+emissione fattura con contabilità, isolamento tra aziende e alcune rotte
+bloccate. Provata la deviazione su un raccoglitore SMTP locale.
+Non sostituiscono il collaudo browser né garantiscono tutti i flussi.
+Il controllo HTTP locale ha verificato la pagina login e il blocco del cron.
+Al termine disattivare LOCAL_BROWSER_TEST e cancellare la cache config;
+non usare questa modalità per produzione o dati reali.
+
+2. SOLO SE SI VUOLE PROVARE UNA FUNZIONE NON ANCORA PRONTA
+
+[ ] Assistenza della piattaforma: implementare consenso e revoca aziendali,
+    sessioni e audit con identità piattaforma, controlli a ogni richiesta
+    e interfacce. Dopo la revoca, una sessione ordinaria già aperta dura
+    al massimo 30 minuti; non si aprono nuove sessioni ordinarie.
+    Emergenza: motivo obbligatorio, tracciamento, massimo un'ora, ammessa
+    anche con azienda sospesa. Oggi l'accesso di assistenza non è abilitato.
+[ ] Automazioni, cron e worker: completare e collaudare i flussi interessati,
+    usando servizi simulati; restano bloccati nella configurazione attuale.
+[ ] Esiti fiscali FatturaPA: servono esempi anonimizzati o specifiche per
+    NS, RC e NE/EC02 e la verifica delle regole. Senza questi elementi non
+    considerare affidabili gli esiti né provare invii reali.
+
+3. DURANTE E DOPO IL TEST LOCALE
+
+[ ] Provare con sessioni browser indipendenti i flussi scelti, gli accessi
+    incrociati e gli URL manipolati; registrare anomalie e correggerle.
+[ ] Completare il blocco 10: stato e sospensione, conseguenze dei moduli,
+    impostazioni, accessibilità, concorrenza, audit e assistenza.
+[ ] Chiudere le verifiche dei blocchi 8 e 9: job e recupero guasti, file
+    pubblici e privati, cache, sessioni, log, audit e retention. Il test
+    browser non sostituisce le prove di worker e richieste concorrenti.
+[ ] Far eseguire al committente la suite completa e ripetere i controlli
+    integrati; la suite precedente non copre gli ultimi cambiamenti.
+
+4. PRIMA DEL RILASCIO ONLINE, NON PER IL SOLO TEST LOCALE
+
+[ ] Completare notifiche e processi FatturaPA con dati o specifiche
+    verificati; prove reali con provider solo previa autorizzazione.
+[ ] Preparare installazione e rollback; verificare hosting, HTTPS, proxy,
+    permessi, storage, MySQL, cron, code, monitoraggio e protezione chiavi.
+[ ] Implementare e provare backup cifrati, ripristino anche del singolo
+    tenant, export e cancellazione secondo obblighi e decisioni da definire.
+[ ] Verificare accessi, sicurezza, responsabilità e procedure operative;
+    ottenere approvazione esplicita prima di rimuovere il blocco o pubblicare.
+
+Dettagli e limiti: STATO_PIANO_MULTI_TENANT.txt e PIANO_MULTI_TENANT.txt.

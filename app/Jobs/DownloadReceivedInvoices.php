@@ -38,14 +38,14 @@ class DownloadReceivedInvoices implements ShouldQueue
 
     private function execute(): void
     {
+        $correlationId = (string) Str::uuid();
+        $context = [
+            'tenant_id' => $this->tenantId,
+            'correlation_id' => $correlationId,
+            'action' => 'passive-invoices.download-all.job',
+        ];
         try {
-            $correlationId = (string) Str::uuid();
-            Log::withContext([
-                'correlation_id' => $correlationId,
-                'action' => 'passive-invoices.download-all.job',
-            ]);
-
-            Log::info('Inizio download fatture ricevute');
+            Log::info('Inizio download fatture ricevute', $context);
 
             $service = new PassiveInvoiceService();
             $report = $service->downloadAllReceivedInvoicesReport();
@@ -54,12 +54,12 @@ class DownloadReceivedInvoices implements ShouldQueue
                 throw new \RuntimeException('Download fatture passive incompleto.');
             }
 
-            Log::info('Download completato', [
+            Log::info('Download completato', $context + [
                 'count' => $report['downloaded_count'],
             ]);
 
         } catch (Exception $e) {
-            Log::error('Errore durante il download delle fatture ricevute', [
+            Log::error('Errore durante il download delle fatture ricevute', $context + [
                 'exception' => class_basename($e),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),

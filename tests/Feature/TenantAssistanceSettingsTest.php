@@ -162,6 +162,9 @@ class TenantAssistanceSettingsTest extends TestCase
         $disabled->featureSettings()->update(['assistance' => false, 'agenda' => false]);
         $suspended = Tenant::create(['name' => 'C', 'status' => 'suspended']);
         $suspended->featureSettings()->update(['assistance' => true, 'agenda' => true]);
+        foreach ([$tenant, $disabled, $suspended] as $company) {
+            $company->fatturapaSettings()->update(['passive_archive_days' => 0]);
+        }
         $dispatcher = app(TenantAutomationDispatcher::class);
 
         $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 07:49:00', 'UTC')));
@@ -192,6 +195,7 @@ class TenantAssistanceSettingsTest extends TestCase
         ]);
         $tenant = Tenant::create(['name' => 'A', 'status' => 'active']);
         $tenant->featureSettings()->update(['assistance' => false, 'agenda' => true]);
+        $tenant->fatturapaSettings()->update(['passive_archive_days' => 0]);
         $dispatcher = app(TenantAutomationDispatcher::class);
         $this->assertSame(1, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:00:00', 'UTC')));
         $this->assertSame(0, $dispatcher->dispatchForTenant($tenant, Carbon::parse('2026-12-03 08:05:00', 'UTC')));
@@ -275,7 +279,7 @@ class TenantAssistanceSettingsTest extends TestCase
         $this->withoutMiddleware(BlockBusinessDuringTransition::class);
         $tenant = Tenant::create(['name' => 'A', 'status' => Tenant::STATUS_ACTIVE]);
         $tenant->featureSettings()->update(['agenda' => true, 'assistance' => false]);
-        $tenant->fatturapaSettings()->update(['polling_enabled' => false]);
+        $tenant->fatturapaSettings()->update(['polling_enabled' => false, 'passive_archive_days' => 0]);
         config([
             'queue.default' => 'database',
             'queue.connections.database.retry_after' => 360,
@@ -594,10 +598,10 @@ class TenantAssistanceSettingsTest extends TestCase
             'password' => 'PasswordTest!123', 'is_active' => true,
         ]);
         $platform->assignRole(Role::findOrCreate(PlatformAccount::ROLE_ADMIN, 'platform'));
-        $this->actingAs($platform, 'platform')->get(route('platform.index'))->assertOk()
+        $this->actingAs($platform, 'platform')->get(route('platform.tenants.show', $a))->assertOk()
             ->assertSee('Impostazioni assistenza');
         $this->put(route('platform.tenants.assistance.update', $a), $values)
-            ->assertRedirect(route('platform.index'));
+            ->assertRedirect(route('platform.tenants.show', $a));
         $this->assertDatabaseHas('tenant_assistance_settings', ['tenant_id' => $a->id, 'callout_fee' => 100]);
         $this->assertDatabaseHas('tenant_assistance_settings', ['tenant_id' => $b->id, 'callout_fee' => 40]);
 

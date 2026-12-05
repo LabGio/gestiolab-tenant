@@ -47,7 +47,7 @@ class DashboardController extends Controller
             'orders_month' => Order::where('order_date', '>=', $monthStart)->count(),
             'invoices_month' => Invoice::where('invoice_date', '>=', $monthStart)->count(),
 
-            'fatturapa_pending_notifications' => FatturapaNotification::pending()->count(),
+            'fatturapa_pending_notifications' => FatturapaNotification::visibleToBusiness()->pending()->count(),
             'received_invoices_pending' => ReceivedInvoice::received()->count(),
             'received_invoices_total' => ReceivedInvoice::count(),
         ];
@@ -80,7 +80,7 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
-        $pendingNotifications = FatturapaNotification::pending()
+        $pendingNotifications = FatturapaNotification::visibleToBusiness()->pending()
             ->latest('received_at')
             ->limit(5)
             ->with('invoice')

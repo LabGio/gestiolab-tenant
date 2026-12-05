@@ -170,8 +170,7 @@ class WorkerPortalWorkOrderController extends Controller
             Log::warning('Impossibile inviare la registrazione WorkOrder via email', [
                 'work_order_id' => $workOrder->id,
                 'time_entry_id' => $timeEntry->id,
-                'email' => $email,
-                'error' => $e->getMessage(),
+                'error' => class_basename($e),
             ]);
 
             return redirect()
@@ -448,13 +447,17 @@ class WorkerPortalWorkOrderController extends Controller
             return back()->withErrors(['signature_data' => 'Firma non valida (base64).']);
         }
 
+        $signature = $workOrder->signature;
+        $oldPath = $signature?->signature_path;
+        if ($oldPath) {
+            \App\Services\TenantSignatureStorage::workOrder($workOrder, $oldPath);
+        }
         $fileName = 'wo_' . $workOrder->id . '_' . now()->format('Ymd_His') . '_' . Str::random(8) . '.png';
         $path = 'tenant-' . $workOrder->tenant_id . '/workorder/' . $fileName;
 
+        \App\Services\TenantPrivateStorage::assertNoSymlinks('signatures', $path);
         Storage::disk('signatures')->put($path, $binary);
 
-        $signature = $workOrder->signature;
-        $oldPath = $signature?->signature_path;
         $payload = [
             'signed_by_name' => $data['signed_by_name'],
             'signed_at' => now(),
@@ -476,10 +479,12 @@ class WorkerPortalWorkOrderController extends Controller
             }
         } finally {
             if (! $saved) {
+                \App\Services\TenantPrivateStorage::assertNoSymlinks('signatures', $path);
                 Storage::disk('signatures')->delete($path);
             }
         }
         if ($oldPath) {
+            \App\Services\TenantPrivateStorage::assertNoSymlinks('signatures', $oldPath);
             Storage::disk('signatures')->delete(ltrim($oldPath, '/'));
         }
 
@@ -507,7 +512,7 @@ class WorkerPortalWorkOrderController extends Controller
 
         abort_if(empty($path), 404);
 
-        $relativePath = ltrim($path, '/');
+        $relativePath = \App\Services\TenantSignatureStorage::workOrder($workOrder, $path);
         $disk = Storage::disk('signatures');
 
         abort_unless($disk->exists($relativePath), 404);
@@ -605,7 +610,7 @@ class WorkerPortalWorkOrderController extends Controller
             'request' => [
                 'ip' => request()->ip(),
                 'method' => request()->method(),
-                'url' => request()->fullUrl(),
+                'url' => request()->route()?->uri() ?? '[unmatched]',
                 'user_agent' => request()->userAgent(),
                 'request_id' => request()->headers->get('X-Request-Id'),
             ],
@@ -633,7 +638,7 @@ class WorkerPortalWorkOrderController extends Controller
             'request' => [
                 'ip' => request()->ip(),
                 'method' => request()->method(),
-                'url' => request()->fullUrl(),
+                'url' => request()->route()?->uri() ?? '[unmatched]',
                 'user_agent' => request()->userAgent(),
                 'request_id' => request()->headers->get('X-Request-Id'),
             ],

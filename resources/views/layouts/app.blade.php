@@ -68,6 +68,7 @@
 
 </head>
 <body class="{{ request()->routeIs('*.index') ? 'page-index' : '' }}">
+    @include('partials.local-browser-test-banner')
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center" href="{{ route('dashboard') }}">
