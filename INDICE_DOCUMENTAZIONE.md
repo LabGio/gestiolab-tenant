@@ -12,6 +12,7 @@ dei documenti.
 | [README.md](README.md) | Presentazione del progetto, stato e preparazione dell'ambiente. |
 | [STATO_PIANO_MULTI_TENANT.txt](STATO_PIANO_MULTI_TENANT.txt) | Stato, decisioni, verifiche e lavoro residuo del piano. Le sezioni precedenti all'aggiornamento sono una fotografia storica. |
 | [PRIMA_DEL_TEST_BROWSER_LOCALE.txt](PRIMA_DEL_TEST_BROWSER_LOCALE.txt) | Prerequisiti per una prova locale isolata e attività successive prima del rilascio. |
+| [GUIDA_TEST_PORTATILE_UBUNTU.txt](GUIDA_TEST_PORTATILE_UBUNTU.txt) | Installazione e avvio della prova su Ubuntu 24.04, inclusa la casella email locale. |
 | [PIANO_MULTI_TENANT.txt](PIANO_MULTI_TENANT.txt) | Piano completo, requisiti, blocchi e cronologia; proposte e inventari iniziali non descrivono necessariamente lo stato attuale. |
 | [COSA_SERVE_NOTIFICHE_FATTURAPA.txt](COSA_SERVE_NOTIFICHE_FATTURAPA.txt) | Esempi anonimizzati, informazioni del provider e attività necessarie per completare le notifiche. |
 | [INDICE_DOCUMENTAZIONE.md](INDICE_DOCUMENTAZIONE.md) | Questo indice dei file TXT e Markdown nella root. |

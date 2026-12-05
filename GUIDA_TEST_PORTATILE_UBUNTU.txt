@@ -1,0 +1,135 @@
+GUIDA RAPIDA: TEST LOCALE SU UBUNTU 24.04
+
+Obiettivo: provare il gestionale su un portatile con dati fittizi, due
+aziende e una casella email locale. Non usare dati o credenziali reali.
+Il codice necessario è nel ramo main di:
+https://github.com/LabGio/gestiolab-tenant
+
+1. INSTALLARE GLI STRUMENTI
+
+Aprire un terminale ed eseguire:
+
+  sudo apt update
+  sudo apt install git curl unzip composer mysql-server \
+    php8.3-cli php8.3-mysql php8.3-xml php8.3-mbstring \
+    php8.3-curl php8.3-zip php8.3-gd php8.3-bcmath php8.3-intl
+
+Installare nvm seguendo:
+https://github.com/nvm-sh/nvm#installing-and-updating
+
+Aprire un nuovo terminale ed eseguire:
+
+  nvm install 22
+  nvm use 22
+
+2. SCARICARE IL PROGETTO
+
+  git clone https://github.com/LabGio/gestiolab-tenant.git
+  cd gestiolab-tenant
+  cp .env.example .env
+  composer install
+  npm ci
+  npm run build
+  php artisan key:generate
+
+Non copiare dal computer attuale il suo .env, il database o documenti reali.
+Non rigenerare APP_KEY su un'installazione già utilizzata.
+
+3. CREARE UN DATABASE VUOTO
+
+Aprire MySQL:
+
+  sudo env MYSQL_HISTFILE=/dev/null mysql
+
+Eseguire le istruzioni seguenti, sostituendo entrambe le occorrenze di
+PASSWORD_DB con una password MySQL scelta personalmente:
+
+  CREATE DATABASE gestiolab_demo_portatile CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  CREATE USER 'gestiolab_demo'@'localhost' IDENTIFIED BY 'PASSWORD_DB';
+  CREATE USER 'gestiolab_demo'@'127.0.0.1' IDENTIFIED BY 'PASSWORD_DB';
+  GRANT ALL PRIVILEGES ON gestiolab_demo_portatile.* TO 'gestiolab_demo'@'localhost';
+  GRANT ALL PRIVILEGES ON gestiolab_demo_portatile.* TO 'gestiolab_demo'@'127.0.0.1';
+  EXIT;
+
+Se il database o gli utenti esistono già, fermarsi: non cancellarli.
+Non condividere la password e non conservarla in questo file.
+
+4. CONFIGURARE E INIZIALIZZARE
+
+Modificare il file .env nella cartella del progetto, sostituendo i valori
+presenti senza duplicare le righe:
+
+  APP_ENV=local
+  APP_URL=http://127.0.0.1:8000
+
+  DB_CONNECTION=mysql
+  DB_HOST=127.0.0.1
+  DB_PORT=3306
+  DB_DATABASE=gestiolab_demo_portatile
+  DB_USERNAME=gestiolab_demo
+  DB_PASSWORD=PASSWORD_DB
+
+  LOCAL_BROWSER_TEST=true
+  LOCAL_BROWSER_TEST_DATABASE=gestiolab_demo_portatile
+  LOCAL_BROWSER_TEST_MAIL_RECIPIENT=mail-test@gestiolab.test
+  LOCAL_BROWSER_TEST_SMTP_PORT=1025
+
+  MAIL_MAILER=array
+
+Sostituire PASSWORD_DB con la password MySQL scelta. Lasciare DB_URL vuoto
+e non configurare chiavi FatturaPA.
+
+Dalla cartella del progetto:
+
+  php artisan config:clear
+  php artisan migrate
+  php artisan db:seed --class=LocalBrowserTestSeeder
+  php artisan storage:link
+
+Il seeder richiede un database senza aziende e account e chiede tre
+password nascoste: almeno 10 caratteri, con maiuscole, minuscole, numeri
+e simboli. Non scrivere le password in questo file o in chat.
+
+5. CASELLA EMAIL LOCALE
+
+Installare MailDev fuori dal progetto:
+
+  npm install --prefix "$HOME/.local/share/gestiolab-maildev" \
+    --ignore-scripts --no-audit --no-fund maildev@2.2.1
+
+Aprire un NUOVO terminale, eseguire e lasciarlo aperto:
+
+  umask 077
+  cd "$HOME/.local/share/gestiolab-maildev" && env -i PATH="$PATH" HOME="$PWD" node node_modules/.bin/maildev --ip 127.0.0.1 --web-ip 127.0.0.1 --smtp 1025 --web 1080
+
+Aprire http://127.0.0.1:1080. Cambiare nel file .env del progetto:
+
+  MAIL_MAILER=local_test
+
+Poi, da un terminale nella cartella del progetto:
+
+  php artisan config:clear
+
+Le email vengono deviate all'indirizzo di test e raccolte localmente;
+non raggiungono destinatari esterni. LOCAL_BROWSER_TEST_MAIL_RECIPIENT
+può essere modificato nel .env.
+
+La casella può contenere link e token: chiunque possa accedere al servizio
+dal computer può leggerli. Non esporla in rete e non abilitare l'inoltro.
+Con MAIL_MAILER=array le email non sono consegnate né consultabili.
+
+6. AVVIARE E PROVARE IL GESTIONALE
+
+In un altro terminale, dalla cartella del progetto:
+
+  php artisan serve --host=127.0.0.1 --port=8000
+
+Aprire http://127.0.0.1:8000/login e usare le password scelte nel seeder:
+
+  platform@gestiolab.test
+  admin-a@gestiolab.test
+  admin-b@gestiolab.test
+
+Il test locale non è un collaudo né autorizza il rilascio. FatturaPA,
+cron e worker restano bloccati. Non avviare cron o worker e non usare
+composer run dev, che tenta di avviare anche un worker.
